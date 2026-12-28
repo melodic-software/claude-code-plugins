@@ -176,12 +176,18 @@ This section is the one explanation of that policy; the file is its data.
 - **Restricted uses** (`restricted`): `$` calls, hooks and hosts that reach the network, start a
   program, change files, start a model turn, or override a tool call or policy decision. Model calls
   count as network use, because they send the session's content on its credentials. Changing files is
-  `fs.write`, `fs.rename`, `fs.remove` and `fs.copy`; reading them is unrestricted. The
+  `fs.write`, `fs.rename`, `fs.remove` and `fs.copy`; reading them is unrestricted. Calls that change
+  the environment, configuration, settings, plugins or version-control state (`env.set`,
+  `env.delete`, `config.*`, `settings.write`, `plugin.*`, `vcs.*`) count as policy decision
+  overrides; reading with `env.get` or `settings.read` is unrestricted as a call. The
   `$.prompt.submit`, `$.command.run` and `$.session.compact` calls start a model turn or can; the
   `reason` of a mod that makes one says what sets it off. A call and a hook of the same name are approved apart: a
   `command.run` hook answers the mod's own command and is unrestricted. `audio.play` of the plugin's
   own file is unrestricted; with a URL, the host it names is not, and a host `validate` cannot read is
   `unresolved:audio.play`.
+- **Unrestricted uses** (`unrestricted`): the `$` calls and hooks any mod may use without an entry. A
+  call or hook that neither list names fails until a reviewer classifies it under `restricted` or
+  `unrestricted`, so one a release adds is refused by default.
 - **Reviewed exceptions** (`mods`): a mod that needs a restricted use has an entry listing each exact
   name and a `reason`. A name that nothing uses any more fails. A shipped mod without an entry uses
   nothing restricted, so its first restricted use needs a review.
@@ -195,8 +201,10 @@ This section is the one explanation of that policy; the file is its data.
 
 The gate reads each plugin as shipped, with its bundled files: when any bundle manifest, the legacy
 `scripts/shared-copies.txt` included, has an entry, every plugin is validated from the assembled tree,
-and one missing there fails. It refuses a hooks file outside the plugin or behind a symbolic link, and
-a `hooks` field on a `.claude-plugin/marketplace.json` entry, which the plugin checks do not read. The
+and one missing there fails. It refuses a hooks file outside the plugin or behind a symbolic link. Each
+`.claude-plugin/marketplace.json` entry must resolve to `plugins/<name>`, as a relative path or a
+`git-subdir` of this repository's `dist` branch, and carry no `hooks` field, because the plugin checks
+read neither another source nor that field. The
 guard checks need no `claude`, so `scripts/check-affected.sh` runs them on every change without it.
 From `claude plugin validate --json` it reads the `modules[].uses` and `hooks[]` fields, not the
 `hooks:` and `calls:` prose lines. A missing, malformed or failed report fails the

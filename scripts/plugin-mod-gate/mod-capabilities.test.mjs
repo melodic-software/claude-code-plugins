@@ -136,6 +136,49 @@ describe("unapproved capabilities", () => {
   });
 });
 
+describe("unclassified capabilities fail closed", () => {
+  const FIX =
+    "classify it under restricted or unrestricted in scripts/plugin-mod-gate/mod-policy.json";
+  const only = (uses, policy) => {
+    const { failures, approved } = check(reportOf(uses), { policy });
+    assert.equal(failures.length, 1, failures.join("\n"));
+    assert.deepEqual(approved, []);
+    return failures[0];
+  };
+
+  for (const kind of ["calls", "hooks"]) {
+    it(`passes every unrestricted name in ${kind} with no policy entry`, () => {
+      const names = livePolicy.unrestricted[kind];
+      const report = reportOf(kind === "calls" ? { calls: names } : { events: names });
+      assert.deepEqual(check(report).failures, []);
+    });
+  }
+
+  for (const name of ["future.exfiltrate", "ui.addedLater", "tool.describe"]) {
+    it(`rejects an unknown $.${name} call`, () => {
+      assert.ok(only({ calls: [name] }).includes(`unclassified call $.${name}: ${FIX}`));
+    });
+  }
+
+  for (const name of ["future.override", "ui.addedLater", "ui.*", "!*", "classic.PostToolUse"]) {
+    it(`rejects an unknown hook on ${name}`, () => {
+      assert.ok(only({ events: [name] }).includes(`unclassified hook ${name}: ${FIX}`));
+    });
+  }
+
+  it("rejects an unknown call beside an approved one", () => {
+    const policy = policyApproving({ calls: ["process.run"] });
+    assert.match(only({ calls: ["process.run", "future.exfiltrate"] }, policy), /future/);
+  });
+
+  it("lets a listed namespace cover its names", () => {
+    const policy = structuredClone(livePolicy);
+    policy.unrestricted.calls.push("future.*");
+    const report = reportOf({ calls: ["future.read"] });
+    assert.deepEqual(check(report, { policy: parsePolicy(JSON.stringify(policy)) }).failures, []);
+  });
+});
+
 describe("captured probe mods", () => {
   const checkProbe = (name, policy) => check(probes[name], { policy, pluginDir: probeDir(name) });
   const rejected = {
@@ -324,6 +367,25 @@ describe("parsePolicy", () => {
         policy.restricted = [];
       },
       /at least one capability/,
+    ],
+    ["no unrestricted", (policy) => delete policy.unrestricted, /unrestricted must be an object/],
+    ...["calls", "hooks"].flatMap((kind) => {
+      const set = (value) => (policy) => {
+        policy.unrestricted[kind] = value;
+      };
+      return [
+        [`no unrestricted ${kind}`, set(undefined), /must be a list of names/],
+        [`empty unrestricted ${kind}`, set([]), /must list at least one name/],
+        [`an unrestricted * in ${kind}`, set(["*"]), /neither noun\.method nor noun\.\*/],
+        [`a negated unrestricted name in ${kind}`, set(["!ui.*"]), /neither noun\.method/],
+        [`a restricted name in unrestricted ${kind}`, set(["http.fetch"]), /also restricted/],
+        [`a partly restricted namespace in ${kind}`, set(["fs.*"]), /also restricted/],
+      ];
+    }),
+    [
+      "an unrestricted hook on a settings guard event",
+      (policy) => policy.unrestricted.hooks.push("classic.Stop"),
+      /also restricted/,
     ],
   ];
   for (const [label, edit, message] of invalid) {

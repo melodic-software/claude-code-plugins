@@ -133,6 +133,7 @@ install_validator() {
   "restricted": [
     { "capability": "network egress", "calls": ["http.*"], "hooks": ["http.*"], "hosts": ["*"] }
   ],
+  "unrestricted": { "calls": ["audio.play"], "hooks": ["turn.complete"] },
   "guardPlugins": ["guardrails"],
   "settingsGuardEvents": ["PreToolUse"],
   "mods": {}

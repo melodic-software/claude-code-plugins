@@ -6,6 +6,9 @@ const NEGATION = "!";
 const CLASSIC_NAMESPACE = "classic.";
 const SETTINGS_GUARD_CAPABILITY = "blocking settings-hook event";
 
+const PATTERN = /^[A-Za-z_]\w*\.(?:\*|[A-Za-z_]\w*)$/;
+const CLASSIFIED_KINDS = Object.freeze(["calls", "hooks"]);
+
 export const APPROVAL_KINDS = Object.freeze(["calls", "hooks", "hosts"]);
 
 export const isStringList = (value) =>
@@ -35,6 +38,14 @@ export function restrictedCapability(policy, kind, name) {
   return isClassicGuard ? SETTINGS_GUARD_CAPABILITY : undefined;
 }
 
+export function isUnclassified(policy, kind, name) {
+  return (
+    CLASSIFIED_KINDS.includes(kind) &&
+    !restrictedCapability(policy, kind, name) &&
+    !policy.unrestricted[kind].some((pattern) => covers(pattern, name))
+  );
+}
+
 function requireKeys(record, keys, where) {
   if (!isRecord(record)) throw new Error(`${where} must be an object`);
   const unknown = Object.keys(record).filter((key) => !keys.includes(key));
@@ -46,6 +57,23 @@ function requireStringLists(record, keys, where) {
     if (!isStringList(record[key])) throw new Error(`${where}.${key} must be a list of names`);
     if (new Set(record[key]).size !== record[key].length)
       throw new Error(`${where}.${key} repeats a name`);
+  }
+}
+
+function requireUnrestricted(policy) {
+  requireKeys(policy.unrestricted, CLASSIFIED_KINDS, "policy.unrestricted");
+  requireStringLists(policy.unrestricted, CLASSIFIED_KINDS, "policy.unrestricted");
+  for (const kind of CLASSIFIED_KINDS) {
+    const where = `policy.unrestricted.${kind}`;
+    const names = policy.unrestricted[kind];
+    if (!names.length) throw new Error(`${where} must list at least one name`);
+    for (const name of names) {
+      if (!PATTERN.test(name))
+        throw new Error(`${where} lists "${name}", which is neither noun.method nor noun.*`);
+      const capability = restrictedCapability(policy, kind, name);
+      if (capability)
+        throw new Error(`${where} lists "${name}", which is also restricted (${capability})`);
+    }
   }
 }
 
@@ -67,7 +95,11 @@ function requireApproval(policy, plugin, approval) {
 
 export function parsePolicy(text) {
   const policy = JSON.parse(text);
-  requireKeys(policy, ["restricted", "guardPlugins", "settingsGuardEvents", "mods"], "policy");
+  requireKeys(
+    policy,
+    ["restricted", "unrestricted", "guardPlugins", "settingsGuardEvents", "mods"],
+    "policy",
+  );
   requireStringLists(policy, ["guardPlugins", "settingsGuardEvents"], "policy");
   if (!Array.isArray(policy.restricted) || !policy.restricted.length)
     throw new Error("policy.restricted must list at least one capability");
@@ -78,6 +110,7 @@ export function parsePolicy(text) {
     if (typeof rule.capability !== "string" || rule.capability === "")
       throw new Error(`${where}.capability must be a name`);
   });
+  requireUnrestricted(policy);
   if (!isRecord(policy.mods)) throw new Error("policy.mods must be an object");
   for (const [plugin, approval] of Object.entries(policy.mods))
     requireApproval(policy, plugin, approval);

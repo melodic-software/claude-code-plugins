@@ -10,6 +10,9 @@ import {
 
 const DEFAULT_HOOKS_FILE = "hooks/hooks.json";
 const PLUGIN_ROOT_PREFIX = /^\$\{CLAUDE_PLUGIN_ROOT\}\//;
+const REPOSITORY_URL = "https://github.com/melodic-software/claude-code-plugins.git";
+const RELEASE_REF = "dist";
+const PLUGIN_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HANDLER_FIELDS = Object.freeze({
   command: ["command"],
   http: ["url"],
@@ -133,6 +136,33 @@ export function readPluginTree(root) {
   );
 }
 
+function sourcePath(source) {
+  if (typeof source === "string") return source.replace(/^\.\//, "");
+  const isOwnSubdir =
+    isRecord(source) &&
+    source.source === "git-subdir" &&
+    source.url === REPOSITORY_URL &&
+    source.ref === RELEASE_REF;
+  return isOwnSubdir ? source.path : undefined;
+}
+
+const resolvesToOwnPlugin = ({ name, source }) =>
+  typeof name === "string" && PLUGIN_NAME.test(name) && sourcePath(source) === `plugins/${name}`;
+
+function entryFailures(entry, index) {
+  const where = `${MARKETPLACE_MANIFEST}: entry ${JSON.stringify(entry.name ?? index)}`;
+  const failures = [];
+  if (!resolvesToOwnPlugin(entry))
+    failures.push(
+      `${where} has a \`source\` that does not resolve to plugins/<its name>, the only place the plugin checks read; use "./plugins/<name>", or a git-subdir of ${REPOSITORY_URL} at ref ${RELEASE_REF} with path "plugins/<name>"`,
+    );
+  if (Object.hasOwn(entry, "hooks"))
+    failures.push(
+      `${where} has a \`hooks\` field, which the plugin checks do not read; move it to the plugin's ${DEFAULT_HOOKS_FILE}`,
+    );
+  return failures;
+}
+
 export function marketplaceFailures(root) {
   const files = pluginFiles(root);
   if (!files.has(MARKETPLACE_MANIFEST)) return [];
@@ -148,13 +178,7 @@ export function marketplaceFailures(root) {
     return [
       `${MARKETPLACE_MANIFEST}: \`plugins\` is not a list of objects, so the hooks of its entries are unknown; make each entry an object in that list`,
     ];
-  return plugins.flatMap((entry, index) =>
-    Object.hasOwn(entry, "hooks")
-      ? [
-          `${MARKETPLACE_MANIFEST}: entry ${JSON.stringify(entry.name ?? index)} has a \`hooks\` field, which the plugin checks do not read; move it to the plugin's ${DEFAULT_HOOKS_FILE}`,
-        ]
-      : [],
-  );
+  return plugins.flatMap(entryFailures);
 }
 
 export function modPlugins(tree) {

@@ -412,21 +412,74 @@ describe("marketplace entries", () => {
   ]) {
     it(`fails an entry with ${label}`, () => {
       assertOneFailure(
-        failuresWith({ plugins: [{ name: "clean" }, { ...entry, hooks }] }),
+        failuresWith({
+          plugins: [
+            { name: "clean", source: "./plugins/clean" },
+            { ...entry, hooks },
+          ],
+        }),
         /marketplace\.json: entry "ui" has a `hooks` field.*move it to the plugin's hooks\/hooks\.json/,
       );
     });
   }
 
   it("names an entry without a name by its position", () => {
-    assertOneFailure(
-      failuresWith({ plugins: [entry, { hooks: MODULE }] }),
-      /entry 1 has a `hooks`/,
-    );
+    const failures = failuresWith({ plugins: [entry, { hooks: MODULE }] });
+    assert.equal(failures.length, 2, failures.join("\n"));
+    assert.match(failures[0], /entry 1 has a `source`/);
+    assert.match(failures[1], /entry 1 has a `hooks`/);
   });
 
   it("passes entries without a hooks field", () => {
     assert.deepEqual(failuresWith({ plugins: [entry] }), []);
+  });
+
+  const subdir = {
+    source: "git-subdir",
+    url: "https://github.com/melodic-software/claude-code-plugins.git",
+    path: "plugins/ui",
+    ref: "dist",
+    sha: "0".repeat(40),
+  };
+  for (const [label, source] of [
+    ["its own directory", "./plugins/ui"],
+    ["its own directory without ./", "plugins/ui"],
+    ["a git-subdir of its own directory", subdir],
+  ]) {
+    it(`passes an entry whose source is ${label}`, () => {
+      assert.deepEqual(failuresWith({ plugins: [{ name: "ui", source }] }), []);
+    });
+  }
+
+  const foreign = [
+    ["a directory outside plugins", "./extras/ui"],
+    ["another plugin", "./plugins/guardrails"],
+    ["a path that climbs", "./plugins/../extras/ui"],
+    ["a path above the repository", "../plugins/ui"],
+    ["the repository itself", "."],
+    ["nothing", undefined],
+    ["a git-subdir of another path", { ...subdir, path: "extras/ui" }],
+    ["a git-subdir without a path", { ...subdir, path: undefined }],
+    ["a git-subdir of another repository", { ...subdir, url: "https://example.com/x.git" }],
+    ["a git-subdir at another ref", { ...subdir, ref: "main" }],
+    ["an archive", { source: "archive", url: "https://example.com/ui.zip", path: "plugins/ui" }],
+    ["another object type", { ...subdir, source: "github" }],
+    ["a list", ["./plugins/ui"]],
+  ];
+  for (const [label, source] of foreign) {
+    it(`fails an entry whose source is ${label}`, () => {
+      assertOneFailure(
+        failuresWith({ plugins: [{ name: "ui", source }] }),
+        /entry "ui" has a `source` that does not resolve to plugins\/<its name>/,
+      );
+    });
+  }
+
+  it("fails an entry whose name climbs out of plugins, though its source matches", () => {
+    assertOneFailure(
+      failuresWith({ plugins: [{ name: "../extras", source: "./plugins/../extras" }] }),
+      /does not resolve/,
+    );
   });
 
   it("passes a repository without a marketplace", () => {
@@ -489,7 +542,8 @@ describe("check-mod-declarations.mjs", () => {
   });
 
   it("exits 1 on a marketplace entry with hooks", () => {
-    const root = treeOf({}, { [MARKETPLACE]: { plugins: [{ name: "ui", hooks: MODULE }] } });
+    const entry = { name: "ui", source: "./plugins/ui", hooks: MODULE };
+    const root = treeOf({}, { [MARKETPLACE]: { plugins: [entry] } });
     const { status, stderr } = run(root, policyFile);
     assert.equal(status, 1);
     assert.match(stderr, /entry "ui" has a `hooks` field/);

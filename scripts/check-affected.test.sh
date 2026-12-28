@@ -522,7 +522,7 @@ pre_gate="$(git_test_config "$repo" rev-parse HEAD)"
 mkdir -p "$repo/scripts/plugin-mod-gate" "$repo/scripts/plugin-bundles" "$repo/plugins/guardrails/hooks"
 cp "$SELF_DIR/plugin-mod-gate/"*.mjs "$repo/scripts/plugin-mod-gate/"
 cp "$SELF_DIR/plugin-bundles/"{*.ts,package.json} "$repo/scripts/plugin-bundles/"
-printf '%s\n' '{"restricted":[{"capability":"egress","calls":["http.*"],"hooks":[],"hosts":["*"]}],"guardPlugins":["guardrails"],"settingsGuardEvents":["Stop"],"mods":{}}' \
+printf '%s\n' '{"restricted":[{"capability":"egress","calls":["http.*"],"hooks":[],"hosts":["*"]}],"unrestricted":{"calls":["audio.play"],"hooks":["turn.complete"]},"guardPlugins":["guardrails"],"settingsGuardEvents":["Stop"],"mods":{}}' \
   >"$repo/scripts/plugin-mod-gate/mod-policy.json"
 printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"guard.sh"}]}]}}' >"$repo/plugins/guardrails/hooks/hooks.json"
 commit_all "$repo" gate

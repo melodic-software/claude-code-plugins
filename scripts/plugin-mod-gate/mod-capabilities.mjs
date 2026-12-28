@@ -1,20 +1,38 @@
-import { APPROVAL_KINDS, approvalFor, restrictedCapability } from "./mod-policy.mjs";
+import {
+  APPROVAL_KINDS,
+  approvalFor,
+  isUnclassified,
+  restrictedCapability,
+} from "./mod-policy.mjs";
 import { namesModule, reportedModules, reportProblems, usesOf } from "./mod-report.mjs";
 
 const USE_LABEL = Object.freeze({ calls: "calls $.", hooks: "hooks ", hosts: "reaches host " });
+const UNCLASSIFIED_LABEL = Object.freeze({ calls: "call $.", hooks: "hook " });
 
-function restrictedUses(policy, modules) {
+function distinctUses(modules) {
   const seen = new Map();
   for (const { path, entry } of modules) {
     const uses = usesOf(entry);
     for (const kind of APPROVAL_KINDS) {
-      for (const name of uses[kind]) {
-        const capability = restrictedCapability(policy, kind, name);
-        if (capability) seen.set(`${kind} ${name}`, { kind, name, path, capability });
-      }
+      for (const name of uses[kind]) seen.set(`${kind} ${name}`, { kind, name, path });
     }
   }
   return [...seen.values()];
+}
+
+function restrictedUses(policy, uses) {
+  return uses
+    .map((use) => ({ ...use, capability: restrictedCapability(policy, use.kind, use.name) }))
+    .filter(({ capability }) => capability);
+}
+
+function unclassifiedFailures(policy, uses) {
+  return uses
+    .filter(({ kind, name }) => isUnclassified(policy, kind, name))
+    .map(
+      ({ kind, name, path }) =>
+        `${path}: unclassified ${UNCLASSIFIED_LABEL[kind]}${name}: classify it under restricted or unrestricted in scripts/plugin-mod-gate/mod-policy.json`,
+    );
 }
 
 function approvalFailures(plugin, approval, used) {
@@ -60,7 +78,11 @@ export function checkCapabilities({ plugin, pluginDir, declared, report, policy 
   if (unreadable.length) return outcome(unreadable);
 
   const approval = approvalFor(policy, plugin);
-  const used = restrictedUses(policy, reportedModules(report));
-  const failures = approvalFailures(plugin, approval, used);
+  const uses = distinctUses(reportedModules(report));
+  const used = restrictedUses(policy, uses);
+  const failures = [
+    ...unclassifiedFailures(policy, uses),
+    ...approvalFailures(plugin, approval, used),
+  ];
   return outcome(failures, failures.length ? [] : used);
 }
