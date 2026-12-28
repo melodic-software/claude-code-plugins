@@ -1,4 +1,5 @@
 # test-scope: plugins/planning/surface/schema.py plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/round_*.py plugins/planning/surface/interview_server.py plugins/planning/surface/question_shape.py plugins/planning/surface/yaml_subset.py
+# test-scope: lib/claude_config_dir.py plugins/planning/lib/branding.py plugins/planning/surface/exporters.py plugins/planning/surface/ledger_fences.py
 from __future__ import annotations
 
 import subprocess
