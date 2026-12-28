@@ -100,13 +100,13 @@
     },
     "live_sandbox_hostname": {
       "type": "string",
-      "title": "Live prototype sandbox hostname",
+      "title": "Live sandbox hostname",
       "description": "Leave empty for a Quick Tunnel per live prototype (default). For one live prototype at a time, use a dedicated hostname such as proto.sandbox-example.net on a separate site and a separate named Cloudflare tunnel from the interview.",
       "default": ""
     },
     "live_sandbox_token_file": {
       "type": "string",
-      "title": "Live sandbox tunnel token file",
+      "title": "Live sandbox token file",
       "description": "Private file holding the dedicated named tunnel's run token. Use an absolute path or a path starting with ~/ and a different tunnel from the interview. Leave empty for Quick Tunnels.",
       "default": ""
     },

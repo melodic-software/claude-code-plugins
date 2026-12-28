@@ -16,13 +16,13 @@ if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import detached
-from live_sandbox import QUICK_URL as URL
-from live_sandbox import LiveSandbox, is_allowed_live_url
-from live_sandbox import hostname_problem as hostname_problem
 
 RECORD = ".shared-tunnel.json"
 LOG = "cloudflared.log"
 LOCK = ".shared-tunnel.lock"
+_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+HOSTNAME = re.compile(rf"(?=.{{4,253}}\Z)(?:{_LABEL}\.)+[a-z][a-z0-9-]{{0,61}}[a-z0-9]")
+URL = re.compile(rf"https://(?!api\.){_LABEL}\.trycloudflare\.com")
 # https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/
 BANNER = re.compile(r"\|\s+(" + URL.pattern + r")/?\s+\|")
 # https://github.com/cloudflare/cloudflared/blob/2026.9.3/connection/observer.go
@@ -64,6 +64,18 @@ def _command(exe, port, hostname="", token_file=""):
 
 def child_env():
     return {k: v for k, v in os.environ.items() if k.upper() not in TOKEN_ENV}
+
+
+def hostname_problem(hostname: str) -> str | None:
+    if not HOSTNAME.fullmatch(hostname or ""):
+        return f"the tunnel hostname must be a DNS name such as interview.example.com, got {hostname!r}"
+    if hostname == "trycloudflare.com" or hostname.endswith(".trycloudflare.com"):
+        return "a trycloudflare.com address is a quick tunnel's: leave the tunnel hostname empty for one"
+    return None
+
+
+def token_path(path: str) -> str:
+    return str(Path(path).expanduser()) if path.startswith("~") else path
 
 
 def token_file_problem(
@@ -293,6 +305,13 @@ def _wait_url(proc, log, seconds, pattern=BANNER):
 
 
 @dataclass(frozen=True)
+class NamedTunnel:
+    hostname: str
+    token_file: str
+    api_file: str = ""
+
+
+@dataclass(frozen=True)
 class StartOptions:
     hostname: str = ""
     token_file: str = ""
@@ -330,7 +349,9 @@ def _fail_start(
 _DEFAULT_START_OPTIONS = StartOptions()
 
 
-def _start(data_dir, port, opts: StartOptions = _DEFAULT_START_OPTIONS):
+def _start(
+    data_dir, port, opts: StartOptions = _DEFAULT_START_OPTIONS
+) -> dict[str, Any]:
     hostname = opts.hostname
     token_file = opts.token_file
     problem = hostname and (
@@ -618,7 +639,7 @@ def start_live(
     port: int,
     server: dict[str, Any] | None = None,
     fresh: bool = False,
-    sandbox: LiveSandbox | None = None,
+    sandbox: NamedTunnel | None = None,
 ) -> dict[str, Any]:
     path = Path(path)
     hostname = sandbox.hostname if sandbox else ""
@@ -646,9 +667,12 @@ def start_live(
                 fields=fields,
             ),
         )
-    if not is_allowed_live_url(new["url"], hostname) or (
-        sandbox and new["url"] != f"https://{hostname}"
-    ):
+    valid = (
+        hostname_problem(hostname) is None and new["url"] == f"https://{hostname}"
+        if sandbox
+        else isinstance(new["url"], str) and URL.fullmatch(new["url"]) is not None
+    )
+    if not valid:
         end_live(path, "failed")
         if sandbox:
             raise TunnelDown(

@@ -1,4 +1,4 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/surface/schema.py plugins/planning/surface/question_shape.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/surface/schema.py plugins/planning/surface/question_shape.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh automation.json lib/claude_config_dir.py plugins/planning/shared/tests/test_server.py
 from __future__ import annotations
 
 import base64
@@ -178,6 +178,57 @@ class TestSandbox(LiveCase):
     def test_resume_ends_the_connector_when_only_the_token_file_changes(self) -> None:
         self.check_replaced_token(resume=True)
 
+    def test_watch_counts_only_consecutive_unreadable_token_polls(self) -> None:
+        watch = self.starter.watch
+        interview = self.d / "interview.token"
+        rec = {"url": "https://meet.example.com", "tokenFile": str(interview)}
+        ids = {"a": "b" * 32, "t": "c0ffee00-0000-4000-8000-000000000002"}
+        detached.write_private(
+            interview, base64.b64encode(json.dumps(ids).encode()).decode()
+        )
+        with (
+            mock.patch.object(self.starter, "watch"),
+            mock.patch.object(tunnel, "read", return_value=rec),
+            mock.patch.object(server, "LIVE_RESTARTS", 3),
+        ):
+            lid, running = self.started()
+            for token in (self.run_file, self.api_file, interview):
+                with self.subTest(token=token.name):
+                    contents = token.read_text(encoding="utf-8")
+                    token.unlink()
+                    watch()
+                    self.assertEqual(self.status(lid)["kind"], "running")
+                    self.assertTrue(tunnel.tunnel_running(running))
+                    detached.write_private(token, contents)
+                    watch()
+            detached.write_private(self.run_file, "")
+            for _ in range(2):
+                watch()
+                self.assertEqual(self.status(lid)["kind"], "running")
+            watch()
+            self.assertEqual(self.status(lid).get("reason"), "failed")
+            self.assertFalse(tunnel.tunnel_running(running))
+            self.assertEqual(len(self.runs()), 1)
+            self.assertIn("3 of 3", server_log(self.d))
+
+    def test_watch_refuses_proven_conflicts_even_during_a_token_rewrite(self) -> None:
+        watch = self.starter.watch
+        with mock.patch.object(self.starter, "watch"):
+            for conflict in ("site", "tunnel"):
+                with self.subTest(conflict=conflict):
+                    lid = self.add_live()
+                    self.assertEqual(self.approve(lid)[0], 200)
+                    running = self.record(lid)
+                    self.api_file.unlink()
+                    host = self.hostname if conflict == "site" else "meet.example.com"
+                    token = self.api_file if conflict == "site" else self.run_file
+                    rec = {"url": f"https://{host}", "tokenFile": str(token)}
+                    with mock.patch.object(tunnel, "read", return_value=rec):
+                        watch()
+                    detached.write_private(self.api_file, "fake-api-for-tests")
+                    self.assertEqual(self.status(lid).get("reason"), "failed")
+                    self.assertFalse(tunnel.tunnel_running(running))
+
     def test_quick_restart_ignores_a_newly_configured_busy_sandbox(self) -> None:
         config = self.config.read_text(encoding="utf-8")
         self.config.unlink()
@@ -196,10 +247,25 @@ class TestSandbox(LiveCase):
             self.assertEqual(self.status(named)["url"], self.origin)
             self.assertEqual(len(self.cf.puts), 1)
 
+    def assert_approval_refused(self, lid: str) -> None:
+        code, _, body = self.approve(lid)
+        self.assertEqual((code, body.get("error")), (400, "bad-field"))
+        self.assertEqual(self.status(lid), {"kind": "pending"})
+        self.assertEqual(self.runs(), [])
+        self.assertEqual(self.cf.puts, [])
+
     def test_invalid_config_never_falls_back_to_a_quick_tunnel(self) -> None:
         self.config.write_text("{}", encoding="utf-8")
-        self.assertEqual(self.approve(self.add())[0], 400)
-        self.assertEqual(self.runs(), [])
+        self.assert_approval_refused(self.add())
+
+    def test_bad_sandbox_credentials_never_start_a_quick_tunnel(self) -> None:
+        lid = self.add()
+        for token in (self.api_file, self.run_file):
+            with self.subTest(token=token.name):
+                contents = token.read_text(encoding="utf-8")
+                token.unlink()
+                self.assert_approval_refused(lid)
+                detached.write_private(token, contents)
 
     def test_clearing_a_dead_named_connector_cannot_restart_it_as_quick(self) -> None:
         watch = self.starter.watch
@@ -236,9 +302,7 @@ class TestSandbox(LiveCase):
     def test_missing_recorded_interview_token_blocks_approval(self) -> None:
         rec = {"url": "https://meet.example.com", "tokenFile": str(self.d / "missing")}
         with mock.patch.object(tunnel, "read", return_value=rec):
-            self.assertEqual(self.approve(self.add())[0], 400)
-        self.assertEqual(self.cf.puts, [])
-        self.assertEqual(self.runs(), [])
+            self.assert_approval_refused(self.add())
 
     def test_restart_tears_down_the_connector_if_confirmation_raises(self) -> None:
         watch = self.starter.watch

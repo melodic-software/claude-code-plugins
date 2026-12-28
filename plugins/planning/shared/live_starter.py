@@ -68,10 +68,15 @@ def control_listener(port: int) -> bool:
     return isinstance(p, dict) and "pid" in p and "dataDir" in p
 
 
+class _SandboxTokenError(DomainError):
+    pass
+
+
 class QuickTunnelStarter:
     def __init__(self, app: Any) -> None:
         self.app, self.d = app, app.dir
         self.retry: dict[str, tuple[float, int]] = {}
+        self._token_failures: dict[str, int] = {}
         self._ending: dict[str, tuple[str, bool]] = {}
         self._sandbox_lock = threading.Lock()
 
@@ -152,20 +157,45 @@ class QuickTunnelStarter:
             "port": port,
         }
 
-    def _sandbox(self, entry: dict[str, Any]) -> live_sandbox.LiveSandbox | None:
+    def _sandbox(
+        self, entry: dict[str, Any], running: dict[str, Any] | None = None
+    ) -> live_sandbox.LiveSandbox | None:
         app = self.app
+        if (
+            running is not None
+            and live_sandbox.is_quick_live_url(running.get("url"))
+            and tunnel.config(running) == ("", "")
+        ):
+            return None
         try:
             sandbox = live_sandbox.read_sandbox_config(self.d)
+            if running is not None and (
+                not sandbox
+                or tunnel.config(running) != (sandbox.hostname, sandbox.token_file)
+                or running.get("url") != f"https://{sandbox.hostname}"
+                or self._busy(entry["id"], sandbox.hostname)
+            ):
+                raise ValueError("The live sandbox no longer matches this prototype.")
             if sandbox:
-                why = live_sandbox.sandbox_token_problem(
-                    sandbox
-                ) or live_sandbox.sandbox_isolation_problem(
+                check = live_sandbox.check_sandbox(
                     sandbox,
                     self.d,
                     interview_hosts=(app.tunnel_host, app.retired_host),
                 )
-                if why:
-                    raise ValueError(why)
+                if check.conflict:
+                    raise ValueError(check.conflict)
+                if check.token_problem:
+                    if running is None:
+                        app.session.set_live_sandbox_hostname("")
+                        app.log.warning(
+                            "live sandbox validation failed: %s",
+                            app.loggable(check.token_problem),
+                        )
+                    raise _SandboxTokenError(
+                        400,
+                        "bad-field",
+                        "Check the live sandbox and interview token files.",
+                    )
         except (OSError, ValueError) as exc:
             app.log.warning(
                 "live sandbox validation failed: %s", self.app.loggable(exc)
@@ -224,12 +254,9 @@ class QuickTunnelStarter:
         server: dict[str, Any] | None = None,
         fresh: bool = False,
     ) -> str:
-        named = None
+        named = sandbox if sandbox and sandbox.api_file else None
         known: frozenset[str] = frozenset()
-        if sandbox and sandbox.api_file:
-            named = share_cli.NamedTunnel(
-                sandbox.hostname, sandbox.token_file, sandbox.api_file
-            )
+        if named:
             known = share_cli.ours(*(rec for _, rec in tunnel.live_records(self.d)))
         if fresh:
             connector = (tunnel.read_live(path) or {}).get("connector")
@@ -317,6 +344,7 @@ class QuickTunnelStarter:
 
     def stop(self, entry: dict[str, Any]) -> None:
         self.retry.pop(entry["id"], None)
+        self._token_failures.pop(entry["id"], None)
         self.end(entry, "stopped")
 
     def forget(
@@ -324,6 +352,7 @@ class QuickTunnelStarter:
     ) -> None:
         app = self.app
         self.retry.pop(lid, None)
+        self._token_failures.pop(lid, None)
         self._ending[lid] = (reason, record)
         self.end(entry, reason)
         if record:
@@ -395,23 +424,18 @@ class QuickTunnelStarter:
             return
         self.forget(lid, entry, "failed")
 
-    def _running_sandbox(
-        self, entry: dict[str, Any], rec: dict[str, Any]
-    ) -> live_sandbox.LiveSandbox | None:
-        url = rec.get("url")
-        if live_sandbox.is_quick_live_url(url) and tunnel.config(rec) == ("", ""):
-            return None
-        sandbox = self._sandbox(entry)
-        if (
-            not sandbox
-            or tunnel.config(rec) != (sandbox.hostname, sandbox.token_file)
-            or url != f"https://{sandbox.hostname}"
-            or self._busy(entry["id"], sandbox.hostname)
-        ):
-            raise DomainError(
-                400, "bad-field", "The live sandbox no longer matches this prototype."
-            )
-        return sandbox
+    def _handle_token_failure(
+        self, lid: str, entry: dict[str, Any], exc: _SandboxTokenError
+    ) -> None:
+        limit = self.app.live_restart_policy()[0]
+        failures = self._token_failures.get(lid, 0) + 1
+        self.app.log.warning(
+            "live %s: token check %d of %d failed. %s", lid, failures, limit, exc
+        )
+        if failures < limit:
+            self._token_failures[lid] = failures
+        else:
+            self.forget(lid, entry, "failed")
 
     def _watch_one(self, lid: str, entry: dict[str, Any]) -> None:
         app = self.app
@@ -426,10 +450,14 @@ class QuickTunnelStarter:
         if self._unsafe_target(entry, watch=True):
             return
         try:
-            sandbox = self._running_sandbox(entry, rec)
+            sandbox = self._sandbox(entry, running=rec)
+        except _SandboxTokenError as exc:
+            self._handle_token_failure(lid, entry, exc)
+            return
         except DomainError:
             self.forget(lid, entry, "failed")
             return
+        self._token_failures.pop(lid, None)
         server_ok = entry["target"]["kind"] == "port" or tunnel.server_running(rec)
         if "endedAt" not in rec and server_ok and tunnel.tunnel_running(rec):
             self.retry.pop(lid, None)
@@ -486,7 +514,7 @@ class QuickTunnelStarter:
                 return
             if entry["status"]["url"] == rec.get("url"):
                 try:
-                    self._running_sandbox(entry, rec)
+                    self._sandbox(entry, running=rec)
                 except DomainError:
                     self.forget(lid, entry, "failed")
                 return

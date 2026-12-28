@@ -49,7 +49,9 @@ For a stable link or a prototype that uses [Server-Sent Events (SSE)](https://de
 create a **separate named Cloudflare tunnel** and point a dedicated hostname at it using the
 [named tunnel setup](README.md#a-stable-guest-link-the-named-tunnel). Use a different registrable domain.
 For example, `proto.sandbox-example.net` can accompany `interview.example.com`, while
-`proto.example.com` shares the interview's site and is refused. When both tunnels are named,
+`proto.example.com` shares the interview's site and is refused. Keep the requested interview
+site separate even if the interview falls back to a Quick Tunnel. Browsers may still hold
+credentials for the requested address. When both tunnels are named,
 the server also compares their account and tunnel IDs. Copying a token to a second file still
 identifies the same tunnel.
 
@@ -74,10 +76,14 @@ with the exact port the owner attests to. The interview's default port `8765` do
 The server checks that the hostname is free before starting cloudflared.
 
 Omit `--live-sandbox-hostname` to keep the saved configuration. Pass `--live-sandbox-hostname ''`
-to clear it and return to Quick Tunnels. An invalid sandbox or a failed route refuses approval.
+to clear it and return to Quick Tunnels. If a sandbox token file is unusable, `ensure-running`
+warns and keeps the settings so the interview can continue. Fix the file before choosing Approve.
+Approval refuses an invalid sandbox or a failed route without switching to a Quick Tunnel.
 One prototype at a time can use the hostname (`409 live-busy`). Stop it before approving another.
 
 Successive prototypes at that address share browser storage and may inherit
 service workers. Use a fresh Quick Tunnel when prototypes need isolation from each other.
-Clearing the sandbox or changing its hostname or run token file ends the old connector at the
-next check. Existing Quick Tunnels keep using Quick Tunnels when they restart.
+When rotating tokens, replace the files in place. The watch retries unreadable tokens for a
+limited number of consecutive checks. Clearing the sandbox, changing its hostname or run token
+path, or breaking site or tunnel isolation ends the old connector at the next check.
+Existing Quick Tunnels keep using Quick Tunnels when they restart.

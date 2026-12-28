@@ -54,12 +54,12 @@ import session_bridge as bridge
 import share_summary
 import tunnel
 from cfdns import run_token_ids as run_token_ids
-from live_sandbox import NamedTunnel, token_path
 from share_summary import cmd_logs as cmd_logs
 from share_summary import log_lines as log_lines
 from share_summary import summarize as summarize
 from share_summary import summary_sections as summary_sections
 from share_summary import summary_text as summary_text
+from tunnel import NamedTunnel, token_path
 
 NAME = "shared"
 SECRETS = ".shared-secrets.json"
@@ -311,21 +311,16 @@ def named_config(d: Path, a: argparse.Namespace) -> tuple[str, str, str, str | N
     if a.tunnel_hostname is None:
         rec = tunnel.read(d) or {}
         hostname, token_file = tunnel.config(rec)
-        api_file = (
-            a.tunnel_api_token_file
-            if a.tunnel_api_token_file is not None
-            else rec.get("apiTokenFile") or ""
-        )
+        api_file = a.tunnel_api_token_file
+        if api_file is None:
+            api_file = rec.get("apiTokenFile") or ""
     else:
-        hostname, token_file, api_file = (
-            a.tunnel_hostname.strip().lower(),
-            a.tunnel_token_file or "",
-            a.tunnel_api_token_file or "",
-        )
+        hostname = a.tunnel_hostname.strip().lower()
+        token_file = a.tunnel_token_file or ""
+        api_file = a.tunnel_api_token_file or ""
     if not hostname:
         return "", "", "", None
-    problem = tunnel.hostname_problem(hostname)
-    if problem:
+    if problem := tunnel.hostname_problem(hostname):
         raise Refused(1, f"refused: {problem}")
     if a.adopt_tunnel:
         raise Refused(
@@ -609,9 +604,13 @@ def end_lives(d, s, lid=None):
 
 def _resolve_tunnel_plan(d, a):
     hostname, token_file, api_file, fallback = named_config(d, a)
-    requested_tunnel = None if fallback else NamedTunnel(hostname, token_file, api_file)
     try:
-        problem = live_sandbox.configure_sandbox(d, a, requested_tunnel)
+        problem = live_sandbox.configure_sandbox(
+            d,
+            a,
+            interview_hosts=(hostname,),
+            interview_token="" if fallback else token_file,
+        )
     except (OSError, ValueError, RuntimeError) as exc:
         raise Refused(
             1,

@@ -1,4 +1,4 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/shared/tests/fixtures/fake-cloudflared.sh lib/claude_config_dir.py
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
 
 from __future__ import annotations
@@ -68,15 +68,23 @@ class TestSandboxConfig(NamedTunnelLeaseCase):
         )
         self.assertFalse(cfg.exists())
 
-    def test_missing_interview_token_falls_back_before_sandbox_isolation(self) -> None:
-        args = self.argv(
-            "--live-sandbox-hostname",
-            "demo.example.com",
-            "--live-sandbox-token-file",
-            str(self.token),
-            run_file=str(self.root / "missing.token"),
-        )
-        code, out, err = share(self.d, *args)
+    def test_missing_interview_token_still_requires_a_separate_site(self) -> None:
+        def args(host: str) -> list[str]:
+            return self.argv(
+                "--live-sandbox-hostname",
+                host,
+                "--live-sandbox-token-file",
+                str(self.token),
+                run_file=str(self.root / "missing.token"),
+            )
+
+        for host in ("demo.example.com", self.HOST):
+            with self.subTest(host=host):
+                code, _, err = share(self.d, *args(host))
+                self.assertEqual(code, 1, err)
+                self.assertIn("separate site", err)
+                self.assertFalse((self.d / ".shared-live-sandbox.json").exists())
+        code, out, err = share(self.d, *args("proto.sandbox-example.net"))
         self.assertEqual(code, 0, err)
         assert out is not None
         self.assertEqual(out["tunnel"], "quick")
@@ -163,10 +171,29 @@ class TestSandboxConfig(NamedTunnelLeaseCase):
                 self.assertFalse((self.d / ".shared-live-sandbox.json").exists())
                 self.assertFalse((self.d / "state.json").exists())
 
+    def test_bad_files_do_not_mask_invalid_hosts_or_isolation_conflicts(self) -> None:
+        missing = str(self.root / "missing.token")
+        for host, token, why in (
+            ("bad", missing, "DNS name"),
+            ("demo.example.com", missing, "separate site"),
+            ("demo.sample.net", str(self.token), "separate named tunnel"),
+        ):
+            with self.subTest(host=host):
+                args = self.argv(
+                    "--live-sandbox-hostname",
+                    host,
+                    "--live-sandbox-token-file",
+                    token,
+                    "--live-sandbox-api-token-file",
+                    missing,
+                )
+                code, _, err = share(self.d, *args)
+                self.assertEqual(code, 1, err)
+                self.assertIn(why, err)
+                self.assertFalse((self.d / ".shared-live-sandbox.json").exists())
+
     @unittest.skipIf(WINDOWS, "file modes are advisory on Windows")
-    def test_sandbox_requires_private_files_before_it_records_the_configuration(
-        self,
-    ) -> None:
+    def test_nonprivate_sandbox_files_warn_without_blocking_the_interview(self) -> None:
         for token in (self.token, self.api):
             with self.subTest(token=token):
                 token.chmod(0o644)
@@ -181,9 +208,10 @@ class TestSandboxConfig(NamedTunnelLeaseCase):
                     str(self.api),
                 )
                 token.chmod(0o600)
-                self.assertEqual(code, 1)
+                self.assertEqual(code, 0, err)
+                self.assertIn("warning", err.lower())
                 self.assertIn("chmod 600", err)
-                self.assertFalse((self.d / ".shared-live-sandbox.json").exists())
+                self.assertTrue((self.d / ".shared-live-sandbox.json").exists())
 
 
 class TestLiveSandbox(LiveShareCase):
@@ -195,34 +223,42 @@ class TestLiveSandbox(LiveShareCase):
         )
         return token
 
-    def test_missing_saved_sandbox_token_warns_and_blocks_only_approval(self) -> None:
-        token = self.sandbox_token()
-        code, _, err = share(
-            self.d,
-            "ensure-running",
+    def test_bad_sandbox_token_warns_and_blocks_only_approval(self) -> None:
+        token = self.root / "sandbox.token"
+        flags = [
             "--live-sandbox-hostname",
             "proto.sample.net",
             "--live-sandbox-token-file",
             str(token),
-        )
-        self.assertEqual(code, 0, err)
-        token.unlink()
-        code, out, err = share(self.d, "ensure-running")
-        self.assertEqual(code, 0, err)
-        assert out is not None and self.first is not None
-        self.assertEqual(out["guestUrl"], self.first["guestUrl"])
-        self.assertIn("warning", err.lower())
-        self.assertIn("live sandbox token file", err)
-        self.assertIn("does not exist", err)
+        ]
         port = FakeCloudflare(self).server.server_address[1]
         code, added, err = self.apply({"op": "add-live", "label": "App", "port": port})
         self.assertEqual(code, 0, err)
         assert added is not None
         lid = added["results"][0]["id"]
-        for state in ("missing", "malformed"):
-            with self.subTest(state=state):
-                if state == "malformed":
-                    detached.write_private(token, "malformed-sandbox-token")
+        for contents in (None, "", "malformed-sandbox-token"):
+            with self.subTest(contents=contents):
+                if contents is not None:
+                    detached.write_private(token, contents)
+                for args in (flags, []):
+                    code, out, err = share(self.d, "ensure-running", *args)
+                    self.assertEqual(code, 0, err)
+                    assert out is not None and self.first is not None
+                    self.assertEqual(out["guestUrl"], self.first["guestUrl"])
+                    self.assertIn("warning", err.lower())
+                    self.assertIn("live sandbox", err)
+                    self.assertNotIn("malformed-sandbox-token", err)
+                    if contents is None:
+                        self.assertIn("does not exist", err)
+                cfg = self.d / ".shared-live-sandbox.json"
+                self.assertEqual(
+                    json.loads(cfg.read_text(encoding="utf-8")),
+                    {
+                        "hostname": "proto.sample.net",
+                        "tokenFile": str(token),
+                        "apiTokenFile": "",
+                    },
+                )
                 code, _, body = call(
                     self.guest_port(),
                     "POST",

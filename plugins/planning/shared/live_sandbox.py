@@ -4,20 +4,20 @@ import argparse
 import json
 import re
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import cfdns
 import detached
+import tunnel
+from tunnel import NamedTunnel as LiveSandbox
+from tunnel import hostname_problem, token_path
 
 RECORD = ".shared-live-sandbox.json"
 MAX_LIVE_URL = 300
-_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-HOSTNAME = re.compile(rf"(?=.{{4,253}}\Z)(?:{_LABEL}\.)+[a-z][a-z0-9-]{{0,61}}[a-z0-9]")
 LIVE_HTTPS_ORIGIN = re.compile(
-    r"https://(?!api\.trycloudflare\.com\Z)" + HOSTNAME.pattern
+    r"https://(?!api\.trycloudflare\.com\Z)" + tunnel.HOSTNAME.pattern
 )
-QUICK_URL = re.compile(rf"https://(?!api\.){_LABEL}\.trycloudflare\.com")
 
 _MULTI_LABEL_SUFFIXES = frozenset(
     [
@@ -84,30 +84,8 @@ _MULTI_LABEL_SUFFIXES = frozenset(
 )
 
 
-@dataclass(frozen=True)
-class LiveSandbox:
-    hostname: str
-    token_file: str
-    api_file: str = ""
-
-    def identity_problem(
-        self, interview_token: str, decode: Callable[[str], tuple[str, str]]
-    ) -> str | None:
-        if interview_token and decode(interview_token) == decode(self.token_file):
-            return "The live sandbox needs a separate named tunnel from the interview."
-        return None
-
-
-def hostname_problem(hostname: str) -> str | None:
-    if not HOSTNAME.fullmatch(hostname or ""):
-        return f"the tunnel hostname must be a DNS name such as interview.example.com, got {hostname!r}"
-    if hostname == "trycloudflare.com" or hostname.endswith(".trycloudflare.com"):
-        return "a trycloudflare.com address is a quick tunnel's: leave the tunnel hostname empty for one"
-    return None
-
-
 def is_quick_live_url(url: object) -> bool:
-    return isinstance(url, str) and QUICK_URL.fullmatch(url) is not None
+    return isinstance(url, str) and tunnel.URL.fullmatch(url) is not None
 
 
 def is_valid_live_origin(url: object) -> bool:
@@ -178,51 +156,34 @@ def _option(value: str | None) -> str:
     return "" if not value or value.startswith("${user_config.") else value
 
 
-def token_path(path: str) -> str:
-    return str(Path(path).expanduser()) if path.startswith("~") else path
-
-
-@dataclass(frozen=True)
-class NamedTunnel:
-    hostname: str
-    token_file: str
-    api_file: str = ""
-
-
-def _interview_tunnels(d: Path) -> set[NamedTunnel]:
-    import tunnel
-
-    tunnels: set[NamedTunnel] = set()
+def _interview_tunnels(d: Path) -> set[tunnel.NamedTunnel]:
+    tunnels: set[tunnel.NamedTunnel] = set()
     for rec in (tunnel.read(d), tunnel.retired(d)):
         if not rec:
             continue
         hostname, token = tunnel.config(rec)
         if hostname:
-            tunnels.add(NamedTunnel(hostname, token))
+            tunnels.add(tunnel.NamedTunnel(hostname, token))
         if not is_quick_live_url(rec["url"]):
-            tunnels.add(NamedTunnel(tunnel.host(rec["url"]), token))
+            tunnels.add(tunnel.NamedTunnel(tunnel.host(rec["url"]), token))
     return tunnels
 
 
-def sandbox_token_problem(sandbox: LiveSandbox) -> str | None:
-    import cfdns
-    import tunnel
+@dataclass(frozen=True)
+class SandboxCheck:
+    conflict: str | None = None
+    token_problem: str | None = None
 
-    problem = tunnel.token_file_problem(
-        sandbox.token_file, "live sandbox token file", "live_sandbox_token_file"
-    )
-    if not problem and sandbox.api_file:
-        problem = tunnel.token_file_problem(
-            sandbox.api_file,
-            "live sandbox API token file",
-            "live_sandbox_api_token_file",
-        )
-    if problem:
+
+def _api_token_problem(path: str) -> str | None:
+    if not path:
+        return None
+    if problem := tunnel.token_file_problem(
+        path, "live sandbox API token file", "live_sandbox_api_token_file"
+    ):
         return problem
     try:
-        cfdns.run_token_ids(sandbox.token_file)
-        if sandbox.api_file:
-            cfdns.api_token(sandbox.api_file)
+        cfdns.api_token(path)
     except cfdns.Refused as exc:
         return f"Invalid live sandbox credentials: {exc}"
     except UnicodeError:
@@ -230,50 +191,67 @@ def sandbox_token_problem(sandbox: LiveSandbox) -> str | None:
     return None
 
 
-def sandbox_isolation_problem(
+def _check_tokens(
+    sandbox: LiveSandbox, recorded: set[str], interview_token: str
+) -> SandboxCheck:
+    if problem := tunnel.token_file_problem(
+        sandbox.token_file, "live sandbox token file", "live_sandbox_token_file"
+    ):
+        return SandboxCheck(token_problem=problem)
+    try:
+        sandbox_ids = cfdns.run_token_ids(sandbox.token_file)
+    except cfdns.Refused as exc:
+        return SandboxCheck(token_problem=f"Invalid live sandbox credentials: {exc}")
+
+    unverified = None
+    tokens = recorded.copy()
+    if interview_token:
+        tokens.add(interview_token)
+    for token in tokens:
+        problem = tunnel.token_file_problem(token)
+        if not problem:
+            try:
+                if cfdns.run_token_ids(token) == sandbox_ids:
+                    return SandboxCheck(
+                        conflict="The live sandbox needs a separate named tunnel from the interview."
+                    )
+            except cfdns.Refused:
+                problem = "Cannot verify that the live sandbox and interview use separate named tunnels."
+        if problem:
+            if token not in recorded:
+                return SandboxCheck(conflict=problem)
+            unverified = f"Check the recorded interview token. {problem}"
+    return SandboxCheck(
+        token_problem=unverified or _api_token_problem(sandbox.api_file)
+    )
+
+
+def check_sandbox(
     sandbox: LiveSandbox,
     d: Path,
     *,
-    requested: NamedTunnel | None = None,
-    interview_hosts: tuple[str, ...] = (),
-    warn_unverified: bool = False,
-) -> str | None:
-    import cfdns
-    import tunnel
-
+    interview_hosts: tuple[str, ...],
+    interview_token: str = "",
+) -> SandboxCheck:
     if problem := hostname_problem(sandbox.hostname):
-        return problem
+        return SandboxCheck(conflict=problem)
     tunnels = _interview_tunnels(d)
-    recorded_tokens = {nt.token_file for nt in tunnels}
-    if requested and requested.hostname:
-        tunnels.add(requested)
     hosts = {nt.hostname for nt in tunnels}
     hosts.update(
         h for h in interview_hosts if h and not is_quick_live_url(f"https://{h}")
     )
     for host in hosts:
         if problem := site_isolation_problem(sandbox.hostname, host):
-            return problem
-    for token in {nt.token_file for nt in tunnels}:
-        problem = tunnel.token_file_problem(token)
-        if not problem:
-            try:
-                if match := sandbox.identity_problem(token, cfdns.run_token_ids):
-                    return match
-            except cfdns.Refused:
-                problem = "Cannot verify that the live sandbox and interview use separate named tunnels."
-        if problem:
-            if not warn_unverified or token not in recorded_tokens:
-                return problem
-            print(
-                f"warning: Check the recorded interview token before approving the live sandbox. {problem}",
-                file=sys.stderr,
-            )
-    return None
+            return SandboxCheck(conflict=problem)
+    return _check_tokens(sandbox, {nt.token_file for nt in tunnels}, interview_token)
 
 
 def configure_sandbox(
-    d: Path, a: argparse.Namespace, interview: NamedTunnel | None
+    d: Path,
+    a: argparse.Namespace,
+    *,
+    interview_hosts: tuple[str, ...],
+    interview_token: str,
 ) -> str | None:
     saved = a.live_sandbox_hostname is None
     if saved:
@@ -297,18 +275,16 @@ def configure_sandbox(
             else None
         )
     if sandbox:
-        problem = sandbox_token_problem(sandbox)
-        if problem and saved:
+        check = check_sandbox(
+            sandbox, d, interview_hosts=interview_hosts, interview_token=interview_token
+        )
+        if check.conflict:
+            return check.conflict
+        if check.token_problem:
             print(
-                f"warning: {problem}. Fix or clear the saved live sandbox before approving a prototype.",
+                f"warning: Fix the live sandbox settings before approving a prototype. {check.token_problem}",
                 file=sys.stderr,
             )
-            return None
-        problem = problem or sandbox_isolation_problem(
-            sandbox, d, requested=interview, warn_unverified=True
-        )
-        if problem:
-            return problem
     if not saved:
         write_sandbox_config(d, sandbox)
     return None
