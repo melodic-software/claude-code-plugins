@@ -264,7 +264,7 @@ trace_one() {
   reads "$out/strace.$key" "$ROOT" | grep -vxF -e "$suite" -e package.json -e pyproject.toml -e .node-version -e .github/npm-fetch.npmrc -e scripts/plugin-bundles/package.json |
     grep -vE '(^|/)\.git(ignore|attributes)$' |
     awk 'NR == FNR { t[$0] = 1; next } t[$0]' "$out/tracked" - >"$out/reads/$key"
-  rm -rf "$out/strace.$key" "${bytecode:?}"
+  rm -rf "${out:?}/strace.$key" "${bytecode:?}"
   printf '%s\t%s\t%s\t%s\n' "$suite" "$rc" "$(($(date +%s) - start))" "$(wc -l <"$out/reads/$key")" >"$out/suites/$key"
 }
 
