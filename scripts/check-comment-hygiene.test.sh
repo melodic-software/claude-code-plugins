@@ -205,6 +205,11 @@ git_test_config "$repo" commit -q -am "pin v1"
 run -- HEAD src/bad.py
 check "v1 pin fetches from v1 raw path and fails on banned comment" \
   '[[ $RC == 1 && $ERR == *"src/bad.py:2:marker:BANNED"* ]]'
+settings v1.2.3 ':(exclude)vendor/**'
+git_test_config "$repo" commit -q -am "pin v1.2.3"
+run -- HEAD src/bad.py
+check "v1.2.3 pin is rejected instead of matching v1 prefix" \
+  '[[ $RC == 2 && $ERR == *"no run-checks.yml uses line"* ]]'
 git_test_config "$repo" reset -q --hard base
 
 test_harness::report
