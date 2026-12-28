@@ -2,6 +2,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { loadPlaywright, suite, recorder, until, snap, joinAs } = require("./browser_harness");
 
@@ -42,7 +43,8 @@ async function main() {
   }
   const s = suite("ui_uploads"),
     { ok } = s,
-    rec = recorder(browser);
+    rec = recorder(browser),
+    pickedFiles = fs.mkdtempSync(path.join(os.tmpdir(), "ui-uploads-"));
   try {
     const A = await s.start("uploads");
     s.apply(A.dir, [
@@ -190,7 +192,10 @@ async function main() {
     await ann.keyboard.press("Escape");
     const data = pdfBytes(),
       sha = crypto.createHash("sha256").update(data).digest("hex");
-    await offer(ann, { name: "funnel.pdf", mimeType: "application/pdf", buffer: data });
+    // Why: the driver needs over 30 seconds to send 20 MiB as bytes on a slow runner.
+    const pdf = path.join(pickedFiles, "funnel.pdf");
+    fs.writeFileSync(pdf, data);
+    await offer(ann, pdf);
     const offered = await until(ann, () =>
       (window.Core.snapshot().myUploads || []).some(
         (u) => u.file === "funnel.pdf" && u.status.kind === "offered",
@@ -404,6 +409,7 @@ async function main() {
     );
   } finally {
     await browser.close();
+    fs.rmSync(pickedFiles, { recursive: true, force: true });
   }
   return s.finish();
 }
