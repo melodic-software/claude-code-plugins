@@ -1,5 +1,5 @@
 # test-scope: scripts/sync-hold-floor.py scripts/plugin-bundles.d/* lib/references/lifecycle-map.md config/pr-pipeline.yaml schemas/pr-pipeline/pr-pipeline.schema.json lib/merge-readiness.sh .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py plugins/source-control/lib/merge-holds.mjs lib/prerequisites.mjs lib/publish-gate.mjs plugins/evals/skills/plugin-eval/scripts/noise-report.py plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/performance/scripts/ratchet.py plugins/work-items/scripts/charge-words.json scripts/check-declared-prerequisites.mjs scripts/validate-plugin-contracts.mjs plugins/evals/scripts/case_covers.py
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/merge-holds/*.mjs lib/prerequisites.mjs lib/publish-gate.mjs plugins/evals/skills/plugin-eval/scripts/noise-report.py plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/performance/scripts/ratchet.py plugins/work-items/scripts/charge-words.json scripts/check-declared-prerequisites.mjs scripts/validate-plugin-contracts.mjs plugins/evals/scripts/case_covers.py
 # test-scope: lib/merge-hold-labels.json lib/carry-refuses.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs
 # test-scope: plugins/architecture/lib/config-cascade.mjs plugins/architecture/lib/yaml-subset.mjs plugins/architecture/skills/improve/scripts/improve-settings.mjs plugins/improvement/scripts/filing-plan.mjs
 
@@ -519,7 +519,7 @@ class TheCopiesAreGenerated(unittest.TestCase):
         live = sync.hold_switches()
         self.assertEqual(len(live), 6)
         schema_path = ROOT / sync.PIPELINE_SCHEMA
-        merge_holds_text = (ROOT / sync.MERGE_HOLDS).read_text(encoding="utf-8")
+        js_text = (ROOT / sync.HOLD_SWITCHES_MODULE).read_text(encoding="utf-8")
         babysit_text = (ROOT / sync.BABYSIT_TYPES).read_text(encoding="utf-8")
         readiness_text = (ROOT / sync.MERGE_READINESS).read_text(encoding="utf-8")
         for key, value in live.items():
@@ -538,10 +538,10 @@ class TheCopiesAreGenerated(unittest.TestCase):
                         "hold_switches",
                         return_value=sync.hold_switches(tmp_schema),
                     ):
-                        js_out = sync.generate(sync.MERGE_HOLDS, merge_holds_text)
+                        js_out = sync.generate(sync.HOLD_SWITCHES_MODULE, js_text)
                         py_out = sync.generate(sync.BABYSIT_TYPES, babysit_text)
                         sh_out = sync.generate(sync.MERGE_READINESS, readiness_text)
-                self.assertNotEqual(js_out, merge_holds_text, key)
+                self.assertNotEqual(js_out, js_text, key)
                 self.assertNotEqual(py_out, babysit_text, key)
                 self.assertIn(key, js_out)
                 if key == "merge.verify-approval-lift":

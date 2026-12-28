@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh .github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
+# test-scope: plugins/source-control/lib/parse-concern-value.sh .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs plugins/source-control/lib/hold-path-classes.json
 
 from __future__ import annotations
 

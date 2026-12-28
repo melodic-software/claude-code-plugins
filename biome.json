@@ -23,7 +23,6 @@
         ".github/actions/log-api-budget/log-api-budget.test.mjs",
         ".github/actions/log-api-budget/rate-guard.test.mjs",
         ".github/scripts/plugin-eval/workflow.test.mjs",
-        ".github/scripts/pr-merge/merge-holds.mjs",
         ".github/scripts/pr-merge/merge-holds.test.mjs",
         ".github/scripts/pr-unblock/dependency-classify.test.mjs",
         ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.test.mjs",

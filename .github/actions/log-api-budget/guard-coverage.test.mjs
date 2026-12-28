@@ -88,8 +88,9 @@ const UNGUARDED = {
       "reads only /rate_limit, which no pool counts (https://docs.github.com/en/rest/rate-limit/rate-limit), to decide the start gate",
     found: ["fetchImpl defaults to the global fetch", "fetchImpl defaults to the global fetch"],
   },
-  ".github/scripts/pr-merge/merge-holds.mjs": {
-    reason: "ci-status runs it alone, a single-file copy of the base's",
+  ".github/scripts/pr-merge/merge-holds/github-transport.mjs": {
+    reason:
+      "runs from a copy of rule-bundle.json's files at the base commit, or from the source-control plugin, and neither carries the guard",
     found: [CALL],
   },
   ".github/actions/log-api-budget/pace.mjs": {

@@ -1,4 +1,4 @@
-# test-scope: config/pr-pipeline.yaml .github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json lib/carry-refuses.json plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py
+# test-scope: .github/scripts/pr-merge/hold-path-classes.json config/pr-pipeline.yaml .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/merge-holds/*.mjs plugins/source-control/lib/hold-path-classes.json lib/carry-refuses.json plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py
 
 from __future__ import annotations
 
