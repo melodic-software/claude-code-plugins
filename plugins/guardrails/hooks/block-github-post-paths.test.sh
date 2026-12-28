@@ -35,7 +35,8 @@ refused() {
   assert_contains "refused: $1 -> says why" "$OUT" "${2:-path detected}"
 }
 EDIT='gh pr edit 5 -R o/r --body-file b.md'
-py() { printf "%s <<'E'\n%s\nE\n%s" "${3:-python3 -}" "$1" "${2:-$EDIT}"; }
+heredoc() { printf "%s <<'E'\n%s\nE\n%s" "$1" "$2" "$3"; }
+py() { heredoc "${3:-python3 -}" "$1" "${2:-$EDIT}"; }
 
 while IFS= read -r code; do
   code="${code//@/$A}"
@@ -58,10 +59,37 @@ passes "$(py "s=open('$A/t.md').read()"$'\n'"with open('$A/b.md','w') as f: f.wr
 passes "$(py "import pathlib"$'\n'"pathlib.Path('$A/b.md').write_text('clean body')" "git push 2>&1 | tail -1 && gh pr edit 5 -R o/r --body-file $A/b.md")"
 refused "$(py "import pathlib"$'\n'"pathlib.Path('$A/b.md').write_text('see $A/leak')" "git push 2>&1 | tail -1 && gh pr edit 5 -R o/r --body-file $A/b.md")"
 refused "$(py "Path('$A/b.md')" "gh pr edit 5 -R o/r --body-file $A/b.md" "cat > $A/b.md")"
-refused "{ python3 - <<'E'"$'\n'"open('$A/missing.log')"$'\n'"E"$'\n'"} 2> b.md; $EDIT"
+missing_log="open('$A/missing.log')"
+refused "$(py "$missing_log" "} 2> b.md; $EDIT" '{ python3 -')"
+function_post() { py "$missing_log" "}; f $1; $EDIT" 'f() { python3 -'; }
+refused "$(function_post '2> b.md')"
+passes "$(function_post '2> /dev/null')"
+refused "$(function_post '|& cat > b.md')"
+passes "$(function_post '| cat > b.md')"
+refused "$(py "$missing_log" "f() { :; }; true 2> b.md; $EDIT")"
+passes "$(py "$missing_log" "true 2> b.md; $EDIT")"
+
 passes "$EDIT; cat >> $WD/local-state.md <<'E'"$'\n'"rm -rf $A/.npm/_npx/abc"$'\n'"E"
 refused "$EDIT; cat >> b.md <<'E'"$'\n'"see $A/leak"$'\n'"E"
-refused "cat > body.md <<'E'"$'\n'"see $A/leak"$'\n'"E"$'\n'"gh pr edit 5 -R o/r --body-file bod?.md"
+post_after_write() { heredoc "cat > $1" "see $A/leak" "$2"; }
+refused "$(post_after_write body.md 'gh pr edit 5 -R o/r --body-file bod?.md')"
+passes "$(post_after_write body.md 'gh pr edit 5 -R o/r --body-file bod\?.md')"
+publish_pr='gh pr-artifact publish 42'
+for publish in "$publish_pr" 'gh issue artifact create 42'; do
+  refused "$(post_after_write report.html "$publish rep*.html")"
+  passes "$(post_after_write report.html "$publish 'rep*.html'")"
+done
+refused "$(post_after_write notes.md 'gh release create v1 -dF note?.md')"
+passes "$(post_after_write notes.md 'gh release create v1 -dF "note?.md"')"
+refused "$(post_after_write local.md "$EDIT --title Ready?")"
+passes "$(post_after_write local.md "$EDIT --title 'Ready?'")"
+for pattern in '"rep"*.html' 'rep[o]rt.html' 'rep{o,a}rt.html'; do
+  refused "$(post_after_write report.html "$publish_pr $pattern")"
+done
+for pattern in 'rep\*.html' 'rep\\\*.html' 'rep\[o]rt.html' 'rep\{o,a}rt.html'; do
+  passes "$(post_after_write report.html "$publish_pr $pattern")"
+done
+refused "$(post_after_write 'rep\\ort.html' "$publish_pr "'rep\\*.html')"
 refused "gh pr edit 5 -R o/r --body-file \"\$F\"; cat >> $WD/local-state.md <<'E'"$'\n'"see $A/leak"$'\n'"E"
 refused "$EDIT; cat >> $WD/local-state.md <<'E'"$'\n'"token $TOK"$'\n'"E" "GitHub PAT"
 

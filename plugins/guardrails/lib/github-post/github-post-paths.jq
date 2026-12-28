@@ -44,22 +44,26 @@ def parent_of($p): . as $d | ($d == "." or $d == "./" or ($p | startswith(($d | 
 def write_target: [.Redirs[] | select((.Op == ">" or .Op == ">>" or .Op == ">|") and ((.N.Value? // "1") == "1"))] | if length == 1 then .[0].Word | lit else null end;
 def write_only_redirs: all(.Redirs[]?; .Hdoc != null or .N.Value == "2" or ((.Op == ">" or .Op == ">>" or .Op == ">|") and ((.N.Value? // "1") == "1")));
 def reads_stdin_gh: words as $w | ($w[0] == "gh" or ($w[0] | type == "string" and test("^(.*/)?gh(\\.exe)?$"))) and any($w[1:][]; . == null or . == "-" or . == "/dev/stdin" or . == "/dev/fd/0" or test("^(-F|--body-file|--notes-file|--input)=?(-|/dev/stdin|/dev/fd/0)$"));
-def has_glob_file_opt: words as $w
-  | any(range(1; $w | length); . as $i | ($w[$i] // "") as $a | ($w[$i - 1] // "") as $prev
-    | ($a | test("[*?\\[{]")) and (
-        ($prev | IN("-F", "--body-file", "--notes-file", "--input", "--field", "-d", "--data", "--data-ascii", "--data-binary", "--json", "--data-urlencode", "--expand-data", "-T", "--upload-file"))
-        or ($a | test("^(-F|--body-file|--notes-file|--input|--field|-d|--data|--data-ascii|--data-binary|--json|--data-urlencode|--expand-data|-T|--upload-file)"))
-        or ($a | test("(^|[^[:space:]=]*=)@"))
-      ));
+def has_glob_meta: test("[*?\\[{]");
+def has_unquoted_glob:
+  any(.Cmd.Args[1:][]?.Parts[]?; .Type == "Lit" and (.Value | gsub("\\\\."; "") | has_glob_meta));
+def ambiguous_args_outside($excluded):
+  .Pos.Offset as $pos | (any($excluded[]; .Pos.Offset == $pos) | not)
+  and ((.Cmd.Args[0] | lit) as $cmd
+       | any(.Cmd.Args[1:][]?; lit as $arg | $arg == null or ($cmd != "gh" and ($arg | has_glob_meta))));
 def bad_stderr_redir: ((.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) or (.Op == ">&" and .N == null and ((.Word | lit) as $w | $w == null or ($w | test("^[0-9]+$|^-$|^/dev/null$") | not)));
+def captures_stderr: .Op? == "|&" or any(.Redirs[]?; bad_stderr_redir);
 def wraps_stderr($stmt; $all):
   any($all[]; ((.Pos.Offset? // -1) as $p | (.End.Offset? // -1) as $e | $p >= 0 and $p <= $stmt.Pos.Offset and $e >= ($stmt.Cmd.End.Offset // $stmt.End.Offset))
-    and (.Op? == "|&" or any(.Redirs[]?; bad_stderr_redir)));
+    and captures_stderr);
 def safe_stderr_for($s; $stmts; $all):
-  (any($stmts[]; (words[0] == "exec") and any(.Redirs[]?; bad_stderr_redir))
-   or wraps_stderr($s; $all)
-   or (($s | words == ["cat"]) and (($s | target) as $t | $t != null and ($t | last_part) as $name
-       | any($stmts[]; (words as $rw | ($rw[0] | python) and (($rw | operand // "") | last_part) == $name) and wraps_stderr(.; $all))))) | not;
+  if any($all[]; .Type? == "FuncDecl") then all($all[]; captures_stderr | not)
+  else
+    (any($stmts[]; words[0] == "exec" and captures_stderr)
+     or wraps_stderr($s; $all)
+     or (($s | words == ["cat"]) and (($s | target) as $t | $t != null and ($t | last_part) as $name
+         | any($stmts[]; (words as $rw | ($rw[0] | python) and (($rw | operand // "") | last_part) == $name) and wraps_stderr(.; $all))))) | not
+  end;
 . as $file
 | [.. | objects] as $all
 | [$all[] | select(.Cmd?.Type == "CallExpr")] as $stmts
@@ -69,10 +73,10 @@ def safe_stderr_for($s; $stmts; $all):
    | if ($local_hdocs | length) == 0
         or any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".")
         or any($stmts[]; reads_stdin_gh)
-        or any($stmts[]; has_glob_file_opt)
-        or any($stmts[]; (.Pos.Offset as $po | any($local_hdocs[]; .Pos.Offset == $po) | not) and (words[0] as $c | any(.Cmd.Args[1:][]?; (lit == null) or ($c != "gh" and (lit | test("[*?\\[{]")))))) then empty
+        or any($stmts[]; (.Cmd.Args[0] | lit) == "gh" and has_unquoted_glob)
+        or any($stmts[]; ambiguous_args_outside($local_hdocs)) then empty
      else $local_hdocs[] | . as $s | (write_target) as $dst
-       | select(($dst | test("^/dev/|[*?\\[{]") | not)
+       | select(($dst | startswith("/dev/") or has_glob_meta | not)
          and ($command | times($dst)) == 1
          and ($dst | last_part | . as $b | ($command | times($b)) == 1)
          and (any($stmts[]; (.Pos.Offset as $po | $po != $s.Pos.Offset) and (words[0] as $c | ($c | IN("gh", "cd", "true", "false") | not) and any(.Cmd.Args[1:][]?; lit as $a | $a != null and ($a | startswith("-") | not) and ($a | parent_of($dst))))) | not))
@@ -80,7 +84,7 @@ def safe_stderr_for($s; $stmts; $all):
        | "H\u001f\(.Hdoc.Pos.Offset)\u001f\u001e" end),
   ([$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal)] as $top_cats
    | if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".")
-        or any($stmts[]; (.Pos.Offset as $po | any($top_cats[]; .Pos.Offset == $po) | not) and (words[0] as $c | any(.Cmd.Args[1:][]?; (lit == null) or ($c != "gh" and (lit | test("[*?\\[{]")))))) then empty
+        or any($stmts[]; ambiguous_args_outside($top_cats)) then empty
      else [$top_cats[] | words[1:][] | select(. != null and (startswith("-") | not))] as $shown
        | $shown[] | . as $op
        | select(($command | times($op)) == ([$shown[] | select(. == $op)] | length)
