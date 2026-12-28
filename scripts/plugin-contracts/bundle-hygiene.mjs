@@ -61,15 +61,20 @@ function findReferencedSiblingPrograms(ctx, canonical, aliases) {
     return [];
   }
   const canonicalText = ctx.read(canonicalFull);
-  const canonicalDir = posixDirname(canonical);
+  const aliasOf = new Map([...aliases].map(([alias, source]) => [source, alias]));
+  const folders = [canonical, aliasOf.get(canonical)].filter(Boolean).map(posixDirname);
   const matches = canonicalText.match(EMBEDDED_PROGRAM_RE) ?? [];
   const siblings = new Map();
   for (const programName of matches) {
-    const siblingRel = joinPosix(canonicalDir, programName);
-    const source = aliases.get(siblingRel) ?? siblingRel;
-    if (!existsSync(join(ctx.root, ...source.split("/")))) {
+    const siblingRel = folders
+      .map((folder) => joinPosix(folder, programName))
+      .find((sibling) =>
+        existsSync(join(ctx.root, ...(aliases.get(sibling) ?? sibling).split("/"))),
+      );
+    if (siblingRel === undefined) {
       continue;
     }
+    const source = aliases.get(siblingRel) ?? siblingRel;
     const viaLibRe = new RegExp(
       `(?<![A-Za-z0-9_.-])lib/${escapeRegExp(programName)}(?![A-Za-z0-9_.-])`,
       "u",

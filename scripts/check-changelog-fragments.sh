@@ -133,7 +133,7 @@ changelog_fragments::compare_newest "$merge_base" "$head_commit" ${versioned[@]+
 # Why: moving a file to an assembled destination keeps it in the plugin. The dist digest covers its release.
 declare -A assembled=()
 if git cat-file -e "$head_commit:shared-files.json" 2>/dev/null &&
-  git diff --quiet "$head_commit" -- package.json scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt; then
+  git diff --quiet HEAD -- package.json scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt; then
   while IFS=$'\t' read -r kind value; do
     case "$kind" in
       src) source_path="$value" ;;

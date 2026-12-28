@@ -250,6 +250,13 @@ git_test_config "$f" checkout -qb feat/fetch
 rm "$f/plugins/alpha/skills/a.md"
 commit "$f" fetched
 expect "--check-required accepts a deleted file that is assembled from a fetched source" 0 "has a fragment" "$f" --check-required main
+git_test_config "$f" checkout -qb newer-main main
+printf '\n' >>"$f/package.json"
+commit "$f" newer-package
+git_test_config "$f" checkout -qb merged
+git_test_config "$f" merge -q --no-ff --no-edit feat/fetch
+expect "--check-required reads the fetched sources of a merge result whose base has a newer package.json" 0 "has a fragment" "$f" --check-required newer-main
+git_test_config "$f" checkout -q feat/fetch
 rm "$f/plugins/alpha/skills/b.md"
 commit "$f" dropped
 expect "--check-required asks for a fragment when a deleted file has no fetched source" 1 "MISSING FRAGMENT" "$f" --check-required main
