@@ -37,6 +37,7 @@ export const runGit = (dir, args, options = {}) =>
     env: withoutRepositoryOverrides(),
     encoding: "utf8",
     windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
     ...options,
   });
 
