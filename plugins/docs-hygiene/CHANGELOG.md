@@ -3654,7 +3654,7 @@ Four defects in the bucket design above, surfaced by automated review of the shi
 
 - **rename-references:** Form 13 `/plugin configure` examples and eval fixtures now use the
   marketplace-qualified id (`<old>@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](https://github.com/melodic-software/claude-code-plugins/blob/8b5c850ec4a/docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360).
 - **Fleet docs sweep:** actionable `/plugin configure` guidance across consumer-facing plugin
   READMEs and setup skills now uses `@<marketplace>` (or `@<marketplace>` in generated blocks).
