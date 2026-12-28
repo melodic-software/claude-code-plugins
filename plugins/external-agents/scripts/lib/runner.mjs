@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
@@ -15,13 +14,16 @@ import { binaryCandidates, binarySetting, resolveBinary, unavailableMessage } fr
 import { blockedBy, closeBreaker, openBreaker, readBreaker } from "./breaker.mjs";
 import {
   binaryNames,
-  binaryWriteProblem,
+  binaryWorkspaceProblem,
   conventionHome,
   loadConfig,
   operatorUserConfig,
   pluginRoot,
+  repoConfigDirs,
+  repoConfigProblem,
   workspaceDirectories,
 } from "./config.mjs";
+import { gitOutput } from "./git.mjs";
 import { jobFolder, listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "./jobs.mjs";
 import { classify } from "./outcome.mjs";
 import { killTree, pidStartTime, query, shellUnsafe, start } from "./process.mjs";
@@ -66,20 +68,6 @@ export class Stop extends Error {
   }
 }
 export const refuse = (reason) => new Stop("refused", reason);
-
-const git = (cwd, args, options = {}) => {
-  try {
-    return execFileSync("git", ["-C", cwd, ...args], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
-      cwd: pluginRoot,
-      ...options,
-    });
-  } catch {
-    return null;
-  }
-};
 
 const read = (path) => (path && existsSync(path) ? readFileSync(path, "utf8") : "");
 const fill = (list, token, value) => list.map((a) => a.replaceAll(token, () => value ?? ""));
@@ -160,7 +148,8 @@ export function setup(opts) {
   } catch (error) {
     throw refuse(error.message);
   }
-  const projectRoot = git(ctx.cwd, ["rev-parse", "--show-toplevel"])?.trim() || ctx.cwd;
+  const topLevel = gitOutput(ctx.cwd, ["rev-parse", "--show-toplevel"]);
+  const projectRoot = topLevel?.replace(/\r?\n$/, "") || ctx.cwd;
   const bound = conventionHome(projectRoot);
   const workspace = workspaceDirectories(ctx.cwd, projectRoot);
   const user = operatorUserConfig({
@@ -293,7 +282,7 @@ export function guardValues(record, binary, values, promptInArgv) {
   }
 }
 
-export function pickBinary({ ctx, record, binaryPath: chosen }) {
+export function pickBinary({ ctx, record, workspace, binaryPath: chosen }) {
   if (ctx.binary) return { binary: ctx.binary, missing: null };
   const fileName =
     chosen &&
@@ -304,9 +293,10 @@ export function pickBinary({ ctx, record, binaryPath: chosen }) {
     );
   }
   const found = resolveBinary(record, { binaryPath: chosen, env: ctx.env });
-  return found.path
-    ? { binary: { path: found.path, args: [], shell: found.shell }, missing: null }
-    : { binary: null, missing: found };
+  if (!found.path) return { binary: null, missing: found };
+  const problem = binaryWorkspaceProblem(workspace, found.path);
+  if (problem) throw refuse(problem);
+  return { binary: { path: found.path, args: [], shell: found.shell }, missing: null };
 }
 
 function trip(ctx, record, config, { failureClass, reason, resetAt = null }) {
@@ -327,10 +317,10 @@ function announce(state, notice) {
 
 function checkWritePaths(state, executable, addDirs) {
   const { workspace, record } = state;
-  const problem = binaryWriteProblem(workspace, addDirs, executable);
+  const problem = binaryWorkspaceProblem(workspace, executable, addDirs);
   if (problem) throw refuse(problem);
   for (const prefix of record.review?.config_paths ?? []) {
-    if (workspace.some((dir) => existsSync(join(dir, prefix))))
+    if (repoConfigDirs(workspace, prefix).length)
       announce(
         state,
         `the workspace contains ${prefix} for repo-local ${record.product} configuration (hooks and MCP servers)`,
@@ -371,6 +361,8 @@ async function launch(state, plan) {
     promptInArgv && plan.prompt !== null,
   );
 
+  const configProblem = repoConfigProblem(state.workspace, record.review?.config_paths);
+  if (configProblem) throw refuse(configProblem);
   if (plan.mode === "write") checkWritePaths(state, binary.path, plan.addDirs);
   const login =
     record.login_status && query(binary, record.login_status.args, { env: ctx.env, cwd: ctx.cwd });
@@ -391,7 +383,7 @@ async function launch(state, plan) {
 
   const diff =
     plan.diffBase &&
-    git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], {
+    gitOutput(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], {
       maxBuffer: MAX_DIFF_BYTES,
     });
   if (diff === null)
@@ -604,7 +596,10 @@ function details(job) {
   return parts;
 }
 
-export const oneLine = (text) => String(text).replace(/\s+/g, " ").trim();
+export const oneLine = (text) =>
+  String(text)
+    .replace(/[\t\n\v\f\r\u0085\u2028\u2029]\s*/g, " ")
+    .trim();
 const within = (parts) => (parts.length ? ` (${parts.map(oneLine).join("; ")})` : "");
 const runLine = (job) =>
   `${job.product}: ${job.status}${within([job.reason, ...details(job)].filter(Boolean))}`;
@@ -708,7 +703,7 @@ export async function review(opts) {
     if (opts.base.startsWith("-"))
       throw refuse(`base ${JSON.stringify(opts.base)} starts with "-"`);
     if (
-      git(ctx.cwd, [
+      gitOutput(ctx.cwd, [
         "rev-parse",
         "--verify",
         "--quiet",
@@ -717,11 +712,16 @@ export async function review(opts) {
       ]) === null
     )
       throw refuse(`base ${JSON.stringify(opts.base)} is not a commit in ${ctx.cwd}`);
-    const mergeBase = git(ctx.cwd, ["merge-base", "--end-of-options", opts.base, "HEAD"])?.trim();
+    const mergeBase = gitOutput(ctx.cwd, [
+      "merge-base",
+      "--end-of-options",
+      opts.base,
+      "HEAD",
+    ])?.trim();
     if (!mergeBase)
       throw refuse(`base ${JSON.stringify(opts.base)} shares no history with HEAD in ${ctx.cwd}`);
     const changed = (
-      git(ctx.cwd, ["diff", "--name-only", "--end-of-options", `${mergeBase}...HEAD`]) ?? ""
+      gitOutput(ctx.cwd, ["diff", "--name-only", "--end-of-options", `${mergeBase}...HEAD`]) ?? ""
     )
       .split(/\r?\n/)
       .filter(Boolean);
