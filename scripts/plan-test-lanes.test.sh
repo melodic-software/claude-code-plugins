@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: .github/workflows/pr-test-platforms.yml scripts/test-windows-inert-paths.txt
+# test-scope: scripts/suite-seconds.txt scripts/run-plugin-tests-serial.txt plugins/planning/shared/tests/ui-[a-z].test.sh plugins/planning/shared/tests/ui-parts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -141,19 +142,27 @@ restore_seconds
 is "$(key bash_partitions | jq 'length')" 2 && is "$(suites bash | wc -l | tr -d ' ')" 11
 check "the plan takes the shortest critical path of any partition count, though the budget's count ends later" $?
 
-browser=()
-for s in a b c d; do
-  browser+=("plugins/planning/shared/tests/ui-$s.test.sh")
-  mk "${browser[-1]}" "true"
-  printf '%s 40\n' "${browser[-1]}" >>"$repo/scripts/suite-seconds.txt"
+ui_dir=plugins/planning/shared/tests
+browser=("$ui_dir"/ui-{a,b,c,d,e,f}.test.sh)
+for suite in "${browser[@]}"; do
+  mk "$suite" "true"
+  printf '%s 40\n' "$suite" >>"$repo/scripts/suite-seconds.txt"
 done
 printf '%s\n' "${browser[@]}" >"$repo/scripts/run-plugin-tests-serial.txt"
 plan -- "${browser[@]}" plugins/animation/anim.test.sh plugins/harness-ops/skills/inventory/inv.test.sh
+is "$(key bash_plan | jq '[.[] | map(select(contains("/ui-"))) | length] | max')" 1 && is "$(suites bash | wc -l | tr -d ' ')" 8
+check "two small families share a partition when that leaves each long browser suite one of its own" $?
+
+cp "$REPO_ROOT/scripts/"{suite-seconds,run-plugin-tests-serial}.txt "$repo/scripts/" || exit 1
+cp "$REPO_ROOT/$ui_dir/ui-parts.txt" "$REPO_ROOT/$ui_dir"/ui-[a-z].test.sh "$repo/$ui_dir/" || exit 1
+plan -- "$ui_dir/ui-parts.txt"
+is "$RC" 0 && is "$(suites bash)" "$(printf '%s\n' "${browser[@]}")" &&
+  is "$(key bash_plan | jq 'map(length) | max')" 1 &&
+  is "$(key bash_needs | jq 'all(.[]; . == "browser")')" true
+check "changing ui-parts.txt gives each shipped UI part its own Chromium partition" $?
 rm -rf "${repo:?}/plugins/planning"
 : >"$repo/scripts/run-plugin-tests-serial.txt"
 restore_seconds
-is "$(key bash_plan | jq '[.[] | map(select(contains("/ui-"))) | length] | max')" 1 && is "$(suites bash | wc -l | tr -d ' ')" 6
-check "two small families share a partition when that leaves each long browser suite one of its own" $?
 
 many=()
 for i in $(seq -w 1 79); do
@@ -226,20 +235,20 @@ check "a check-visual-parity suite gets the visual-compare packages" $?
 rm -rf "$repo/plugins/testing"
 
 planning_browser_case() {
-  local part
-  for part in a b c; do
-    mk "plugins/planning/shared/tests/$1-$part.test.sh"
-    plan -- "plugins/planning/shared/tests/$1-$part.test.sh"
+  local suite
+  for suite in "${@:2}"; do
+    mk "$suite"
+    plan -- "$suite"
     is "$(key bash_needs)" '{"planning-browser":"browser"}'
-    check "the shared-page $2 suite's part $part gets Chromium on its planning-browser partition" $?
+    check "the shared-page $1 suite ${suite##*/} gets Chromium on its planning-browser partition" $?
   done
 }
-planning_browser_case ui UI
+planning_browser_case UI "${browser[@]}"
 mk plugins/planning/shared/tests/ui-require-browser.test.sh
 plan -- plugins/planning/shared/tests/ui-require-browser.test.sh
 is "$(key bash_needs)" '{"planning":""}'
 check "the UI runner's own suite, which runs stubs, gets no Chromium" $?
-planning_browser_case align alignment
+planning_browser_case alignment plugins/planning/shared/tests/align-{a,b,c,d,e}.test.sh
 rm -rf "$repo/plugins/planning"
 
 for plugin in guardrails code-tidying; do

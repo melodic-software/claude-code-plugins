@@ -44,11 +44,19 @@ printf '%s\n' \
   "plugins/architecture/scripts/deepening-report-browser.test.sh 3" \
   >"$TMP/seconds.txt"
 
-run_case "empty suites produces non-empty none sentinel partition and empty needs" '[]' 8 12 '["none"]' '{}'
+run_case "empty suites produces non-empty none sentinel partition and empty needs" '[]' 4 16 '["none"]' '{}'
 
 run_case "single partition combines all matching toolchains in canonical order" \
   '["plugins/harness-ops/skills/inventory/inv.test.sh","plugins/animation/anim.test.sh"]' \
-  8 12 '["scope-1"]' '{"scope-1":"animation duckdb"}'
+  4 16 '["scope-1"]' '{"scope-1":"animation duckdb"}'
+
+run_case "the default fits four suites in one partition" \
+  '["a.test.sh","b.test.sh","c.test.sh","d.test.sh"]' \
+  '' '' '["scope-1"]' '{"scope-1":""}'
+
+run_case "the default starts a second partition at five suites" \
+  '["plugins/planning/shared/tests/ui-e.test.sh","plugins/planning/shared/tests/ui-f.test.sh","a.test.sh","b.test.sh","c.test.sh"]' \
+  '' '' '["scope-1","scope-2"]' '{"scope-1":"browser","scope-2":"browser"}'
 
 run_case "multi-partition balances toolchains by suite-seconds using LPT bin-packing" \
   '["lib/media-render/media-render.test.sh","plugins/animation/anim.test.sh","plugins/harness-ops/skills/inventory/inv.test.sh","plugins/guardrails/git-hooks/lefthook-remote.test.sh"]' \
@@ -64,10 +72,10 @@ run_case "python stills suite and browser suite map to mediarender and browser" 
 
 run_case "demovideo and visualcheck suites map cleanly" \
   '["plugins/playwright/skills/demo-video/scripts/demo-video.test.sh","plugins/testing/skills/check-visual-parity/v.test.sh"]' \
-  8 12 '["scope-1"]' '{"scope-1":"visualcheck demovideo"}'
+  4 16 '["scope-1"]' '{"scope-1":"visualcheck demovideo"}'
 
 run_case "the ui-defects harness brings its packages and Chromium" \
   '["plugins/testing/evals/ui-defects/harness/harness.test.sh"]' \
-  8 12 '["scope-1"]' '{"scope-1":"browser uidefects"}'
+  4 16 '["scope-1"]' '{"scope-1":"browser uidefects"}'
 
 test_harness::report

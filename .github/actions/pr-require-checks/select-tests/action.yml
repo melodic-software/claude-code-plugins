@@ -255,7 +255,7 @@ runs:
     if: steps.suites.outputs.any == 'true'
     env:
       SUITES: ${{ steps.suites.outputs.list }}
-      PER_SHARD: 8
+      PER_SHARD: 4
       MAX_SHARDS: 16
     shell: bash
     run: |

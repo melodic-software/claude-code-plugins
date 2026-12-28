@@ -1,62 +1,58 @@
-# The part of each ui_*.js beside this file: one "<suite> <part>" per line, and ui-<part>.test.sh runs the
-# part through ui-run.sh, which fails when a ui_*.js is in no part or in two. A part is one letter. The parts
-# are balanced on their estimated wall from ui-timings.txt at one job per CPU, 6 at most: ui_presence leads part a, ui_layout and
-# ui_layout_keyboard part b, ui_presence_dots part c, and the SERIAL suites (ui_snappy, ui_telemetry) make
-# part d alone, since a part runs them one after the other once its other suites end, and the suites
-# ui-timings.txt does not list are spread across the three, most in part a, whose ui_presence outlasts the rest
-# of its part. Keep each part's scripts/suite-seconds.txt
-# entry at or under 245 s: half the 490 s a test-bash leg has for its suites after setup, under its 540 s cap.
+# ui-run.sh checks that every ui_*.js has exactly one part and a matching ui-<part>.test.sh.
+# Balance by wall time on four workers using ui-timings.txt, then update scripts/suite-seconds.txt.
+# Part a needs a continuous three-minute hidden-tab observation. In part d, ui_snappy and
+# ui_telemetry run one at a time after the other browser work finishes.
 ui_presence.js a
-ui_chat.js a
-ui_inputs.js a
-ui_lists.js a
-ui_inbox.js a
-ui_uploads.js a
-ui_moderation.js a
-ui_merge.js a
-ui_report.js a
-ui_clientlog.js a
-ui_advance.js a
-ui_claude_proposals.js a
-ui_myreports.js a
-ui_proto_live.js a
-ui_reflinks.js a
-ui_speech.js a
-ui_welcome.js a
-ui_avatars.js a
-ui_move.js a
-ui_lightning.js a
 ui_layout.js b
-ui_layout_keyboard.js b
 ui_composer.js b
-ui_formats.js b
-ui_contrast.js b
 ui_keyboard.js b
-ui_chat_history.js b
 ui_kbreadout.js b
+ui_chat_history.js b
 ui_general.js b
-ui_reactions.js b
-ui_phone.js b
-ui_askbox.js b
-ui_gifs.js b
 ui_per_device.js b
+ui_contrast.js b
+ui_gifs.js b
 ui_proto_versions.js b
+ui_reactions.js b
 ui_reopen.js b
-ui_surfaces.js b
+ui_askbox.js b
+ui_phone.js b
 ui_presence_dots.js c
-ui_acceptance.js c
 ui_attach_paste.js c
-ui_question_layout.js c
-ui_inbox_page.js c
-ui_journey.js c
-ui_connect.js c
-ui_proto.js c
 ui_discussion.js c
-ui_run_all.js c
-ui_personal_link.js c
-ui_snappy.js d
-ui_telemetry.js d
+ui_proto.js c
 ui_pictures_display.js c
+ui_question_layout.js c
 ui_rail_header.js c
 ui_review.js c
 ui_took_part.js c
+ui_connect.js c
+ui_journey.js c
+ui_run_all.js c
+ui_snappy.js d
+ui_surfaces.js d
+ui_telemetry.js d
+ui_layout_keyboard.js e
+ui_chat.js e
+ui_inbox.js e
+ui_inputs.js e
+ui_personal_link.js e
+ui_lists.js e
+ui_uploads.js e
+ui_merge.js e
+ui_speech.js e
+ui_report.js e
+ui_reflinks.js e
+ui_lightning.js e
+ui_acceptance.js f
+ui_inbox_page.js f
+ui_advance.js f
+ui_formats.js f
+ui_move.js f
+ui_moderation.js f
+ui_welcome.js f
+ui_myreports.js f
+ui_avatars.js f
+ui_proto_live.js f
+ui_claude_proposals.js f
+ui_clientlog.js f

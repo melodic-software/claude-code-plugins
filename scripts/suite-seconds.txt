@@ -476,10 +476,14 @@ plugins/planning/shared/tests/test_share.py 158
 plugins/planning/shared/tests/test_tunnel.py 64
 plugins/planning/shared/tests/tracer-live.test.sh 1
 plugins/planning/shared/tests/tracer.test.sh 10
-plugins/planning/shared/tests/ui-a.test.sh 187
-plugins/planning/shared/tests/ui-b.test.sh 180
-plugins/planning/shared/tests/ui-c.test.sh 186
-plugins/planning/shared/tests/ui-d.test.sh 69
+# UI estimates use ui-run.sh's longest-first order on four workers, then its serial suites.
+# ui-timings.txt holds the rounded medians from runs 52307815348 and 52309780925.
+plugins/planning/shared/tests/ui-a.test.sh 190
+plugins/planning/shared/tests/ui-b.test.sh 97
+plugins/planning/shared/tests/ui-c.test.sh 106
+plugins/planning/shared/tests/ui-d.test.sh 99
+plugins/planning/shared/tests/ui-e.test.sh 97
+plugins/planning/shared/tests/ui-f.test.sh 97
 plugins/planning/surface/surface-journey.test.sh 70
 plugins/planning/surface/surface-page.test.sh 89
 plugins/planning/surface/surface-ui-c-ledger.test.sh 24
