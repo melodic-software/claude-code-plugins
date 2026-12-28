@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -122,6 +122,24 @@ function readBaseRules(base: BaseCommit): BaseRules {
   };
 }
 
+function writeRuleBundle(dir: string, ruleBundle: ReadonlyMap<string, string>): void {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  for (const [file, content] of ruleBundle) {
+    const path = join(dir, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+}
+
+function ruleBundleLoads(dir: string): boolean {
+  const res = spawnSync(process.execPath, ["--import", `./${RULE_ENTRYPOINT}`, "--eval", ""], {
+    cwd: dir,
+    stdio: "ignore",
+  });
+  return res.status === 0;
+}
+
 function yqToJson(yamlPath: string, expr: string): string | null {
   const res = spawnSync("yq", ["-o=json", "-I=0", expr, yamlPath], {
     encoding: "utf8",
@@ -198,11 +216,10 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
   }
   const { ruleBundle, apiBudget, workItemsYaml, pipelineYaml } = rules;
 
-  mkdirSync(dir, { recursive: true });
-  for (const [file, content] of ruleBundle) {
-    const path = join(dir, file);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content);
+  writeRuleBundle(dir, ruleBundle);
+  if (!ruleBundleLoads(dir)) {
+    rmSync(dir, { recursive: true, force: true });
+    return unreadable();
   }
   writeFileSync(join(dir, "api-budget.bash"), apiBudget);
 

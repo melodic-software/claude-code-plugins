@@ -203,12 +203,14 @@ function corruptObject(clone: string, spec: string): void {
 }
 
 const RULE_MODULE = 'export const from = "base";\n';
+const SINGLE_FILE_RULES = { [`${RULE_BUNDLE_DIR}/merge-holds.mjs`]: RULE_MODULE };
 
 test("the base commit's manifest picks the rule files, not the pull request's", () => {
   withTempDir((dir) => {
     const { res } = readSeeded(
       dir,
       {
+        ...SINGLE_FILE_RULES,
         [RULE_BUNDLE_MANIFEST]: JSON.stringify(["merge-holds.mjs", "rules/base.mjs"]),
         [`${RULE_BUNDLE_DIR}/rules/base.mjs`]: RULE_MODULE,
       },
@@ -232,7 +234,7 @@ test("a base commit older than the manifest gives its two rule files", () => {
     const { res } = readSeeded(dir, {
       [RULE_BUNDLE_MANIFEST]: null,
       [`${RULE_BUNDLE_DIR}/merge-holds`]: null,
-      [`${RULE_BUNDLE_DIR}/merge-holds.mjs`]: RULE_MODULE,
+      ...SINGLE_FILE_RULES,
     });
     assert.equal(res.ok, true);
     assert.equal(readFileSync(join(res.dir, "merge-holds.mjs"), "utf8"), RULE_MODULE);
@@ -247,7 +249,11 @@ for (const { name, manifest, files } of MANIFEST_CASES) {
   const outcome = files === null ? "no rules are read" : "the listed files are read";
   test(`${outcome} when the base commit's manifest ${name}`, () => {
     withTempDir((dir) => {
-      const read = readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: manifest, [DEEP_RULE]: RULE_MODULE });
+      const read = readSeeded(dir, {
+        ...SINGLE_FILE_RULES,
+        [RULE_BUNDLE_MANIFEST]: manifest,
+        [DEEP_RULE]: RULE_MODULE,
+      });
       if (files === null) {
         assertUnreadable(read);
         return;
@@ -264,8 +270,38 @@ for (const { name, manifest, files } of MANIFEST_CASES) {
 test("no rules are read when the base commit lacks a file its manifest lists", () => {
   withTempDir((dir) => {
     assertUnreadable(
-      readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: '["merge-holds.mjs","absent.mjs"]' }),
+      readSeeded(dir, {
+        ...SINGLE_FILE_RULES,
+        [RULE_BUNDLE_MANIFEST]: '["merge-holds.mjs","absent.mjs"]',
+      }),
     );
+  });
+});
+
+for (const [name, listed] of [
+  ["every split module", ["merge-holds.mjs"]],
+  [
+    "one split module",
+    RULE_BUNDLE_FILES.filter((file: string) => file !== "merge-holds/line-output.mjs"),
+  ],
+  [
+    "the hold path classes",
+    RULE_BUNDLE_FILES.filter((file: string) => file !== "hold-path-classes.json"),
+  ],
+] as const) {
+  test(`no rules are read when the base commit's manifest omits ${name}`, () => {
+    withTempDir((dir) => {
+      const read = readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: JSON.stringify(listed) });
+      assertUnreadable(read);
+      assert.equal(existsSync(join(dir, "github-output")), false);
+    });
+  });
+}
+
+test("files left by an earlier read do not complete an incomplete manifest", () => {
+  withTempDir((dir) => {
+    copyRuleBundle(join(dir, "runner/queue-rules"));
+    assertUnreadable(readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: '["merge-holds.mjs"]' }));
   });
 });
 
@@ -317,7 +353,11 @@ for (const [kind, mode] of [
         assertUnreadable(
           readSeeded(
             dir,
-            { [RULE_BUNDLE_MANIFEST]: LISTS_DEEP_RULE, [DEEP_RULE]: RULE_MODULE },
+            {
+              ...SINGLE_FILE_RULES,
+              [RULE_BUNDLE_MANIFEST]: LISTS_DEEP_RULE,
+              [DEEP_RULE]: RULE_MODULE,
+            },
             { modes: { [path]: mode } },
           ),
         );
@@ -338,6 +378,7 @@ test("no rules are read when the base commit's listed rule file is a directory",
   withTempDir((dir) => {
     assertUnreadable(
       readSeeded(dir, {
+        ...SINGLE_FILE_RULES,
         [RULE_BUNDLE_MANIFEST]: LISTS_DEEP_RULE,
         [`${DEEP_RULE}/a.mjs`]: RULE_MODULE,
       }),
@@ -349,7 +390,11 @@ test("an executable manifest and rule file are read as regular files", () => {
   withTempDir((dir) => {
     const { res } = readSeeded(
       dir,
-      { [RULE_BUNDLE_MANIFEST]: LISTS_DEEP_RULE, [DEEP_RULE]: RULE_MODULE },
+      {
+        ...SINGLE_FILE_RULES,
+        [RULE_BUNDLE_MANIFEST]: LISTS_DEEP_RULE,
+        [DEEP_RULE]: RULE_MODULE,
+      },
       { modes: { [RULE_BUNDLE_MANIFEST]: EXECUTABLE, [DEEP_RULE]: EXECUTABLE } },
     );
     assert.equal(res.ok, true);

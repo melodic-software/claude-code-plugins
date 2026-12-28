@@ -121,3 +121,6 @@ for file in "${rule_files[@]}"; do
   [[ -n "$blob" ]] || reject "merge-hold rule file '$RULE_BUNDLE_DIR/$file' is missing at $BASE_SHA."
   copy_from_base "$RULE_BUNDLE_DIR/$file"
 done
+
+(cd "$TARGET_DIR/$RULE_BUNDLE_DIR" && node --import ./merge-holds.mjs --eval '' >/dev/null) ||
+  reject "the merge-hold rule files at $BASE_SHA do not load: list every file merge-holds.mjs needs in $RULE_BUNDLE_MANIFEST."

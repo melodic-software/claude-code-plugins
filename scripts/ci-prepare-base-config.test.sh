@@ -202,6 +202,19 @@ expect_refusal "rule folder is unreadable" "'$RULE_DIR/rule-bundle.json' could n
 prepare_without_object "$intact_sha" "$RULE_DIR/merge-holds/cli.mjs"
 expect_refusal "listed rule file is unreadable" "'$RULE_DIR/merge-holds/cli.mjs' could not be read at"
 
+printf 'import "./merge-holds/cli.mjs";\n' >"$RULES_REPO/$RULE_DIR/merge-holds.mjs"
+printf 'import { readFileSync } from "node:fs";\nreadFileSync(new URL("../hold-path-classes.json", import.meta.url));\n' >"$RULES_REPO/$RULE_DIR/merge-holds/cli.mjs"
+prepare_rules "$(commit_manifest '["merge-holds.mjs"]')"
+expect_refusal "manifest omits a module merge-holds.mjs imports" "do not load"
+prepare_rules "$(commit_manifest '["merge-holds.mjs","merge-holds/cli.mjs"]')"
+expect_refusal "manifest omits the hold path classes a module reads" "do not load"
+prepare_rules "$(commit_manifest '["merge-holds.mjs","merge-holds/cli.mjs","hold-path-classes.json"]')"
+if [[ "$rc" -eq 0 && "$copied" == "./hold-path-classes.json ./merge-holds.mjs ./merge-holds/cli.mjs" ]]; then
+  ok "copies a split entrypoint whose manifest lists every file it loads"
+else
+  fail "complete split manifest: rc=$rc copied='$copied' out='$out'"
+fi
+
 if grep -q 'stub-token' "$BASE/.git/config"; then
   fail "GH_TOKEN leaked into .base/.git/config"
 else

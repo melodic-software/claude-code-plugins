@@ -26,7 +26,8 @@ import {
 } from "./rule-bundle.fixture.mjs";
 
 const importScript = (file) => import(pathToFileURL(repoPath("scripts/plugin-bundles", file)).href);
-const { parseBundleManifest } = await importScript("bundle-manifest.ts");
+const { expandBundleManifestWithParts, parseBundleManifest } =
+  await importScript("bundle-manifest.ts");
 const { listAllBundleManifestFiles } = await importScript("manifest-files.ts");
 
 const ENTRYPOINT = "merge-holds.mjs";
@@ -101,16 +102,18 @@ const omitted = (loaded, held) => loaded.filter((file) => !held(file));
 
 const pluginPair = (file) => `${RULE_BUNDLE_DIR}/${file} ${PLUGIN_LIB}/${file}`;
 
-function notMappedOnce(files, manifest) {
-  const pairs = manifest.split("\n").map((line) =>
-    line
-      .replace(/(?:^|\s)#.*$/, "")
-      .trim()
-      .split(/\s+/)
-      .join(" "),
+function notMapped(files, manifests) {
+  const entries = Object.entries(manifests).flatMap(
+    ([path, text]) => parseBundleManifest(text, path).entries,
   );
-  return files.filter((file) => pairs.filter((pair) => pair === pluginPair(file)).length !== 1);
+  const { canonicalByDestination } = expandBundleManifestWithParts(entries, []);
+  return files.filter(
+    (file) => canonicalByDestination.get(`${PLUGIN_LIB}/${file}`) !== `${RULE_BUNDLE_DIR}/${file}`,
+  );
 }
+
+const readManifests = (paths) =>
+  Object.fromEntries(paths.map((path) => [path, readFileSync(repoPath(path), "utf8")]));
 
 const LOADED = loadedBy(ENTRYPOINT, readRule);
 const LOADED_SCRIPTS = LOADED.filter((file) => SCRIPT_FILE.test(file));
@@ -219,30 +222,49 @@ test("the rule-bundle manifest lists exactly what merge-holds.mjs loads", () => 
   );
 });
 
-test("the plugin map check wants each source and destination pair exactly once", () => {
-  const pair = pluginPair(ENTRYPOINT);
+const ENTRYPOINT_PAIR = pluginPair(ENTRYPOINT);
+const CONFLICTING_PAIR = `${RULE_BUNDLE_DIR}/rotation.mjs ${PLUGIN_LIB}/${ENTRYPOINT}`;
+
+test("the plugin map check wants each script mapped to its own plugin copy", () => {
   const elsewhere = `${RULE_BUNDLE_DIR}/${ENTRYPOINT} plugins/review/lib/${ENTRYPOINT}`;
-  assert.deepEqual(notMappedOnce([ENTRYPOINT], `# rules\n${pair} # entrypoint\n`), []);
-  for (const manifest of ["", `# ${pair}\n`, `${elsewhere}\n`, `${pair}\n${pair}\n`]) {
-    assert.deepEqual(notMappedOnce([ENTRYPOINT], manifest), [ENTRYPOINT], manifest);
+  const missing = (manifest) => notMapped([ENTRYPOINT], { [CROSS_PLUGIN_MANIFEST]: manifest });
+  assert.deepEqual(missing(`# rules\n${ENTRYPOINT_PAIR} # entrypoint\n`), []);
+  for (const manifest of ["", `# ${ENTRYPOINT_PAIR}\n`, `${elsewhere}\n`]) {
+    assert.deepEqual(missing(manifest), [ENTRYPOINT], manifest);
   }
 });
 
-test("cross-plugin.txt maps every script merge-holds.mjs loads into source-control once", () => {
+for (const [name, manifests] of [
+  ["repeats a pair", { [CROSS_PLUGIN_MANIFEST]: `${ENTRYPOINT_PAIR}\n${ENTRYPOINT_PAIR}\n` }],
+  [
+    "maps a second source onto a rule script",
+    { [CROSS_PLUGIN_MANIFEST]: `${ENTRYPOINT_PAIR}\n${CONFLICTING_PAIR}\n` },
+  ],
+  [
+    "shares a rule script's destination with another manifest",
+    {
+      [CROSS_PLUGIN_MANIFEST]: ENTRYPOINT_PAIR,
+      "scripts/plugin-bundles.d/a.txt": CONFLICTING_PAIR,
+    },
+  ],
+]) {
+  test(`the plugin map check rejects a manifest that ${name}`, () => {
+    assert.throws(() => notMapped([ENTRYPOINT], manifests), /duplicate destination/);
+  });
+}
+
+test("cross-plugin.txt maps every script merge-holds.mjs loads into source-control", () => {
   assert.deepEqual(
-    notMappedOnce(LOADED_SCRIPTS, readFileSync(repoPath(CROSS_PLUGIN_MANIFEST), "utf8")),
+    notMapped(LOADED_SCRIPTS, readManifests([CROSS_PLUGIN_MANIFEST])),
     [],
-    `map each file into ${PLUGIN_LIB} exactly once in ${CROSS_PLUGIN_MANIFEST}`,
+    `map each file into ${PLUGIN_LIB} in ${CROSS_PLUGIN_MANIFEST}`,
   );
 });
 
-test("no other bundle manifest maps a file onto a source-control rule script", () => {
-  const destinations = new Set(LOADED_SCRIPTS.map((file) => `${PLUGIN_LIB}/${file}`));
-  const mappedElsewhere = listAllBundleManifestFiles(REPO_ROOT)
-    .filter((path) => path !== CROSS_PLUGIN_MANIFEST)
-    .flatMap((path) => parseBundleManifest(readFileSync(repoPath(path), "utf8"), path).entries)
-    .filter((entry) => destinations.has(entry.destination));
-  assert.deepEqual(mappedElsewhere, []);
+test("the bundle manifests together map one source onto each source-control rule script", () => {
+  const paths = listAllBundleManifestFiles(REPO_ROOT);
+  assert.ok(paths.includes(CROSS_PLUGIN_MANIFEST));
+  assert.deepEqual(notMapped(LOADED_SCRIPTS, readManifests(paths)), []);
 });
 
 test("source-control ships the data files merge-holds.mjs loads", () => {
