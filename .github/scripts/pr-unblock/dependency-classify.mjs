@@ -744,7 +744,11 @@ export const STANDARDS_POLICY_PATH = "components/dependabot-policy/policy.json";
 export const policyPath = (env, fallback) =>
   env.STANDARDS_DIR ? `${env.STANDARDS_DIR}/${STANDARDS_POLICY_PATH}` : fallback;
 export const POLICY_UNREADABLE = "dependabot-policy-unreadable";
-const BRANCH_ECOSYSTEMS = Object.freeze({ npm_and_yarn: "npm", github_actions: "github-actions" });
+const BRANCH_ECOSYSTEMS = Object.freeze({
+  npm_and_yarn: "npm",
+  github_actions: "github-actions",
+  dotnet_sdk: "dotnet-sdk",
+});
 const REVIEW_ONLY_KEYS = ["repository", "ecosystem", "directory", "dependency", "control"];
 
 function entryCovers(entry, path) {
@@ -780,7 +784,7 @@ export function reviewOnly(policy, repository, headRef, updates, paths) {
     if (
       entry.repository.toLowerCase() === String(repository).toLowerCase() &&
       entry.ecosystem === ecosystem &&
-      names.has(entry.dependency) &&
+      (entry.dependency === "*" || names.has(entry.dependency)) &&
       (paths === null || paths.some((path) => entryCovers(entry, path))) &&
       !reasons.includes(reason)
     ) {

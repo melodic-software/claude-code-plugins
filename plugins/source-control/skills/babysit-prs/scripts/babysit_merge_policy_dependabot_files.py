@@ -15,6 +15,7 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
 from babysit_checks import GATE_CHECK
+from babysit_dependabot_review_only import review_only
 from babysit_util import is_json_array, json_array, json_object
 
 # A commit's file list stops at this many entries, so a full one may hide more: https://docs.github.com/en/rest/commits/commits#get-a-commit
@@ -286,7 +287,7 @@ def _review_only(
         dict.fromkeys(
             reason
             for policy in policies
-            for reason in dependabot.review_only(policy, repo, head_ref, updates, paths)
+            for reason in review_only(policy, repo, head_ref, updates, paths)
         )
     )
 

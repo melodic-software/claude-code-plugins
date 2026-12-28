@@ -56,8 +56,6 @@ RED = frozenset(
 MARKER_PREFIX = "<!-- pr-unblock:review-dependency-round "
 STANDARDS_POLICY = "components/dependabot-policy/policy.json"
 POLICY_UNREADABLE = "dependabot-policy-unreadable"
-BRANCH_ECOSYSTEMS = {"npm_and_yarn": "npm", "github_actions": "github-actions"}
-_REVIEW_ONLY_KEYS = ("repository", "ecosystem", "directory", "dependency", "control")
 
 _PREFIX = re.compile(r"^[a-z]+(\([^)]*\))?!?:\s*", re.I)
 _SINGLE = re.compile(r"\bbump (\S+) from (\S+) to (\S+?)(?:\s+in\s.*)?$", re.I)
@@ -450,44 +448,6 @@ def classify(
         reasons.append("ci-status-red")
     return Classification(
         REVIEW if reasons else AUTO, tuple(reasons), tuple(updates), ecosystem
-    )
-
-
-def review_only(
-    policy: Any,
-    repository: str,
-    head_ref: str,
-    updates: Sequence[Update],
-    paths: Collection[str] | None,
-) -> tuple[str, ...]:
-    entries = dig(policy, "autoMerge", "reviewOnly")
-    if not isinstance(entries, list) or not all(
-        isinstance(e, dict)
-        and all(isinstance(e.get(k), str) for k in _REVIEW_ONLY_KEYS)
-        for e in entries
-    ):
-        return (POLICY_UNREADABLE,)
-    segment = _segment(head_ref)
-    ecosystem = BRANCH_ECOSYSTEMS.get(segment, segment)
-    names = {u.name for u in updates}
-    reasons: list[str] = []
-    for entry in entries:
-        reason = f"review-only:{entry['dependency']}"
-        if (
-            entry["repository"].casefold() == repository.casefold()
-            and entry["ecosystem"] == ecosystem
-            and entry["dependency"] in names
-            and (paths is None or any(_entry_covers(entry, p) for p in paths))
-            and reason not in reasons
-        ):
-            reasons.append(reason)
-    return tuple(reasons)
-
-
-def _entry_covers(entry: dict[str, str], path: str) -> bool:
-    ecosystem, directory = entry["ecosystem"], entry["directory"]
-    return _directory(path, directory) or (
-        ecosystem == "github-actions" and _actions_file(path, [(ecosystem, directory)])
     )
 
 
