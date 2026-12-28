@@ -16,6 +16,4 @@ rules:
       # outside-limit: zizmor does not read guards; check-merge-trigger refuses pull requests from forks: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-pipeline/check-merge-trigger.mjs
       - on-pull-request-merge.yml:8
       # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
-      - on-simplify-code.yml:6
-      # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
       - on-triage-explore.yml:4
