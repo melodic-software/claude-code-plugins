@@ -716,6 +716,22 @@ describe("uncommitted repo-local agent configuration", () => {
       },
     );
 
+    test(
+      `${cli.name}: a link inside .git of a clean separate checkout is ignored`,
+      posixOnly,
+      async () => {
+        const w = world(answers);
+        const separate = linkedToRepoRoot(w, cli);
+        const hook = join(dirname(w.cwd), "shared-hook");
+        writeFileSync(hook, "");
+        const hooks = join(separate.cwd, ".git", "hooks");
+        mkdirSync(hooks, { recursive: true });
+        symlinkSync(hook, join(hooks, "pre-commit"));
+        const got = await LAUNCHES["an investigation"](inDocs(w, cli));
+        assert.equal(got.code, 0, got.stdout);
+      },
+    );
+
     for (const [state, dirty] of [
       ["untracked", "planted"],
       ["modified", "hooks.json"],
@@ -766,6 +782,9 @@ describe("uncommitted repo-local agent configuration", () => {
         { GIT_INDEX_FILE: join(w.dataDir, "no-such-index") },
         { GIT_DIR: join(decoy.cwd, ".git") },
         { GIT_DIR: join(decoy.cwd, ".git"), GIT_WORK_TREE: w.cwd },
+        { GIT_GLOB_PATHSPECS: "1" },
+        { GIT_NOGLOB_PATHSPECS: "1" },
+        { GIT_ICASE_PATHSPECS: "1" },
       ];
       const launch = () => LAUNCHES["an investigation"](inDocs(w, cli));
       for (const vars of overrides) {
@@ -806,6 +825,21 @@ describe("uncommitted repo-local agent configuration", () => {
       const got = await LAUNCHES["an investigation"](inDocs(w, cli));
       refusedBeforeStart(w, got, /\(ignored: .*git add -f/);
     });
+
+    test(
+      `${cli.name}: a checkout whose name ends in a space is checked up to its root`,
+      posixOnly,
+      async () => {
+        const w = world(answers);
+        const spaced = { cwd: join(dirname(w.cwd), "spaced ") };
+        const docs = join(spaced.cwd, "docs");
+        mkdirSync(docs, { recursive: true });
+        gitRepo(spaced.cwd);
+        put(spaced, cli.config, "planted");
+        const got = await LAUNCHES["an investigation"](optsFor(w, cli, { cwd: docs }));
+        refusedBeforeStart(w, got, refusal(cli));
+      },
+    );
 
     test(`${cli.name}: a dirty repository without configuration runs read-only`, async () => {
       const w = world(answers);

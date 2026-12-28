@@ -153,11 +153,12 @@ such file and its state:
 | State | What to do |
 |---|---|
 | untracked | Commit it, stash it with `git stash push -u` (plain `git stash` leaves it in place), or remove it. |
-| ignored | Commit it with `git add -f`, or remove it. `git stash push -u` leaves it in place. |
+| ignored | Stage it with `git add -f` and commit it, or remove it. `git stash push -u` leaves it in place. |
 | modified | Commit, stash or restore it. |
 
-A link may lead to another Git checkout, which must then be clean itself. A checkout inside the
-workspace must also be committed there, as a submodule is. When Git cannot confirm that the files
+A link may lead to another Git checkout. The linked file or folder must then be committed there;
+unrelated files in that checkout are not checked. A checkout inside the workspace must also be
+committed in the workspace repository, as a submodule is. When Git cannot confirm that the files
 are committed, such as outside a Git repository, the run is refused and the message gives the cause.
 
 ### Invalid settings

@@ -21,6 +21,7 @@ import {
   loadConfig,
   operatorUserConfig,
   pluginRoot,
+  repoConfigProblem,
   USER_OPTIONS,
 } from "../scripts/lib/config.mjs";
 import { listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "../scripts/lib/jobs.mjs";
@@ -58,6 +59,34 @@ describe("workspace containment of the CLI executable", () => {
     const executable = join(outside, "codex");
     writeFileSync(executable, "");
     assert.match(binaryWorkspaceProblem(workspace, executable, [outside]), /^--add-dir/);
+  });
+});
+
+describe("several configuration folders in one repository", () => {
+  const prefixes = [".agents/", ".codex/"];
+  const files = { ".agents/config.json": "", ".codex/config.toml": "" };
+
+  test("one git status covers them all", () => {
+    const w = world();
+    gitRepo(w.cwd, files);
+    const trace = join(w.dataDir, "git-trace");
+    process.env.GIT_TRACE = trace;
+    try {
+      assert.equal(repoConfigProblem([w.cwd], prefixes), null);
+    } finally {
+      delete process.env.GIT_TRACE;
+    }
+    assert.equal(readFileSync(trace, "utf8").match(/built-in: git status/g)?.length, 1);
+  });
+
+  test("the refusal names the folder that holds the file", () => {
+    const w = world();
+    gitRepo(w.cwd, files);
+    writeFileSync(join(w.cwd, ".codex", "config.toml"), "changed");
+    assert.match(
+      repoConfigProblem([w.cwd], prefixes),
+      /uncommitted configuration in \.codex\/ \(modified: /,
+    );
   });
 });
 

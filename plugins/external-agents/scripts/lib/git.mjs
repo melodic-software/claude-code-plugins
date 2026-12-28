@@ -11,6 +11,10 @@ const REPOSITORY_OVERRIDES = [
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_COMMON_DIR",
   "GIT_PREFIX",
+  "GIT_LITERAL_PATHSPECS",
+  "GIT_GLOB_PATHSPECS",
+  "GIT_NOGLOB_PATHSPECS",
+  "GIT_ICASE_PATHSPECS",
 ];
 const ISOLATION = [
   "-c",
@@ -37,6 +41,6 @@ export const runGit = (dir, args, options = {}) =>
   });
 
 export function gitOutput(dir, args, options) {
-  const { status, stdout } = runGit(dir, args, options);
-  return status === 0 ? stdout : null;
+  const result = runGit(dir, args, options);
+  return !result.error && result.status === 0 ? result.stdout : null;
 }

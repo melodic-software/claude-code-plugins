@@ -114,12 +114,17 @@ function linkedPaths(path, seen = new Set()) {
   const target = realpathSync.native(path);
   if (seen.has(target)) return seen;
   seen.add(target);
-  if (!statSync(target).isDirectory()) return seen;
-  for (const entry of readdirSync(target, { recursive: true, withFileTypes: true })) {
-    const link = join(entry.parentPath, entry.name);
-    if (entry.isSymbolicLink() && existsSync(link)) linkedPaths(link, seen);
-  }
+  if (statSync(target).isDirectory()) followLinks(target, seen);
   return seen;
+}
+
+function followLinks(dir, seen) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === ".git") continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) followLinks(path, seen);
+    else if (entry.isSymbolicLink() && existsSync(path)) linkedPaths(path, seen);
+  }
 }
 
 const STATUS_ARGS = [
@@ -150,65 +155,81 @@ function topLevelOf(dir) {
   return realpathSync.native(result.stdout.replace(/\r?\n$/, ""));
 }
 
-function pathspecsByRepository(configDirs) {
+const unverifiedConfig = (prefix, error) =>
+  new Error(
+    `cannot verify that the configuration in ${prefix} is committed (${firstLine(error.message)}), and the CLI can load hooks and MCP servers from there. Fix the cause, or remove the configuration. It must be committed in a Git repository`,
+  );
+
+function pathspecsByRepository(workspace, prefixes) {
   const repositories = new Map();
   const topLevels = new Map();
   const topLevel = (dir) => {
     if (!topLevels.has(dir)) topLevels.set(dir, topLevelOf(dir));
     return topLevels.get(dir);
   };
-  const add = (path, dir, workspaceRoot) => {
+  const add = (prefix, path, dir, workspaceRoot) => {
     const root = topLevel(dir);
     if (!contains(root, path))
       throw new Error(`${JSON.stringify(path)} is outside its Git work tree`);
-    const pathspecs = repositories.get(root) ?? new Set();
+    const pathspecs = repositories.get(root) ?? new Map();
     repositories.set(root, pathspecs);
     const pathspec = relative(root, path).split(sep).join("/") || ".";
     if (pathspecs.has(pathspec)) return;
-    pathspecs.add(pathspec);
+    pathspecs.set(pathspec, prefix);
     const mustBeCommittedInWorkspace = root !== workspaceRoot && contains(workspaceRoot, root);
-    if (mustBeCommittedInWorkspace) add(root, dirname(root), workspaceRoot);
+    if (mustBeCommittedInWorkspace) add(prefix, root, dirname(root), workspaceRoot);
   };
   const seen = new Set();
-  for (const configDir of configDirs) {
+  const addConfigDir = (prefix, configDir) => {
     const parent = realpathSync.native(dirname(configDir));
     const entry = join(parent, basename(configDir));
     const workspaceRoot = topLevel(parent);
-    add(entry, parent, workspaceRoot);
+    add(prefix, entry, parent, workspaceRoot);
     for (const path of linkedPaths(entry, seen))
-      add(path, statSync(path).isDirectory() ? path : dirname(path), workspaceRoot);
+      add(prefix, path, statSync(path).isDirectory() ? path : dirname(path), workspaceRoot);
+  };
+  for (const prefix of prefixes) {
+    try {
+      for (const configDir of repoConfigDirs(workspace, prefix)) addConfigDir(prefix, configDir);
+    } catch (error) {
+      throw unverifiedConfig(prefix, error);
+    }
   }
   return repositories;
 }
 
-function firstUncommitted(configDirs) {
-  for (const [root, pathspecs] of pathspecsByRepository(configDirs)) {
-    const result = runGit(root, [...STATUS_ARGS, ...pathspecs]);
+function firstUncommitted(workspace, prefixes) {
+  for (const [root, pathspecs] of pathspecsByRepository(workspace, prefixes)) {
+    const result = runGit(root, [...STATUS_ARGS, ...pathspecs.keys()]);
     const [entry] = (result.stdout ?? "").split("\0");
-    if (entry) return { code: entry.slice(0, 2), file: join(root, entry.slice("XY ".length)) };
-    if (result.error || result.status !== 0) throw gitFailure(root, result);
+    const [[, firstPrefix]] = pathspecs;
+    if (entry) {
+      const path = entry.slice("XY ".length);
+      const covers = ([pathspec]) => pathspec === "." || `${path}/`.startsWith(`${pathspec}/`);
+      const [, prefix] = [...pathspecs].find(covers) ?? [null, firstPrefix];
+      return { code: entry.slice(0, 2), file: join(root, path), prefix };
+    }
+    if (result.error || result.status !== 0)
+      throw unverifiedConfig(firstPrefix, gitFailure(root, result));
   }
   return null;
 }
 
 const UNCOMMITTED_STATES = {
   "??": { state: "untracked", fix: "Commit it, stash it with git stash push -u, or remove it" },
-  "!!": { state: "ignored", fix: "Commit it with git add -f, or remove it" },
+  "!!": { state: "ignored", fix: "Stage it with git add -f and commit it, or remove it" },
 };
 const MODIFIED = { state: "modified", fix: "Commit, stash or restore it" };
 
 export function repoConfigProblem(workspace, prefixes = []) {
-  for (const prefix of prefixes) {
-    try {
-      const found = firstUncommitted(repoConfigDirs(workspace, prefix));
-      if (!found) continue;
-      const { state, fix } = UNCOMMITTED_STATES[found.code] ?? MODIFIED;
-      return `the workspace has uncommitted configuration in ${prefix} (${state}: ${JSON.stringify(found.file)}), and the CLI can load hooks and MCP servers from there. ${fix}, then run again`;
-    } catch (error) {
-      return `cannot verify that the configuration in ${prefix} is committed (${firstLine(error.message)}), and the CLI can load hooks and MCP servers from there. Fix the cause, or remove the configuration. It must be committed in a Git repository`;
-    }
+  try {
+    const found = firstUncommitted(workspace, prefixes);
+    if (!found) return null;
+    const { state, fix } = UNCOMMITTED_STATES[found.code] ?? MODIFIED;
+    return `the workspace has uncommitted configuration in ${found.prefix} (${state}: ${JSON.stringify(found.file)}), and the CLI can load hooks and MCP servers from there. ${fix}, then run again`;
+  } catch (error) {
+    return error.message;
   }
-  return null;
 }
 
 function writeConflict(workspace, addDirs, userSettings, managedFiles, candidates) {

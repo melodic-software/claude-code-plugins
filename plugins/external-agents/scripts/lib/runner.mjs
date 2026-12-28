@@ -148,7 +148,8 @@ export function setup(opts) {
   } catch (error) {
     throw refuse(error.message);
   }
-  const projectRoot = gitOutput(ctx.cwd, ["rev-parse", "--show-toplevel"])?.trim() || ctx.cwd;
+  const topLevel = gitOutput(ctx.cwd, ["rev-parse", "--show-toplevel"]);
+  const projectRoot = topLevel?.replace(/\r?\n$/, "") || ctx.cwd;
   const bound = conventionHome(projectRoot);
   const workspace = workspaceDirectories(ctx.cwd, projectRoot);
   const user = operatorUserConfig({

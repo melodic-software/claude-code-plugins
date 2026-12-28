@@ -15,4 +15,5 @@ bump: patch
   configuration runs as before.
 - The runner's Git commands now ignore inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and
   similar variables, so they always read the repository the command runs in.
+- A checkout whose directory name ends in a space now resolves to its real root.
 - Messages keep repeated spaces, so a file name with two spaces is printed as it is.
