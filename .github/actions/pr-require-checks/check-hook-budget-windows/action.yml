@@ -19,13 +19,10 @@ runs:
     run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
   - name: Set up Python
     uses: actions/setup-python@v7
-    with:
-      python-version-file: .python-version
+    with: { python-version-file: .python-version }
   - name: Set up Node
     uses: actions/setup-node@v7
-    with:
-      node-version-file: .node-version
-      package-manager-cache: false
+    with: { node-version-file: .node-version, package-manager-cache: false }
   - name: Restore the pinned tool downloads
     id: tools_cache
     uses: actions/cache/restore@v6
@@ -35,8 +32,7 @@ runs:
       restore-keys: ci-tools-${{ runner.os }}-${{ runner.arch }}-
   - name: Install pinned shfmt
     uses: melodic-software/ci-workflows/.github/actions/shfmt@main
-    with:
-      install-only: 'true'
+    with: { install-only: 'true' }
   - name: Install pinned gitleaks
     uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
     with:
