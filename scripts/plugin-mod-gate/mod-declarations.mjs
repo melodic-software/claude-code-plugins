@@ -222,7 +222,7 @@ function checkoutAt(root) {
   const dir = realpathSync(root);
   const checkout = { dir, flags: ["-c", "safe.bareRepository=explicit"] };
   const facts = runGit(checkout, ["rev-parse", "--show-toplevel", "--is-shallow-repository"]);
-  if (facts.status === null)
+  if (facts.error || facts.signal || facts.status === null)
     return {
       problem: `git could not inspect the checked directory: ${failureCause(facts)}; make git runnable there and rerun the check`,
     };
