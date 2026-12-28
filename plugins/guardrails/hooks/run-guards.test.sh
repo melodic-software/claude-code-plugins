@@ -340,10 +340,6 @@ for tool in dirname sed jq; do
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" %q >>%q\nexec %q "$@"\n' "$tool" "$SPAWN_LOG" "$real" >"$SHIM/$tool"
   chmod +x "$SHIM/$tool"
 done
-BENIGN_ROW=(--lib lib/powershell/ps-command.sh block-no-verify.sh block-dangerous-git.sh
-  block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh
-  block-exported-msys-pathconv.sh)
-COMPOUND_PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"git status && echo ok"}}'
 if [[ -x "$SHIM/dirname" && -x "$SHIM/sed" && -x "$SHIM/jq" ]]; then
   : >"$SPAWN_LOG"
   PATH="$SHIM:$PATH" bash "$DISPATCH" "${BENIGN_ROW[@]}" <<<"$PAYLOAD" >/dev/null
@@ -353,11 +349,11 @@ if [[ -x "$SHIM/dirname" && -x "$SHIM/sed" && -x "$SHIM/jq" ]]; then
   PATH="$SHIM:$PATH" bash "$DISPATCH" "${BENIGN_ROW[@]}" <<<"$COMPOUND_PAYLOAD" >/dev/null
   assert_eq "benign compound Bash dispatcher spends one jq (the shared parse), no dirname or sed" "jq" "$(cat "$SPAWN_LOG")"
 fi
-DISPATCH_XTRACE=$(PS4='+PID=$BASHPID ' bash -x "$DISPATCH" "${BENIGN_ROW[@]}" <<<"$PAYLOAD" 2>&1 >/dev/null) || true
+DISPATCH_XTRACE=$(benign_row_xtrace "$DISPATCH" "$PAYLOAD")
 assert_absent "benign Bash dispatcher never sources ps-command.sh" \
   "$DISPATCH_XTRACE" "ps-command.sh"
 assert_eq "benign plain-word Bash dispatcher forks nothing (one BASHPID in the xtrace)" \
-  "1" "$(grep -o 'PID=[0-9]*' <<<"$DISPATCH_XTRACE" | sort -u | wc -l | tr -d ' ')"
+  "1" "$(xtrace_pid_count "$DISPATCH_XTRACE")"
 seed_list() { bash -c 'source "$1/hook-bash-parse.sh"; hook::_bps_shfmt_to l "$2" && printf %s "$l"' -- "$HOOK_DIR" "$1"; }
 LS_LIST=$(seed_list 'ls')
 att_seed() {

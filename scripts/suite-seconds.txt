@@ -49,8 +49,8 @@
 # check-git-hook-time-budget-entries and its two standards parts 2026-12-23 from
 # run 51445079143, and the shell rows that had drifted 20 s or more, plus the
 # unlisted shell suites 20 s or more over the mean they counted, 2026-12-28 from
-# the TIME lines of whole-tree run 52196971039, and test_demo_video.py 2026-12-28 as an estimate of
-# its 203 s there on one process shared over four. A shell suite
+# the TIME lines of whole-tree run 52196971039, and test_demo_video.py 2026-12-28 from
+# run 52207456332, its first over several workers. A shell suite
 # runs from the moment run-plugin-tests.sh could start it (three at a time) to
 # its result block, a Python suite from its pytest command to the next one, at
 # least 1. A suite not listed counts the mean of the listed suites of its
@@ -508,7 +508,7 @@ plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh 1
 plugins/playbooks/skills/skill-authoring/scripts/update.test.sh 1
 plugins/playwright/skills/demo-video/scripts/demo-video-steps.test.sh 115
 plugins/playwright/skills/demo-video/scripts/demo-video.test.sh 186
-plugins/playwright/skills/demo-video/scripts/test_demo_video.py 90
+plugins/playwright/skills/demo-video/scripts/test_demo_video.py 101
 plugins/playwright/skills/demo-video/scripts/test_edit_plan.py 35
 plugins/playwright/skills/demo-video/scripts/test_narration.py 20
 plugins/playwright/skills/demo-video/scripts/test_recorded_motion.py 60

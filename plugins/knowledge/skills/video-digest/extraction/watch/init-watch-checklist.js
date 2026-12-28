@@ -24,7 +24,7 @@ const TEMPLATE_PATH = path.resolve(import.meta.dirname, "../../templates/watch-c
  * @param {number} index
  * @returns {string}
  */
-export function formatSheetId(index) {
+function formatSheetId(index) {
   return String(index).padStart(3, "0");
 }
 
@@ -32,7 +32,7 @@ export function formatSheetId(index) {
  * @param {number} count
  * @returns {string}
  */
-export function buildSheetCheckboxes(count) {
+function buildSheetCheckboxes(count) {
   const lines = [];
   for (let i = 1; i <= count; i++) {
     const id = formatSheetId(i);

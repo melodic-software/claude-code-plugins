@@ -29,10 +29,15 @@ END {
     if (parts > n) parts = n
     if (parts < 1) parts = 1
     most = parts
-    for (l = most; l >= 1; l--) {
+    shortest = -1
+    for (l = most; l >= 1; l--) for (pooled = 0; pooled <= 1; pooled++) {
+      pool_small_families = pooled
       path_seconds = critical(assign(l))
-      if (l == most || path_seconds <= shortest) { shortest = path_seconds; parts = l }
+      if (shortest < 0 || path_seconds < shortest || (path_seconds == shortest && l < parts)) {
+        shortest = path_seconds; parts = l; best_pooled = pooled
+      }
     }
+    pool_small_families = best_pooled
     assign(parts)
   }
   if (parts < least) parts = least

@@ -34,7 +34,7 @@ function assign(L,   i, l, k, f, fidx, nf_opt, has_base, base_work, opt_work, re
     opt_lo = 0; opt_hi = opt_P - 1
     base_lo = opt_P; base_hi = L - 1
     if (opt_P > 0) {
-      if (nf_opt <= opt_P) {
+      if (nf_opt <= opt_P && !pool_small_families) {
         for (fidx = 1; fidx <= nfam; fidx++) {
           f = fam_names[fidx]
           if (f != "base") fam_parts[f] = 1
