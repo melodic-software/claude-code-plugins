@@ -41,10 +41,11 @@ function trackedFiles(dir, gitDir, path) {
   const result = git("ls-files", "--with-tree=HEAD", "--", file);
   if (result.error || result.status !== 128) return result;
 
-  const head = git("symbolic-ref", "--quiet", "--no-recurse", "HEAD");
+  const head = git("symbolic-ref", "--quiet", "HEAD");
   if (head.error || head.status !== 0 || !head.stdout.startsWith("refs/heads/")) return result;
-  const branch = git("show-ref", "--exists", head.stdout.trimEnd());
-  if (branch.error || branch.status !== 2) return result;
+  const branch = git("for-each-ref", "--format=%(refname)", head.stdout.trimEnd());
+  if (branch.error || branch.status !== 0 || branch.stdout !== "" || branch.stderr !== "")
+    return result;
   return git("ls-files", "--", file);
 }
 
