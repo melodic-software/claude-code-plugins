@@ -956,7 +956,7 @@ describe("robustness", () => {
 
   test("a login check that cannot run is failed, and the breaker stays closed", async () => {
     const w = world();
-    const got = await run({ ...w.opts, binary: { path: join(scratch, "no-such-cli"), args: [], shell: false }, use: "task", prompt: "fix it" });
+    const got = await run({ ...w.opts, binary: { path: join(scratch, "no-such-cli"), args: [], shell: false }, use: "task", mode: "read-only", prompt: "fix it" });
     assert.match(got.stdout, /^codex: failed \(could not check the login state: .*ENOENT.*\)\n$/);
     assert.equal(got.code, 1);
     assert.equal(readBreaker(w.dataDir, "codex"), null);

@@ -11,14 +11,16 @@ import {
 } from "node:fs";
 import { basename, isAbsolute, join, sep, win32 } from "node:path";
 
-import { binarySetting, resolveBinary, unavailableMessage } from "./binary.mjs";
+import { binaryCandidates, binarySetting, resolveBinary, unavailableMessage } from "./binary.mjs";
 import { blockedBy, closeBreaker, openBreaker, readBreaker } from "./breaker.mjs";
 import {
   binaryNames,
+  binaryWriteProblem,
   conventionHome,
   loadConfig,
   operatorUserConfig,
   pluginRoot,
+  workspaceDirectories,
 } from "./config.mjs";
 import { jobFolder, listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "./jobs.mjs";
 import { classify } from "./outcome.mjs";
@@ -136,12 +138,15 @@ function context(opts) {
 }
 
 function repositoryWriteProblem(layers, product, use) {
-  const modeKey = `${product}.uses.${use}.mode`;
+  const useKey = `${product}.uses.${use}`;
+  const modeKey = `${useKey}.mode`;
   for (const layer of layers) {
     if (layer.name !== "team" && layer.name !== "local") continue;
     if (layer.state === "invalid")
       return `invalid ${layer.name} configuration. Fix the file or use --mode read-only`;
-    if (layer.error_keys.includes(modeKey))
+    if (
+      layer.error_keys.some((key) => modeKey.startsWith(`${key}.`) || key?.startsWith(`${useKey}.`))
+    )
       return `invalid ${layer.name} setting for ${modeKey}. Choose read-only or write`;
   }
   return null;
@@ -157,24 +162,30 @@ export function setup(opts) {
   }
   const projectRoot = git(ctx.cwd, ["rev-parse", "--show-toplevel"])?.trim() || ctx.cwd;
   const bound = conventionHome(projectRoot);
+  const workspace = workspaceDirectories(ctx.cwd, projectRoot);
   const user = operatorUserConfig({
     ...opts.operatorSettings,
-    workspace: projectRoot === ctx.cwd ? [ctx.cwd] : [ctx.cwd, projectRoot],
+    workspace,
     addDirs: opts.addDirs,
+    candidates: opts.addDirs?.length ? binaryCandidates(record, ctx.env) : [],
     product: record.product,
     use: opts.use,
   });
   const config = loadConfig({ projectRoot, home: bound.home, userConfig: user.userConfig });
-  if (bound.problem) config.errors.push(`convention home: ${bound.problem}; reading ${bound.home}`);
+  const homeProblem = bound.problem === null ? null : `convention home: ${bound.problem}`;
+  if (homeProblem) config.errors.push(`${homeProblem}; reading ${bound.home}`);
   if (user.problem) config.errors.push(`userConfig: ${user.problem}`);
   return {
     ctx,
     record,
+    workspace,
     config,
     binaryPath: user.binaryPath,
     unsandboxed: user.unsandboxed,
     writeProblem:
-      user.writeProblem ?? repositoryWriteProblem(config.layers, record.product, opts.use),
+      user.writeProblem ??
+      homeProblem ??
+      repositoryWriteProblem(config.layers, record.product, opts.use),
     settings: config.values[record.product] ?? {},
     notices: config.errors.map((e) => `config: ${e}`),
     announced: [],
@@ -308,6 +319,25 @@ function trip(ctx, record, config, { failureClass, reason, resetAt = null }) {
   });
 }
 
+function announce(state, notice) {
+  state.notices.push(notice);
+  state.announced.push(notice);
+  state.ctx.warn(`notice: ${notice}\n`);
+}
+
+function checkWritePaths(state, executable, addDirs) {
+  const { workspace, record } = state;
+  const problem = binaryWriteProblem(workspace, addDirs, executable);
+  if (problem) throw refuse(problem);
+  for (const prefix of record.review?.config_paths ?? []) {
+    if (workspace.some((dir) => existsSync(join(dir, prefix))))
+      announce(
+        state,
+        `the workspace contains ${prefix} for repo-local ${record.product} configuration (hooks and MCP servers)`,
+      );
+  }
+}
+
 async function launch(state, plan) {
   const { ctx, record, config, settings, notices } = state;
   const product = record.product;
@@ -341,6 +371,7 @@ async function launch(state, plan) {
     promptInArgv && plan.prompt !== null,
   );
 
+  if (plan.mode === "write") checkWritePaths(state, binary.path, plan.addDirs);
   const login =
     record.login_status && query(binary, record.login_status.args, { env: ctx.env, cwd: ctx.cwd });
   if (login && login.code === null)
@@ -699,9 +730,7 @@ export async function review(opts) {
       const hits = changed.filter((path) => path.startsWith(prefix)).length;
       if (!hits) continue;
       const notice = `the reviewed change touches ${prefix} (${plural(hits, "file")}): ${record.product} configuration there (hooks and MCP servers) runs outside the read-only sandbox`;
-      state.notices.push(notice);
-      state.announced.push(notice);
-      ctx.warn(`notice: ${notice}\n`);
+      announce(state, notice);
     }
     const native = record.review.kind === "native";
     const brief = opts.brief?.trim() ? opts.brief : null;

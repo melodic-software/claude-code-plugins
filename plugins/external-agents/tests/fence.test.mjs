@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
@@ -14,10 +14,13 @@ import {
   cli,
   cliArgs,
   cliEnv,
+  fakeAgy,
+  fakeLauncher,
   gitRepo,
   launched,
   operatorSettings,
   scratch,
+  withoutInstalledCLIs,
   withoutLimit,
   world,
 } from "./support/world.mjs";
@@ -58,8 +61,8 @@ describe("write fences and extra writable directories", () => {
     assert.deepEqual(w.calls(), [], "the CLI is never started");
   }
 
-  async function assertWriteRefused(team, options, reason) {
-    const w = world({ envelope: { status: "SUCCESS", response: "done" } }, { team });
+  const ok = { envelope: { status: "SUCCESS", response: "done" } };
+  async function assertWriteRefused(w, options, reason) {
     const opts = agyOpts(w, {
       use: "task",
       prompt: "fix it",
@@ -73,14 +76,131 @@ describe("write fences and extra writable directories", () => {
 
   test("a team mode typo over operator read-only refuses writes before launch", async () => {
     await assertWriteRefused(
-      readOnly.replace("read-only", "readonly"),
+      world(ok, { team: readOnly.replace("read-only", "readonly") }),
       { antigravity_uses_task_mode: "read-only" },
       /team.*antigravity\.uses\.task\.mode/,
     );
   });
 
   test("malformed team YAML refuses default writes but allows read-only runs", async () => {
-    await assertWriteRefused("schema: 1\nantigravity: [\n", {}, /team/);
+    await assertWriteRefused(world(ok, { team: "schema: 1\nantigravity: [\n" }), {}, /team/);
+  });
+
+  const scalarTask = "schema: 1\nantigravity:\n  uses:\n    task: read-only\n";
+  test("a scalar team task over operator read-only refuses writes", async () => {
+    await assertWriteRefused(
+      world(ok, { team: scalarTask }),
+      { antigravity_uses_task_mode: "read-only" },
+      /team.*antigravity\.uses\.task/,
+    );
+  });
+
+  test("a scalar local task refuses writes", async () => {
+    await assertWriteRefused(
+      world(ok, { local: scalarTask }),
+      {},
+      /local.*antigravity\.uses\.task/,
+    );
+  });
+
+  test("an unknown mod key under task refuses writes", async () => {
+    const team = readOnly.replace("mode:", "mod:");
+    await assertWriteRefused(world(ok, { team }), {}, /team.*antigravity\.uses\.task/);
+  });
+
+  test("malformed automation.json refuses writes even with a fallback convention home", async () => {
+    const w = world(ok);
+    gitRepo(w.cwd, { "automation.json": '{"conventions":{"home":' });
+    await assertWriteRefused(w, {}, /convention home|automation\.json/);
+  });
+
+  test("--add-dir cannot contain the selected PATH executable", async () => {
+    const w = world({ stdout: clean, final: "done" });
+    const [tools, sibling] = dirs(w, "tools", "tools-other");
+    const bin = join(tools, "bin");
+    fakeLauncher(bin, "codex");
+    const env = { ...withoutInstalledCLIs(w), PATH: bin, Path: bin };
+    const opts = { ...w.opts, use: "task", prompt: "fix it", binary: undefined, env };
+    refusedBeforeStart(w, await run({ ...opts, addDirs: [tools] }), /--add-dir.*executable/);
+    const allowed = await run({ ...opts, addDirs: [sibling] });
+    assert.equal(allowed.code, 0, allowed.stdout);
+  });
+
+  test("--add-dir cannot overlap a provider candidate directory even before install", async () => {
+    const w = world(ok);
+    const env = withoutInstalledCLIs(w);
+    const candidate = join(w.dataDir, process.platform === "win32" ? "agy" : ".local", "bin");
+    const opts = agy(w, { env });
+    const missing = await run({ ...opts, binary: undefined, addDirs: [w.dataDir] });
+    refusedBeforeStart(w, missing, /--add-dir.*candidate/);
+    const child = join(candidate, "child");
+    mkdirSync(child, { recursive: true });
+    refusedBeforeStart(w, await run({ ...opts, addDirs: [child] }), /--add-dir.*candidate/);
+  });
+
+  test("a workspace executable is refused before the login probe", async () => {
+    const w = world({ stdout: clean, final: "done" });
+    const chosen = fakeLauncher(w.cwd, "codex");
+    const opts = {
+      ...w.opts,
+      use: "task",
+      prompt: "fix it",
+      binary: undefined,
+      operatorSettings: operatorSettings({ codex_binary_path: chosen }),
+    };
+    refusedBeforeStart(w, await run(opts), /workspace.*executable/);
+  });
+
+  test("an unresolved executable refuses writes before the login probe", async () => {
+    const w = world();
+    const binary = { path: join(w.dataDir, "no-such-cli"), args: [], shell: false };
+    const got = await run({ ...w.opts, binary, use: "task", prompt: "fix it" });
+    refusedBeforeStart(w, got, /cannot verify.*executable/);
+  });
+
+  for (const inside of ["link", "target"]) {
+    test(`a workspace executable is refused when the ${inside} is writable`, {
+      skip: process.platform === "win32",
+    }, async () => {
+      const w = world(ok);
+      const target = fakeLauncher(inside === "target" ? w.cwd : w.dataDir, "agy", fakeAgy);
+      const link = join(inside === "link" ? w.cwd : w.dataDir, "agy");
+      symlinkSync(target, link);
+      const opts = agy(w, {
+        binary: undefined,
+        operatorSettings: operatorSettings({ antigravity_binary_path: link }),
+      });
+      refusedBeforeStart(w, await run(opts), /workspace.*executable/);
+    });
+  }
+
+  test("write runs announce repo-local agent configuration once before launch", async () => {
+    const w = world(ok);
+    gitRepo(w.cwd, { ".agents/config.json": "{}" });
+    const notices = [];
+    const opts = agy(w, {
+      cwd: join(w.cwd, "docs"),
+      warn: (line) => notices.push([line, w.calls().length]),
+    });
+    const got = await run(opts);
+    assert.equal(got.code, 0, got.stdout);
+    assert.equal(notices.length, 1);
+    assert.match(notices[0][0], /^notice: .*\.agents\//);
+    assert.equal(notices[0][1], 0);
+    assert.match(got.job.notices.join("\n"), /\.agents\//);
+    assert.doesNotMatch(got.stderr, /\.agents\//);
+    const read = await run({ ...opts, mode: "read-only" });
+    assert.equal(read.code, 0, read.stdout);
+    assert.equal(notices.length, 1);
+  });
+
+  test("write runs announce repo-local config between the working directory and Git root", async () => {
+    const w = world({ stdout: clean, final: "done" });
+    gitRepo(w.cwd, { "docs/.codex/config.toml": "" });
+    const cwd = join(w.cwd, "docs", "conventions");
+    const got = await run({ ...w.opts, cwd, use: "task", prompt: "fix it" });
+    assert.equal(got.code, 0, got.stdout);
+    assert.match(got.job.notices.join("\n"), /\.codex\//);
   });
 
   test("codex passes each --add-dir as its own --add-dir argument, records them, and status prints them with the fence", async () => {

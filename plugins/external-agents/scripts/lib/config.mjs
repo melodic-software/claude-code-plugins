@@ -80,6 +80,16 @@ function contains(root, path) {
   return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
 }
 
+export function workspaceDirectories(cwd, projectRoot) {
+  const dirs = new Set([cwd, projectRoot]);
+  let parent = dirname(cwd);
+  while (!dirs.has(parent) && contains(projectRoot, parent)) {
+    dirs.add(parent);
+    parent = dirname(parent);
+  }
+  return [...dirs];
+}
+
 function resolveFutureDirectory(dir) {
   let parent = dir;
   while (parent !== dirname(parent) && !lstatSync(parent, { throwIfNoEntry: false }))
@@ -87,22 +97,50 @@ function resolveFutureDirectory(dir) {
   return join(realpathSync.native(parent), relative(parent, dir));
 }
 
-function writeConflict(workspace, addDirs, userSettings, managedFiles) {
+const overlaps = (left, right) => contains(left, right) || contains(right, left);
+
+export function binaryWriteProblem(workspace, addDirs, executable) {
+  if (!isAbsolute(executable)) return "a write run requires an absolute CLI executable path";
+  try {
+    const dirs = [
+      dirname(executable),
+      realpathSync.native(dirname(executable)),
+      dirname(realpathSync.native(executable)),
+    ];
+    const containsExecutable = (root) => dirs.some((dir) => contains(root, dir));
+    if (workspace.some((dir) => containsExecutable(realpathSync.native(dir))))
+      return "the workspace contains the CLI executable or its link. Choose an installation outside the workspace";
+    const extra = addDirs.find(containsExecutable);
+    if (extra)
+      return `--add-dir ${JSON.stringify(extra)} contains the CLI executable or its link. Choose a separate directory for writes`;
+    return null;
+  } catch {
+    return "cannot verify that writable directories are separate from the CLI executable";
+  }
+}
+
+function writeConflict(workspace, addDirs, userSettings, managedFiles, candidates) {
   try {
     const dirs = new Set(managedFiles.map(dirname));
     if (userSettings) dirs.add(dirname(userSettings));
     if (managedFiles.length) dirs.add(join(dirname(managedFiles[0]), "managed-settings.d"));
     const protectedDirs = [...dirs].map(resolveFutureDirectory);
-    const overlaps = (path) =>
-      protectedDirs.some((root) => contains(path, root) || contains(root, path));
-    const extra = addDirs.find(overlaps);
+    const conflicts = (path) => protectedDirs.some((root) => overlaps(path, root));
+    const extra = addDirs.find(conflicts);
     if (extra)
       return `--add-dir ${JSON.stringify(extra)} overlaps an operator configuration directory. Choose a separate directory for writes`;
-    if (workspace.some((dir) => overlaps(realpathSync.native(dir))))
+    if (workspace.some((dir) => conflicts(realpathSync.native(dir))))
       return "the workspace overlaps an operator configuration directory. Use --mode read-only or choose a separate workspace";
+    for (const candidate of candidates) {
+      const dir = dirname(candidate);
+      const target = resolveFutureDirectory(dir);
+      const conflict = addDirs.find((path) => overlaps(path, dir) || overlaps(path, target));
+      if (conflict)
+        return `--add-dir ${JSON.stringify(conflict)} overlaps a CLI candidate directory. Choose a separate directory for writes`;
+    }
     return null;
   } catch {
-    return "cannot verify that writable directories are separate from operator settings";
+    return "cannot verify that writable directories are separate from operator settings and CLI candidates";
   }
 }
 
@@ -140,6 +178,7 @@ export function operatorUserConfig({
   use,
   workspace = [],
   addDirs = [],
+  candidates = [],
 } = {}) {
   const { grant: option, binary: binaryOption } = OPERATOR_ONLY.get(product) ?? {};
   const modeOption = `${product}_uses_${use}_mode`;
@@ -150,7 +189,7 @@ export function operatorUserConfig({
   let problem;
   try {
     const files = managed();
-    writeProblem = writeConflict(workspace, addDirs, install.userSettings, files);
+    writeProblem = writeConflict(workspace, addDirs, install.userSettings, files, candidates);
     const keys = USER_OPTIONS.includes(binaryOption)
       ? [...MODE_OPTIONS, binaryOption]
       : MODE_OPTIONS;

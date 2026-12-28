@@ -31,6 +31,13 @@ const expand = (template, env) => {
 
 const found = (path, source, tried) => ({ path, source, tried, shell: /\.(cmd|bat)$/i.test(path) });
 
+export function binaryCandidates(record, env, platform = process.platform) {
+  return (record.binary.candidates?.[platform] ?? [])
+    .map((template) => expand(template, env))
+    .filter(Boolean)
+    .map((path) => (platform === "win32" ? win32.normalize(path) : path));
+}
+
 export function resolveBinary(
   record,
   { binaryPath, platform = process.platform, env = process.env } = {},
@@ -44,12 +51,9 @@ export function resolveBinary(
   }
   const windows = platform === "win32";
   const joinPath = windows ? win32.join : join;
-  for (const template of record.binary.candidates?.[platform] ?? []) {
-    const path = expand(template, env);
-    if (!path) continue;
-    const normalized = windows ? win32.normalize(path) : path;
-    tried.push(normalized);
-    if (isRunnable(normalized, windows)) return found(normalized, "candidate", tried);
+  for (const path of binaryCandidates(record, env, platform)) {
+    tried.push(path);
+    if (isRunnable(path, windows)) return found(path, "candidate", tried);
   }
   const exts = windows ? (env.PATHEXT || ".EXE;.CMD;.BAT").split(";").filter(Boolean) : [""];
   const isAbsoluteDir = (windows ? win32 : posix).isAbsolute;
