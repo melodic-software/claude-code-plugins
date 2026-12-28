@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import copy
 
+from live_sandbox import is_allowed_live_url
+
 from session_lib.constants import (
     LIVE_ID,
-    LIVE_URL,
-    MAX_LIVE_URL,
     MAX_SELECTOR,
     SELECTOR,
     DomainError,
@@ -16,6 +16,11 @@ from session_lib.text import _bad, _body, _ident, _text
 
 
 class LivePrototypesMixin:
+    _live_sandbox_hostname = ""
+
+    def set_live_sandbox_hostname(self, hostname: str) -> None:
+        self._live_sandbox_hostname = hostname
+
     def _live_on(self):
         return "live" in prototype_tiers(self.state["session"]["settings"])
 
@@ -98,13 +103,8 @@ class LivePrototypesMixin:
             }
             return True
 
-    @staticmethod
-    def _is_live_url(url):
-        return (
-            isinstance(url, str)
-            and len(url) <= MAX_LIVE_URL
-            and bool(LIVE_URL.fullmatch(url))
-        )
+    def _is_live_url(self, url: object) -> bool:
+        return is_allowed_live_url(url, self._live_sandbox_hostname)
 
     def live_start_failed(self, lid):
         with self._lock:

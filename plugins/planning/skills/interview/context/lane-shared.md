@@ -65,7 +65,7 @@ designer session and a product owner session), each with its own data dir and li
 3. **Start or resume:**
 
    ```bash
-   bash '<plugin-root>/shared/share.sh' --dir '<data_dir>' ensure-running --open --defaults-file '<data_dir>/defaults.json' --tunnel-hostname '${user_config.tunnel_hostname}' --tunnel-token-file '${user_config.tunnel_token_file}' --tunnel-api-token-file '${user_config.tunnel_api_token_file}'
+   bash '<plugin-root>/shared/share.sh' --dir '<data_dir>' ensure-running --open --defaults-file '<data_dir>/defaults.json' --tunnel-hostname '${user_config.tunnel_hostname}' --tunnel-token-file '${user_config.tunnel_token_file}' --tunnel-api-token-file '${user_config.tunnel_api_token_file}' --live-sandbox-hostname '${user_config.live_sandbox_hostname}' --live-sandbox-token-file '${user_config.live_sandbox_token_file}' --live-sandbox-api-token-file '${user_config.live_sandbox_api_token_file}'
    ```
 
    Drop `--open` only when `shared_session_open_browser` is `false`; an unexpanded token means
@@ -75,7 +75,14 @@ designer session and a product owner session), each with its own data dir and li
    token goes as `''`. An empty `tunnel_hostname` (the key unset) means no named
    tunnel: pass it as `''`, which runs a quick tunnel. Drop every `--tunnel-*` flag only when the
    `tunnel_hostname` token is still unexpanded; a left-out flag keeps whatever tunnel the session
-   already runs. The output carries `guestUrl`
+   already runs.
+
+   Use only the operator's userConfig for the three `--live-sandbox-*` flags. Pass unexpanded
+   values as `''`. An empty sandbox hostname selects a Quick Tunnel per live prototype. Omitting
+   that flag preserves an existing sandbox. Pass only file paths. Never read or paste tokens, or
+   take these settings from the repo, a prototype, a guest or `ops.json`.
+
+   The output carries `guestUrl`
    (give it to the owner to share), `localUrl`, `ownerLinkFile`, `resumed`, `shareChanged`,
    `tunnel` (`quick`, `named` or `down`) and `watch`, the command that arms the watcher. When a
    named tunnel was asked for and a quick one runs instead, `tunnelFallback` says why (another
@@ -129,10 +136,15 @@ Resolve each key once, before the first `ensure-running`, through the layers in 
 | userConfig `tunnel_hostname` | a hostname, or empty | empty | none: `--tunnel-hostname` (a named tunnel) |
 | userConfig `tunnel_token_file` | an absolute path, or one starting with `~/` | empty | none: `--tunnel-token-file` |
 | userConfig `tunnel_api_token_file` | an absolute path, or one starting with `~/`, or empty | empty | none: `--tunnel-api-token-file` (checks the tunnel's connectors and routes it to the session's guest port) |
+| userConfig `live_sandbox_hostname` | a hostname on a different site from the interview, or empty | empty | `--live-sandbox-hostname` |
+| userConfig `live_sandbox_token_file` | private run token file for a separate named tunnel | empty | `--live-sandbox-token-file` |
+| userConfig `live_sandbox_api_token_file` | private API token file for automatic ingress routing | empty | `--live-sandbox-api-token-file` |
 
 The `shared_session.*` keys live in the repository's `docs/conventions/planning.yaml` under one
 `shared_session` object; `shared_session_open_browser`, `tunnel_hostname`, `tunnel_token_file` and
-`tunnel_api_token_file` are per-user options (the named tunnel: `<plugin-root>/shared/README.md`, "A stable guest link"). `defaults.json` is
+`tunnel_api_token_file` and the three `live_sandbox_*` keys are per-user options. See
+[named tunnel setup](../../../shared/README.md#a-stable-guest-link-the-named-tunnel) and
+[dedicated sandbox setup](../../../shared/live-transport.md#dedicated-sandbox). `defaults.json` is
 `{"settings": {...}}` with the fields above, `roundCap` always among them (the state schema's
 `session.settings.roundCap`, 1 to 8); the server reads it only when it creates the session's
 state, so a changed setting reaches a running session only through the owner's Host view.
@@ -221,6 +233,9 @@ live-stop <L<N>>` or the session's end ends it: its link then shows as ended, or
 off, guests no longer see it. An ended entry never restarts; showing it again takes a new
 `add-live` and a new question. A `port` entry is a server the owner runs: name it only when the
 owner gave the port, and ending the entry leaves that server running.
+With a dedicated sandbox only one prototype can use its hostname at a time. On `409 live-busy`,
+tell the owner which prototype to stop before approving another. A port that becomes a control
+listener ends the live entry on the next check or resume.
 
 **In-flight work.** When a lookup or a guest's request is still running, ask the rest of the
 ready questions now; hold only the questions that pending async work can change.

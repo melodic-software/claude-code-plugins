@@ -277,12 +277,8 @@ SVG_ASSET = re.compile(r"[0-9a-f]{16}\.svg")
 HTML_ASSET = re.compile(r"[0-9a-f]{16}\.html")
 LIVE_ID = re.compile(r"L[1-9][0-9]{0,5}")
 LIVE_PATH = re.compile(r"/(?!/)(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*")
-LIVE_URL = re.compile(
-    r"https://(?!api\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com"
-)
 LIVE_FOLDER = re.compile(r"staging/[^/.][^/]*(?:/[^/.][^/]*)*")
 MAX_LIVE_PATH = 500
-MAX_LIVE_URL = 300
 MAX_LIVES = 20
 PORTS_FILE = ".shared-ports.json"
 VARIANT = re.compile(r"v-[1-9][0-9]?")

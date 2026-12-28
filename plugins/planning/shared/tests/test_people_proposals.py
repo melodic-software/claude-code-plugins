@@ -1,5 +1,6 @@
 # test-scope: plugins/planning/shared/session.py plugins/planning/shared/session_lib/*.py plugins/planning/shared/schema/ops.schema.json plugins/planning/shared/schema/state.schema.json plugins/planning/shared/schema/event.schema.json plugins/planning/shared/schema/question-shape.schema.json plugins/planning/shared/schema/wire.schema.json plugins/planning/surface/schema/*.schema.json
-# test-scope: plugins/planning/shared/claude_config_dir.py plugins/planning/shared/detached.py plugins/planning/shared/liveserve.py plugins/planning/shared/session_bridge.py plugins/planning/shared/tests/support.py plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
+# test-scope: plugins/planning/shared/claude_config_dir.py plugins/planning/shared/detached.py plugins/planning/shared/live_sandbox.py plugins/planning/shared/liveserve.py plugins/planning/shared/session_bridge.py plugins/planning/shared/tests/support.py plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
+# test-scope: plugins/planning/shared/cfdns.py plugins/planning/shared/tunnel.py
 from __future__ import annotations
 
 import json

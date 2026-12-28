@@ -6,6 +6,8 @@ import re
 import urllib.parse
 from pathlib import Path
 
+from live_sandbox import is_valid_live_origin
+
 from session_lib.constants import (
     ASSET,
     COMMENT_ID,
@@ -19,10 +21,8 @@ from session_lib.constants import (
     LIVE_FOLDER,
     LIVE_ID,
     LIVE_PATH,
-    LIVE_URL,
     MAX_ATTACHMENTS,
     MAX_LIVE_PATH,
-    MAX_LIVE_URL,
     MAX_REPORT_ADDS,
     MAX_REPORT_IMAGES,
     NONE,
@@ -289,12 +289,8 @@ def _live_errors(doc):
                 f"Live prototype {e['id'][:40]} serves a folder outside staging/."
             )
         url = e["status"].get("url")
-        if url is not None and not (
-            len(url) <= MAX_LIVE_URL and LIVE_URL.fullmatch(url)
-        ):
-            errors.append(
-                f"Live prototype {e['id'][:40]} runs at an address that is not a quick tunnel's https origin."
-            )
+        if url is not None and not is_valid_live_origin(url):
+            errors.append(f"Live prototype {e['id'][:40]} needs a valid HTTPS origin.")
         if e["status"]["kind"] in ("starting", "running") and (
             doc["session"]["phase"]["kind"] == "ended"
             or "live" not in prototype_tiers(doc["session"]["settings"])

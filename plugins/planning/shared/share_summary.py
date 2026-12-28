@@ -544,6 +544,18 @@ def build_parser(doc: str | None, handlers: Mapping[str, Callable[..., Any]]) ->
         "--tunnel-api-token-file",
         help="a Cloudflare API token file, an absolute path or one starting with ~/ (the tunnel_api_token_file option): checks the tunnel's connectors and sets its route to this session's guest port",
     )
+    s.add_argument(
+        "--live-sandbox-hostname",
+        help="dedicated live prototype hostname on a separate site and tunnel. Empty selects Quick Tunnels. Omit to keep the recorded setting.",
+    )
+    s.add_argument(
+        "--live-sandbox-token-file",
+        help="private run token file for the dedicated live tunnel",
+    )
+    s.add_argument(
+        "--live-sandbox-api-token-file",
+        help="private Cloudflare API token file for routing the live tunnel to the approved port",
+    )
     s.set_defaults(fn=handlers["ensure-running"])
     s = sub.add_parser("stop")
     s.add_argument(

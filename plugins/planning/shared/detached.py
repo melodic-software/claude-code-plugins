@@ -72,7 +72,7 @@ def replace_into(tmp, path):
     raise OSError(f"could not replace {path}")
 
 
-def write_private(path, text):
+def write_private(path: str | Path, text: str) -> None:
     path = Path(path)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{time.monotonic_ns()}.tmp")
     try:

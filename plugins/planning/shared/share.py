@@ -3,6 +3,7 @@
   share.py --dir DATA_DIR ensure-running [--open] [--defaults-file F] [--guest-port N]
                                          [--adopt-tunnel PID URL]
                                          [--tunnel-hostname H --tunnel-token-file F [--tunnel-api-token-file F]]
+                                         [--live-sandbox-hostname H --live-sandbox-token-file F [--live-sandbox-api-token-file F]]
   share.py --dir DATA_DIR stop [--keep-tunnel]
   share.py --dir DATA_DIR live-stop ID
   share.py --dir DATA_DIR restart
@@ -23,8 +24,7 @@ On Windows `python share.py ...` runs without bash.
 
 from __future__ import annotations
 
-import base64
-import binascii
+import argparse
 import contextlib
 import html
 import http.client
@@ -49,14 +49,17 @@ if str(HERE := Path(__file__).resolve().parent) not in sys.path:
 
 import cfdns
 import detached
+import live_sandbox
 import session_bridge as bridge
 import share_summary
 import tunnel
+from cfdns import run_token_ids as run_token_ids
 from share_summary import cmd_logs as cmd_logs
 from share_summary import log_lines as log_lines
 from share_summary import summarize as summarize
 from share_summary import summary_sections as summary_sections
 from share_summary import summary_text as summary_text
+from tunnel import NamedTunnel, token_path
 
 NAME = "shared"
 SECRETS = ".shared-secrets.json"
@@ -304,25 +307,20 @@ def kind(rec):
     return "named" if tunnel.config(rec)[0] else "quick"
 
 
-def named_config(d, a):
+def named_config(d: Path, a: argparse.Namespace) -> tuple[str, str, str, str | None]:
     if a.tunnel_hostname is None:
         rec = tunnel.read(d) or {}
         hostname, token_file = tunnel.config(rec)
-        api_file = (
-            a.tunnel_api_token_file
-            if a.tunnel_api_token_file is not None
-            else rec.get("apiTokenFile") or ""
-        )
+        api_file = a.tunnel_api_token_file
+        if api_file is None:
+            api_file = rec.get("apiTokenFile") or ""
     else:
-        hostname, token_file, api_file = (
-            a.tunnel_hostname.strip().lower(),
-            a.tunnel_token_file or "",
-            a.tunnel_api_token_file or "",
-        )
+        hostname = a.tunnel_hostname.strip().lower()
+        token_file = a.tunnel_token_file or ""
+        api_file = a.tunnel_api_token_file or ""
     if not hostname:
         return "", "", "", None
-    problem = tunnel.hostname_problem(hostname)
-    if problem:
+    if problem := tunnel.hostname_problem(hostname):
         raise Refused(1, f"refused: {problem}")
     if a.adopt_tunnel:
         raise Refused(
@@ -331,10 +329,7 @@ def named_config(d, a):
         )
     if api_file.startswith("${user_config."):
         api_file = ""
-    token_file, api_file = (
-        str(Path(f).expanduser()) if f.startswith("~") else f
-        for f in (token_file, api_file)
-    )
+    token_file, api_file = token_path(token_file), token_path(api_file)
     why = tunnel.token_file_problem(token_file) or (
         api_file
         and tunnel.token_file_problem(
@@ -392,32 +387,6 @@ def link_holder(hostname):
         f"https://{hostname} answers HTTP {status}, which does not show the link free",
         False,
     )
-
-
-def run_token_ids(token_file):
-    # TunnelToken: https://github.com/cloudflare/cloudflared/blob/2026.9.3/connection/connection.go
-    try:
-        doc = json.loads(
-            base64.b64decode(
-                Path(token_file).read_text(encoding="utf-8").strip(), validate=True
-            )
-        )
-    except (OSError, ValueError, binascii.Error):
-        doc = None
-    account, tunnel_id = (
-        (doc.get("a"), doc.get("t")) if isinstance(doc, dict) else (None, None)
-    )
-    if not (
-        isinstance(account, str)
-        and cfdns.ID.fullmatch(account)
-        and isinstance(tunnel_id, str)
-        and cfdns.UUID.fullmatch(tunnel_id)
-    ):
-        raise cfdns.Refused(
-            1,
-            f"the tunnel token file {token_file} does not hold a run token naming its account and tunnel",
-        )
-    return account, tunnel_id
 
 
 def host_rules(rules, hostname):
@@ -485,15 +454,8 @@ def remote_config(token, base):
     return config if isinstance(config, dict) else {}
 
 
-def ours(*recs):
-    return {r["connector"] for r in recs if r and r.get("connector")}
-
-
-@dataclass(frozen=True)
-class NamedTunnel:
-    hostname: str
-    token_file: str
-    api_file: str = ""
+def ours(*recs) -> frozenset[str]:
+    return frozenset(r["connector"] for r in recs if r and r.get("connector"))
 
 
 @dataclass(frozen=True)
@@ -506,10 +468,10 @@ class TunnelPlan:
     before: dict | None
 
 
-def route(named: NamedTunnel, port, own=None, before=None):
+def route(named: NamedTunnel, port, own=None, before=None, *, known=frozenset()):
     try:
         token, base = tunnel_api(named.token_file, named.api_file)
-        others = others_up(token, base, ours(own, before), bool(own))
+        others = others_up(token, base, ours(own, before) | known, bool(own))
         if others:
             return crowded(len(others)), True
         config = remote_config(token, base)
@@ -523,10 +485,10 @@ def route(named: NamedTunnel, port, own=None, before=None):
     return None, True
 
 
-def confirm(named: NamedTunnel, port, rec, before=None):
+def confirm(named: NamedTunnel, port, rec, before=None, *, known=frozenset()):
     try:
         token, base = tunnel_api(named.token_file, named.api_file)
-        mine = ours(rec, before)
+        mine = ours(rec, before) | known
         if not mine and others_up(token, base, mine, False):
             return (
                 "its cloudflared logged no Connector ID, so another machine's connector cannot be told from its own",
@@ -642,6 +604,20 @@ def end_lives(d, s, lid=None):
 
 def _resolve_tunnel_plan(d, a):
     hostname, token_file, api_file, fallback = named_config(d, a)
+    try:
+        problem = live_sandbox.configure_sandbox(
+            d,
+            a,
+            interview_hosts=(hostname,),
+            interview_token="" if fallback else token_file,
+        )
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise Refused(
+            1,
+            "Cannot read or save the live sandbox settings. Check the hostname and file paths.",
+        ) from exc
+    if problem:
+        raise Refused(1, f"refused: {problem}")
     before = tunnel.read(d) if hostname else None
     before = before if before and tunnel.config(before)[0] == hostname else None
     own = tunnel.alive(d) if before else None

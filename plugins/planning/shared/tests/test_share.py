@@ -1,9 +1,8 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/shared/tests/fixtures/fake-cloudflared.sh lib/claude_config_dir.py
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import datetime
 import io
@@ -28,6 +27,7 @@ from support import (
     SHARE,
     WINDOWS,
     FakeCloudflare,
+    NamedTunnelLeaseCase,
     ShareCase,
     call,
     connector,
@@ -1350,7 +1350,7 @@ class TestAdoptTunnel(ShareCase):
 
 
 class TestNamedTunnel(ShareCase):
-    HOST = "interview.example.com"
+    HOST = NamedTunnelLeaseCase.HOST
     TOKEN_TEXT = "fake-tunnel-token-for-tests"
 
     def setUp(self):
@@ -1393,6 +1393,12 @@ class TestNamedTunnel(ShareCase):
             SHARED_PROBE_SECONDS="3",
             **extra,
         )
+
+    def test_unexpanded_interview_hostname_is_refused(self) -> None:
+        code, _, err = self.ensure(hostname="${user_config.tunnel_hostname}")
+        self.assertEqual(code, 1, err)
+        self.assertIn("hostname must be a DNS name", err)
+        self.assertFalse(self.args.exists())
 
     def test_it_serves_the_hostname_and_says_named(self):
         code, out, err = self.ensure()
@@ -1610,66 +1616,7 @@ class TestNamedTunnel(ShareCase):
         self.assertIn("cannot move", err)
 
 
-class TestNamedTunnelLease(ShareCase):
-    HOST = TestNamedTunnel.HOST
-    ACCOUNT = "fedcba9876543210fedcba9876543210"
-    TUNNEL = "c0ffee00-0000-4000-8000-000000000001"
-    SECRET = base64.b64encode(b"fake-tunnel-secret-for-tests-32b").decode()
-    API_TEXT = "fake-api-token-for-tests"
-
-    def setUp(self):
-        super().setUp()
-        self.args = self.root / "cf-args.txt"
-        self.token = self.root / "tunnel.token"
-        self.token.write_text(
-            base64.b64encode(
-                json.dumps(
-                    {"a": self.ACCOUNT, "t": self.TUNNEL, "s": self.SECRET}
-                ).encode()
-            ).decode(),
-            encoding="utf-8",
-        )
-        self.api = self.root / "api.token"
-        self.api.write_text(self.API_TEXT + "\n", encoding="utf-8")
-        for f in (self.token, self.api):
-            Path(f).chmod(0o600)
-
-    def argv(
-        self,
-        *extra: str,
-        run_file: str | None = None,
-        api_file: str | None = None,
-        routed: bool = True,
-    ) -> list[str]:
-        return [
-            "ensure-running",
-            *extra,
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            str(run_file or self.token),
-            *(["--tunnel-api-token-file", str(api_file or self.api)] if routed else []),
-        ]
-
-    def cf_env(self, cf: FakeCloudflare, **extra: str) -> dict[str, str]:
-        return env(
-            **{
-                "FAKE_CF_ARGS": str(self.args),
-                "SHARED_LEASE_ORIGIN": cf.url,
-                "SHARED_CF_API": cf.url,
-                **extra,
-            }
-        )
-
-    def ensure(self, cf, *, lease=None, api=True):
-        environ = self.cf_env(
-            cf,
-            SHARED_LEASE_ORIGIN=lease or cf.url,
-            SHARED_PROBE_ORIGIN=cf.url,
-            SHARED_PROBE_SECONDS="3",
-        )
-        return share(self.d, *self.argv(routed=api), environ=environ)
-
+class TestNamedTunnelLease(NamedTunnelLeaseCase):
     def test_a_free_link_starts_the_named_tunnel_routed_to_the_actual_guest_port(self):
         cf = FakeCloudflare(self)
         code, out, err = self.ensure(cf)
@@ -2135,7 +2082,7 @@ class TestShareSh(ShareCase):
         self.assertFalse(marker.exists())
 
 
-class TestLives(Running):
+class LiveShareCase(Running):
     def setUp(self):
         super().setUp()
         self.owner = {"X-Owner-Token": self.owner_token()}
@@ -2174,6 +2121,8 @@ class TestLives(Running):
     def gone(self, rec):
         return not (tunnel.tunnel_running(rec) or tunnel.server_running(rec))
 
+
+class TestLives(LiveShareCase):
     def test_stop_leaves_no_live_process(self):
         _, rec = self.started()
         self.assertFalse(self.gone(rec))

@@ -28,6 +28,8 @@ Recheck when one of those pages changes a path, a field or the permissions it ac
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import json
 import os
 import re
@@ -58,6 +60,28 @@ class RefusedError(Exception):
 
 
 Refused = RefusedError
+
+
+def run_token_ids(token_file: str) -> tuple[str, str]:
+    # TunnelToken: https://github.com/cloudflare/cloudflared/blob/2026.9.3/connection/connection.go
+    try:
+        doc = json.loads(
+            base64.b64decode(
+                Path(token_file).read_text(encoding="utf-8").strip(), validate=True
+            )
+        )
+    except (OSError, ValueError, binascii.Error):
+        doc = None
+    match doc:
+        case {"a": str(account), "t": str(tunnel_id)} if ID.fullmatch(
+            account
+        ) and UUID.fullmatch(tunnel_id):
+            return account, tunnel_id
+        case _:
+            raise Refused(
+                1,
+                f"the tunnel token file {token_file} does not hold a run token naming its account and tunnel",
+            )
 
 
 def api_token(path):
@@ -109,7 +133,8 @@ def request(token, method, path, query=None, body=None):
             doc = json.loads(resp.read())
     except urllib.error.HTTPError as exc:
         try:
-            doc = json.loads(exc.read())
+            with exc:
+                doc = json.loads(exc.read())
         except ValueError:
             doc = {}
         raise refused(f"HTTP {exc.code} {errors(doc)}") from None
