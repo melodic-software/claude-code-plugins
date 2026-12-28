@@ -32,7 +32,7 @@ cat >"$slice/design-threads.md" <<'MD'
 - Status: RESOLVED
 - Decision: keep the exporter specific to accounts; no generic export framework.
 - Rationale: the Brief's `Variation intent:` line says a second export variant is speculative, so the reuse
-  default waits for a third occurrence; SRP keeps archive building apart from delivery.
+  default builds no option for an unstated variant; SRP keeps archive building apart from delivery.
 
 ## T2. Archive format
 

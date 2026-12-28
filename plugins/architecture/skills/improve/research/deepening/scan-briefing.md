@@ -90,9 +90,10 @@ Calibrating at scan time is what lets Phase 1.5 verify against a stated bar rath
 - **Deletion test (acceptance form)**: would a future maintainer, finding this module gone, rebuild
   it substantially the same way? If not, the module is cut in an arbitrary place and the candidate
   is weak.
-- **Two-adapter rule**: an abstraction or port earns its existence only with two real
-  consumers/adapters (typically production + test). A candidate whose value hinges on a one-adapter
-  abstraction is speculative indirection, and earns `speculative` confidence at best.
+- **Two-adapter rule**: a port earns its existence with two adapters (typically production +
+  test) or at a boundary known to be volatile. Over a stable in-process dependency, one adapter
+  is speculative indirection, and earns `speculative` confidence at best. A module that other products or tools could use is not speculative
+  for having one consumer.
 
 One more piece of evidence comes from tracing the value a candidate revolves around. In the tax
 case, `TaxRateLookup` supplies the rate an order is charged, yet listing everything able to alter

@@ -40,10 +40,11 @@ round that re-asks a captured answer spends the user's turn on a settled questio
 ## Generalize now or wait
 
 The reuse line in
-[`<plugin-root>/reference/design-principles.md`](../../../reference/design-principles.md) makes this
-a per-task question. The Brief's `Variation intent:` line answers it and is never re-asked: `known` or
-`category` generalizes up front and isolates what varies; `speculative` waits for the third
-occurrence; `not applicable (confirmed)` raises no question. With no `Variation intent:` line, ask it once,
+[`<plugin-root>/reference/design-principles.md`](../../../reference/design-principles.md) settles where
+reusable logic goes: its shared home, from the first use. The Brief's `Variation intent:` line settles
+which options and variation points to build, and is never re-asked: `known` or `category` isolates what
+varies up front; `speculative` builds no option for it and keeps the contract free of the first user's
+details; `not applicable (confirmed)` raises no question. With no `Variation intent:` line, ask it once,
 recommending from the existing structure, upstream context and the reuse default.
 
 Unattended (declared by the caller, never sniffed), follow the interview's rule:

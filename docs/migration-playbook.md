@@ -553,7 +553,7 @@ model above already prescribe:
   that survives updates, per the extensibility table). Choose JSON / JSONL / SQLite per need.
 - **Configurable location or behavior.** One `userConfig` knob (`${user_config.KEY}`, per the
   extensibility table) with a sane default, never a consumer-bound interface. Add a knob **only** where
-  a real repo-specific behavior surfaces (Rule of Three; no speculative knobs, per the design charter).
+  somebody can name a repo-specific behavior it serves (no speculative knobs, per the design charter).
 - **External systems (issue trackers and the like).** Use backend-neutral **"work item"** vocabulary
   plus either a direct CLI call (e.g. `gh`) or dependence on an **MCP server**. Swapping the backend
   means swapping the MCP server, not introducing a pluggable-tracker abstraction (every official
@@ -1059,8 +1059,8 @@ in-repo server**, picking one:
 ## What to wait on / avoid for now
 
 - Don't pre-build cross-plugin `dependencies` graphs until two plugins genuinely share a need.
-- Don't abstract a shared library before a second consumer exists (Rule of Three); at the threshold,
-  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or
+- Don't keep a helper another plugin could use inside one plugin: share it [from the first use](https://github.com/melodic-software/standards/blob/main/standards/engineering/code-organization.md),
+  as registered entries in `scripts/shared-copies.txt` for plugin helpers or
   `@melodic-software/automation-core` for automation code
   ([ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)) rather
   than adding unmaintained copies.
