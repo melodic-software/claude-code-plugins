@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { createNodeFsPort } from "./adapters.ts";
-import { assemblePlugins, checkBundles } from "./assembler.ts";
+import { assemblePlugins, checkBundles, sharedSources } from "./assembler.ts";
 import type { FileStat, FsPort } from "./ports.ts";
 
 interface MemEntry {
@@ -202,6 +202,25 @@ describe("checkBundles", () => {
     assert.ok(
       phase2b.errors.some((e) => e.includes("committed bundle copy must not exist on main")),
     );
+  });
+});
+
+describe("sharedSources", () => {
+  const read = (imports: Record<string, string>) =>
+    sharedSources(new MemoryFsPort().addFile("package.json", JSON.stringify({ imports })));
+
+  it("lists only library aliases that lead to a fetched file", () => {
+    const listed = read({
+      "#lib/gh.sh": "./.shared-files/home/gh.sh",
+      "#lib/*": "./lib/*",
+      "#scripts/run.sh": "./.shared-files/home/run.sh",
+    });
+    assert.deepEqual([...listed], [["lib/gh.sh", ".shared-files/home/gh.sh"]]);
+  });
+
+  it("refuses an alias or a source that leaves its folder", () => {
+    assert.throws(() => read({ "#lib/../gh.sh": "./.shared-files/home/gh.sh" }));
+    assert.throws(() => read({ "#lib/gh.sh": "./.shared-files/../gh.sh" }));
   });
 });
 

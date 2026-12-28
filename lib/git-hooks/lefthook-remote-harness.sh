@@ -114,7 +114,7 @@ lr_static() {
     target="${line##* }"
     expect "$name: its script passes its own event and job name to remote-entry.sh" "$event $name" "${line% *}"
     expect "$name: its script runs an entry script that exists" yes \
-      "$([[ -n "$target" && -f "$TOP/.lefthook/$event/$target" ]] && echo yes)"
+      "$([[ "$target" == "../../plugins/$NAME/"* && -f "$PLUGIN/${target#"../../plugins/$NAME/"}" ]] && echo yes)"
     expect "$name: the job's runner is sh" yes \
       "$(awk -v s="$script" '$1 == "script:" { hit = ($2 == s) } hit && $1 == "runner:" { print ($2 == "sh" ? "yes" : "no"); exit }' "$CONFIG")"
     expect "$name: a pre-push job reads the pushed refs on stdin" "$([[ "$event" == pre-push ]] && echo true)" \

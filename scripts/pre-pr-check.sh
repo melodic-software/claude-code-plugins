@@ -36,7 +36,7 @@ Exit 0 when all selected checks pass (or nothing changed), 1 when any check fail
 EOF
 }
 
-if [[ -f "$SCRIPT_DIR/prepare-shared-files.sh" ]]; then sh "$SCRIPT_DIR/prepare-shared-files.sh" || exit 2; fi
+if [[ -f "$SCRIPT_DIR/prepare-shared-files.sh" ]] && command -v node >/dev/null; then sh "$SCRIPT_DIR/prepare-shared-files.sh" || exit 2; fi
 base="origin/main"
 base_set=0
 staged=0

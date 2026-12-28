@@ -271,11 +271,13 @@ def pulumi_dirs_at(repo: str, pr: Mapping[str, Any]) -> tuple[str, ...] | None:
 
 CHECK_CODE_PATHS = (
     "plugins/source-control/skills/babysit-prs/scripts",
-    "lib/yaml-subset.awk",
+    "package.json",
+    "shared-files.json",
     "lib/parse-concern-value.sh",
 )
 
 CHECK_CODE_OPTIONAL_PATHS = (
+    "lib/yaml-subset.awk",
     "plugins/source-control/lib/yaml-subset.awk",
     "plugins/source-control/lib/parse-concern-value.sh",
 )

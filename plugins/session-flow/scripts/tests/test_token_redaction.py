@@ -1,3 +1,5 @@
+# test-scope: plugins/session-flow/scripts/*.py plugins/session-flow/skills/running-retro/scripts/observer.py lib/github-token-pattern.txt lib/transcript_reader.py
+
 import base64
 import importlib
 import sys

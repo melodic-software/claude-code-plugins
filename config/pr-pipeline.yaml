@@ -190,6 +190,7 @@ merge:
       - "plugins/work-items/skills/triage/schemas/**"
       - "plugins/guardrails/git-hooks/reference-verify.sh"
       - "plugins/bash-format/git-hooks/lint-full.sh"
+      - "package.json"
       - "shared-files.json"
       - "shared-files.mjs"
       - "scripts/prepare-shared-files.sh"

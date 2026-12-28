@@ -34,7 +34,7 @@ fi
 
 local_jobs="$(grep -E '^[[:space:]]+- name:' "$CONFIG" | sed -E 's/^[[:space:]]+- name:[[:space:]]*//' | tr '\n' ' ')"
 if [[ "$local_jobs" == "prepare-shared-files branch-checks " ]] &&
-  grep -q 'run: sh scripts/prepare-shared-files.sh' "$CONFIG" &&
+  grep -q 'run: scripts/prepare-shared-files.sh' "$CONFIG" &&
   grep -q 'run: scripts/pre-push-branch-checks.sh' "$CONFIG"; then
   ok "lefthook.yml prepares shared files and runs branch checks"
 else

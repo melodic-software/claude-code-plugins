@@ -36,14 +36,14 @@ runs:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
       restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
-  - name: Install the pinned YAML reader
-    if: steps.budget_scope.outputs.need_tools == 'true'
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
   - name: Set up Node
     if: steps.budget_scope.outputs.need_tools == 'true'
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
     with: { node-version-file: .node-version }
+  - name: Install the pinned YAML reader
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
   - name: Install pinned shfmt
     if: steps.budget_scope.outputs.need_tools == 'true'
     uses: melodic-software/ci-workflows/.github/actions/shfmt@main

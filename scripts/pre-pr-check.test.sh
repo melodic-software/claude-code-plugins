@@ -717,16 +717,17 @@ printf '#!/bin/sh\necho "MAIN_MDL_USED" >"%s/main-mdl.txt"\nexit 0\n' "$TMP" >"$
 chmod +x "$main_wt/node_modules/.bin/biome" "$main_wt/node_modules/.bin/markdownlint-cli2"
 git_test_config "$main_wt" worktree add -q -b feat/wt-fallback "$linked_wt" HEAD
 
-stub_no_node="$TMP/stub-no-node"
-mkdir -p "$stub_no_node"
+stub_linked="$TMP/stub-linked"
+mkdir -p "$stub_linked"
+ln -s "$(command -v node)" "$stub_linked/node"
 for tool in shfmt shellcheck ruff lychee goimports actionlint typos; do
-  printf '#!/bin/sh\nexit 0\n' >"$stub_no_node/$tool"
-  chmod +x "$stub_no_node/$tool"
+  printf '#!/bin/sh\nexit 0\n' >"$stub_linked/$tool"
+  chmod +x "$stub_linked/$tool"
 done
 printf 'export const x = 1;\n' >"$linked_wt/sample.mjs"
 printf '# Heading\n' >"$linked_wt/doc.md"
 rc=0
-out="$(cd "$linked_wt" && PATH="$stub_no_node:/usr/bin:/bin" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+out="$(cd "$linked_wt" && PATH="$stub_linked:/usr/bin:/bin" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 0)) && [[ -f "$TMP/main-biome.txt" && -f "$TMP/main-mdl.txt" && "$out" == *"PASS  biome"* && "$out" == *"PASS  markdownlint"* ]]; then
   ok "linked worktree resolves node_modules/.bin/{biome,markdownlint-cli2} from main checkout"
 else

@@ -169,7 +169,7 @@ for pair in "${read_pairs[@]}"; do probes+=("${pair#*|}"); done
 prefetch "${probes[@]}"
 
 select_for shared-files.json
-if [[ "$RC" -eq 0 ]] &&
+if [[ "$RC" -eq 0 && "$out" != *.shared-files/* ]] &&
   has_line "$out" lib/hook-git.test.sh &&
   has_line "$out" plugins/guardrails/hooks/block-no-verify.test.sh &&
   has_line "$out" plugins/source-control/hooks/worktree-add-containment-gate.test.sh; then

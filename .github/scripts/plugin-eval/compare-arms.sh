@@ -63,7 +63,7 @@ if [[ ${#bundle_manifests[@]} -gt 0 ]]; then
   )
   if [[ ${#bundled_pairs[@]} -gt 0 ]]; then
     mapfile -t bundled_canonicals < <(printf '%s\n' "${bundled_pairs[@]}" | cut -f1 | LC_ALL=C sort -u)
-    if git -C "$REPO" cat-file -e "$MAIN_SHA:shared-files.json" 2>/dev/null; then
+    if git -C "$REPO" rev-parse -q --verify "$MAIN_SHA:shared-files.json" >/dev/null; then
       bundled_canonicals+=(shared-files.json shared-files.mjs package.json)
     fi
     mapfile -t changed_canonicals < <(git -C "$REPO" diff --no-renames --name-only "$merge_base" "$HEAD_SHA" -- "${bundled_canonicals[@]}")
@@ -175,7 +175,7 @@ if [[ ${PROBES:-} != true ]]; then
     dest=${pair#*$'\t'}
     [[ -n "$canon" && -n "$dest" ]] || continue
     [[ -d $suite/${dest%/*} ]] || mkdir -p "$suite/${dest%/*}"
-    if ! git -C "$REPO" cat-file -e "$MAIN_SHA:$canon" 2>/dev/null &&
+    if ! git -C "$REPO" rev-parse -q --verify "$MAIN_SHA:$canon" >/dev/null &&
       [[ -f "$base_root/shared-files.json" && "$(git -C "$base_root" rev-parse HEAD)" == "$MAIN_SHA" ]]; then
       if ((prepared == 0)); then
         sh "$base_root/scripts/prepare-shared-files.sh"

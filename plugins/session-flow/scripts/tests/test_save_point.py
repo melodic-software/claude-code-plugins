@@ -1489,10 +1489,8 @@ def test_new_without_memory_dir_outside_git_uses_plugin_data_env(tmp_path):
 
 
 def _install_in_cache(version_dir):
-    scripts = version_dir / "scripts"
-    scripts.mkdir(parents=True)
-    for src in filter(Path.is_file, SCRIPT.parent.iterdir()):
-        shutil.copy2(src, scripts / src.name)
+    ignore = shutil.ignore_patterns("tests", "harness", "__pycache__", "*.sh", "*.mjs")
+    shutil.copytree(SCRIPT.parent, version_dir / "scripts", ignore=ignore)
 
 
 def test_new_without_memory_dir_outside_git_derives_data_dir_from_cache(tmp_path):

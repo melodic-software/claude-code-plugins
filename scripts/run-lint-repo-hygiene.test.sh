@@ -289,7 +289,7 @@ probed_paths="$TMP_ROOT/probed-paths"
   command bash "$ROOT/scripts/affected-tests-live.sh" >/dev/null 2>&1
 )
 selector_pattern="$(gate_input_pattern selector-live)"
-unmatched="$(grep -vE -- "$selector_pattern" "$probed_paths")"
+unmatched="$(sed 's#^\.shared-files/.*#shared-files.json#' "$probed_paths" | grep -vE -- "$selector_pattern")"
 if [[ -n "$selector_pattern" && -z "$unmatched" ]] && grep -q '^plugins/' "$probed_paths"; then
   ok "selector-live runs when any path it probes changed ($(sort -u "$probed_paths" | wc -l | tr -d ' ') paths)"
 else
