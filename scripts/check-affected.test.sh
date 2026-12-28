@@ -546,6 +546,18 @@ commit_all "$repo" conversion
 run PATH="$no_claude_path" -- --base plugin-base
 check "without the claude CLI a guard converted to a mod still fails" \
   '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* && $ERR == *"guardrails: a guard plugin may not declare"* ]]'
+git_test_config "$repo" reset -q --hard HEAD~1
+mkdir -p "$repo/lib" "$repo/plugins/guardrails/.claude-plugin"
+printf '%s\n' '{"hooks":"./hooks/shared.json"}' >"$repo/plugins/guardrails/.claude-plugin/plugin.json"
+printf 'lib/shared-hooks.json plugins/guardrails/hooks/shared.json\n' >"$repo/scripts/plugin-bundles.txt"
+printf '{}\n' >"$repo/lib/shared-hooks.json"
+commit_all "$repo" shared
+git_test_config "$repo" branch -q shared-base
+printf '%s\n' '{"modules":["./register.ts"]}' >"$repo/lib/shared-hooks.json"
+commit_all "$repo" shared-conversion
+run PATH="$no_claude_path" -- --base shared-base
+check "without the claude CLI a shared source that turns a guard into a mod still fails" \
+  '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* && $ERR == *"guardrails: a guard plugin may not declare"* ]]'
 printf '{\n' >"$repo/scripts/plugin-mod-gate/mod-policy.json"
 commit_all "$repo" policy
 run PATH="$no_claude_path" -- --base plugin-base

@@ -153,6 +153,19 @@ write_plugins "$gated"
 write_stub node <<STUB
 #!/usr/bin/env bash
 case "\$1" in
+  */plugin-bundles/cli.ts)
+    "$real_node" "\$@" || exit
+    out="" root=""
+    while ((\$#)); do
+      case "\$1" in
+        --out-dir) out="\$2" ;;
+        --root) root="\$2" ;;
+        *) ;;
+      esac
+      shift
+    done
+    [[ -z "\${LOSE:-}" ]] || rm -r "\${root:?}/\${out:?}/plugins/\$LOSE"
+    ;;
   */plugin-mod-gate/* | */plugin-bundles/* | */plugin-validate-*.mjs | -e) exec "$real_node" "\$@" ;;
   *) ;;
 esac
@@ -165,11 +178,15 @@ echo "claude \$*" >>"\$LOG"
 STUB
 cat >"$TMP_ROOT/report.mjs" <<STUB
 import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 const { reports } = JSON.parse(readFileSync("$probe_reports", "utf8"));
 const hooks = process.argv[2] + "/hooks/hooks.json";
 const isMod = existsSync(hooks) && readFileSync(hooks, "utf8").includes("modules");
 const report = structuredClone(reports[isMod ? process.env.REPORT : "audio-own-file"]);
+const dir = resolve(process.argv[2]);
+report.target = report.manifest.file = join(dir, ".claude-plugin", "plugin.json");
+report.contents[0].file = join(dir, "hooks", "hooks.json");
 if (!isMod) {
   report.contents = [];
   report.provides.modules = [];
@@ -180,6 +197,14 @@ const edits = {
   noSuccess: () => delete report.success,
   failed: () => {
     report.success = false;
+  },
+  noStrict: () => delete report.strict,
+  notStrict: () => {
+    report.strict = false;
+  },
+  noTarget: () => delete report.target,
+  otherTarget: () => {
+    report.target = join(dir, "..", "plain", ".claude-plugin", "plugin.json");
   },
   brokenErrors: () => {
     report.contents[0].errors = "none";
@@ -217,7 +242,7 @@ run_gated audio-own-file ui failed 1
 expect_gated "a failed validate that lists nothing stays failed" 1 "did not succeed"
 run_gated audio-own-file ui asIs 1
 expect_gated "a failing validate exit under a clean report stays failed" 1 "lists no error or warning to exempt"
-for edit in text noSuccess brokenErrors; do
+for edit in text noSuccess noStrict notStrict noTarget otherTarget brokenErrors; do
   run_gated audio-own-file ui "$edit"
   if [[ $rc == 1 && "$out" == *"text output cannot clear a mod"* ]] ||
     [[ $rc == 1 && "$out" == *"mod gate: ui: "* && "$out" != *"plain text"* ]]; then
@@ -241,6 +266,30 @@ rm "$gated/plugins/ui/hooks/hooks.json"
 cp "$ROOT/scripts/"{ensure-assembled-plugins,assemble-plugins}.sh "$gated/scripts/"
 run_gated http-fetch ""
 expect_gated "a mod that only a bundle supplies is found and checked" 1 'add "http.fetch" to mods.ui.calls'
+
+expect_same_tree() {
+  local where="$1" root="$2"
+  LOSE=ui run_gated audio-own-file ui asIs 0 "$root"
+  expect_gated "$where: a plugin missing from the assembly fails" 1 "the assembled tree has no plugins/ui/"
+  if grep -q ' plugins/ui/$' "$TMP_ROOT/calls"; then
+    fail "$where: a plugin missing from the assembly was validated from its source"
+  else
+    ok "$where: a plugin missing from the assembly is not validated from its source"
+  fi
+  LOSE=ui/hooks run_gated audio-own-file ui asIs 0 "$root"
+  expect_gated "$where: a bundled mod missing from the assembly fails" 1 "ui: declares a mod, but the tree validated"
+  mv "$root/scripts/plugin-bundles.d/hooks.txt" "$root/scripts/shared-copies.txt"
+  run_gated http-fetch plain asIs 0 "$root"
+  expect_gated "$where: a mod only the legacy manifest supplies is checked" 1 'add "http.fetch" to mods.ui.calls'
+  LOSE=ui run_gated audio-own-file ui asIs 0 "$root"
+  expect_gated "$where: a legacy bundled plugin missing from the assembly fails" 1 "the assembled tree has no plugins/ui/"
+  mv "$root/scripts/shared-copies.txt" "$root/scripts/plugin-bundles.d/hooks.txt"
+}
+expect_same_tree "own tree" "$gated"
+export USE_ASSEMBLED_PLUGINS=0
+run_gated http-fetch ""
+expect_gated "USE_ASSEMBLED_PLUGINS=0 cannot send a bundled plugin back to its source" 1 'add "http.fetch" to mods.ui.calls'
+unset USE_ASSEMBLED_PLUGINS
 rm -rf "${gated:?}/.dist" "${gated:?}/scripts/plugin-bundles.d" "${gated:?}/lib"
 
 echo "{\"modules\":[\"./register.ts\"],$guard_hook}" >"$gated/plugins/guardrails/hooks/hooks.json"
@@ -269,6 +318,7 @@ if [[ $rc == 0 && "$out" == *"ui: mod gate passed"* ]] && grep -q '\.dist/valida
 else
   fail "a foreign bundled mod must be checked from a trusted assembly, got rc=$rc: $out"
 fi
+expect_same_tree "foreign tree" "$tree"
 rm -rf "$tree/.dist"
 mkdir "$TMP_ROOT/elsewhere"
 ln -s "$TMP_ROOT/elsewhere" "$tree/.dist"

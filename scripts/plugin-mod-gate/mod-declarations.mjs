@@ -1,9 +1,8 @@
 import { posix } from "node:path";
 
 import { approvalFor, isRecord, isStringList } from "./mod-policy.mjs";
-import { effectivePlugins } from "./plugin-files.mjs";
+import { effectivePlugins, PLUGIN_MANIFEST } from "./plugin-files.mjs";
 
-const PLUGIN_MANIFEST = ".claude-plugin/plugin.json";
 const DEFAULT_HOOKS_FILE = "hooks/hooks.json";
 const PLUGIN_ROOT_PREFIX = /^\$\{CLAUDE_PLUGIN_ROOT\}\//;
 const HANDLER_FIELDS = Object.freeze({
@@ -56,9 +55,12 @@ function modulesOf({ file, base, config }, problems) {
 }
 
 function isHandler(handler) {
-  if (!isRecord(handler) || !isText(handler.type)) return false;
-  const fields = Object.hasOwn(HANDLER_FIELDS, handler.type) ? HANDLER_FIELDS[handler.type] : [];
-  return fields.every((field) => isText(handler[field]));
+  return (
+    isRecord(handler) &&
+    isText(handler.type) &&
+    Object.hasOwn(HANDLER_FIELDS, handler.type) &&
+    HANDLER_FIELDS[handler.type].every((field) => isText(handler[field]))
+  );
 }
 
 function handledEvents({ config }) {

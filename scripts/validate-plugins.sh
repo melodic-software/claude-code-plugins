@@ -55,6 +55,7 @@ fi
 bash "$SCRIPT_DIR/check-publisher-token-alignment.sh" || exit 1
 MOD_POLICY="$SCRIPT_DIR/plugin-mod-gate/mod-policy.json"
 mod_plugins="$(node "$SCRIPT_DIR/plugin-mod-gate/check-mod-declarations.mjs" . "$MOD_POLICY")" || exit 1
+bundled_plugins="$(node "$SCRIPT_DIR/plugin-mod-gate/list-bundled-plugins.mjs" .)" || exit 1
 node "$SCRIPT_DIR/generate-marketplace.mjs" --check || exit 1
 node "$SCRIPT_DIR/generate-catalog.mjs" --check || exit 1
 if { cmp -s "$SCRIPT_DIR/cheatsheet-config.mjs" scripts/cheatsheet-config.mjs &&
@@ -67,6 +68,10 @@ if ! command -v claude >/dev/null 2>&1; then
   echo "error: claude CLI not on PATH (npm install -g @anthropic-ai/claude-code)" >&2
   exit 2
 fi
+
+declares_mod() {
+  grep -qxF -- "$1" <<<"$mod_plugins"
+}
 
 render_validate() {
   local dir="$1"
@@ -85,6 +90,10 @@ render_validate() {
     gated="$(node "$SCRIPT_DIR/plugin-mod-gate/check-mod-capabilities.mjs" \
       "$name" "$dir" "$MOD_POLICY" <<<"$json")" || gate_rc=1
     [[ -z "$gated" ]] || printf '%s\n' "$gated"
+    if ((gate_rc == 0)) && [[ -z "$gated" ]] && declares_mod "$name"; then
+      echo "mod gate: $name: declares a mod, but the tree validated at $dir holds none; fix the assembly of its bundled files" >&2
+      gate_rc=1
+    fi
   fi
   if rendered="$(node "$SCRIPT_DIR/plugin-validate-report.mjs" <<<"$json")"; then
     printf '%s\n' "$rendered"
@@ -152,22 +161,22 @@ assemble_foreign_tree() {
   ASSEMBLED_ROOT="$foreign_assembled"
 }
 
-ASSEMBLED_ROOT=""
-if ((foreign)); then
-  unset PLUGIN_TEST_ASSEMBLED_ROOT
-  # shellcheck source=lib/plugin-bundle-manifests.sh
-  . "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 1
-  if plugin_bundle_manifests::has_entries .; then
-    assemble_foreign_tree
-  fi
-elif [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
-  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
-  unset PLUGIN_TEST_ASSEMBLED_ROOT
-  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 1
-  ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)"
+assemble_own_tree() {
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null &&
+    ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)" || exit 1
   export PLUGIN_TEST_ASSEMBLED_ROOT="$PWD/$ASSEMBLED_ROOT"
-else
-  unset PLUGIN_TEST_ASSEMBLED_ROOT
+}
+
+ASSEMBLED_ROOT=""
+unset PLUGIN_TEST_ASSEMBLED_ROOT
+export USE_ASSEMBLED_PLUGINS=0
+if [[ -n "$bundled_plugins" ]]; then
+  USE_ASSEMBLED_PLUGINS=1
+  if ((foreign)); then
+    assemble_foreign_tree
+  else
+    assemble_own_tree
+  fi
 fi
 
 mods=""
@@ -200,9 +209,11 @@ fi
 next=${#pids[@]}
 for dir in ${dirs[@]+"${dirs[@]}"}; do
   [[ -d "$dir" ]] || continue
-  target_dir="$dir"
-  if [[ -n "$ASSEMBLED_ROOT" && -d "$ASSEMBLED_ROOT/$dir" ]]; then
-    target_dir="$ASSEMBLED_ROOT/$dir"
+  target_dir="${ASSEMBLED_ROOT:+$ASSEMBLED_ROOT/}$dir"
+  if [[ ! -d "$target_dir" ]]; then
+    echo "error: the assembled tree has no $dir, so ${dir%/} cannot be validated as shipped; fix the assembly, and give the plugin a .claude-plugin/plugin.json" >&2
+    failed=1
+    continue
   fi
   while ((${#pids[@]} - next >= width)); do
     collect $((next++))

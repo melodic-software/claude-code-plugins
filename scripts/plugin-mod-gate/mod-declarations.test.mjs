@@ -152,15 +152,38 @@ describe("empty and invalid handlers are no guard", () => {
     });
   }
 
+  const left = (handler) =>
+    failuresOf({ guardrails: { [HOOKS]: settingsHook("PreToolUse", [handler]) } });
+  const NO_GUARD = /guardrails: no settings hook on a guard event is left/;
+
   for (const handler of [
+    COMMAND,
     { type: "http", url: "https://example.com" },
-    { type: "prompt", prompt: "Is this safe?" },
     { type: "mcp_tool", server: "s", tool: "t" },
-    { type: "a-type-added-later" },
+    { type: "prompt", prompt: "Is this safe?" },
+    { type: "agent", prompt: "Check that the tests pass" },
   ]) {
-    it(`counts a ${handler.type} handler as a guard`, () => {
-      const config = settingsHook("PreToolUse", [handler]);
-      assert.deepEqual(failuresOf({ guardrails: { [HOOKS]: config } }), []);
+    const { type, ...fields } = handler;
+    it(`counts a complete ${type} handler as a guard`, () => {
+      assert.deepEqual(left(handler), []);
+    });
+    for (const field of Object.keys(fields)) {
+      for (const [label, value] of [
+        ["no", undefined],
+        ["a blank", " "],
+        ["a non-text", ["x"]],
+      ]) {
+        it(`counts no ${type} handler with ${label} ${field}`, () => {
+          assertOneFailure(left({ ...handler, [field]: value }), NO_GUARD);
+        });
+      }
+    }
+  }
+
+  const everyField = { command: "x", url: "x", server: "x", tool: "x", prompt: "x" };
+  for (const type of ["a-type-added-later", "statusLine", "Command", "constructor", ["command"]]) {
+    it(`counts no handler of the undocumented type ${JSON.stringify(type)}`, () => {
+      assertOneFailure(left({ type, ...everyField }), NO_GUARD);
     });
   }
 });
@@ -219,6 +242,22 @@ describe("files the gate refuses to read", () => {
       /lies outside the plugin directory/,
     ],
     ["an absolute path", secretAt("/etc/passwd"), /lies outside the plugin directory/],
+    ["a Windows drive path", secretAt("C:/secret.json"), /lies outside the plugin directory/],
+    [
+      "a Windows drive path with backslashes",
+      secretAt("C:\\secret.json"),
+      /lies outside the plugin directory/,
+    ],
+    [
+      "a Windows share",
+      secretAt("\\\\server\\share\\secret.json"),
+      /lies outside the plugin directory/,
+    ],
+    [
+      "a climb with backslashes",
+      secretAt("..\\..\\secret.json"),
+      /lies outside the plugin directory/,
+    ],
     [
       "an escape spelled through the plugin root",
       secretAt(`\${CLAUDE_PLUGIN_ROOT}/../../secret.json`),

@@ -35,7 +35,7 @@ function approvalFailures(plugin, approval, used) {
   return [...unapproved, ...stale];
 }
 
-export function checkCapabilities({ plugin, declared, report, policy }) {
+export function checkCapabilities({ plugin, pluginDir, declared, report, policy }) {
   const isMod = declared.modules.length > 0 || declared.problems.length > 0 || namesModule(report);
   const outcome = (failures, approved = []) => ({
     isMod,
@@ -50,11 +50,12 @@ export function checkCapabilities({ plugin, declared, report, policy }) {
 
   const unreadable = [
     ...declared.problems,
-    ...reportProblems(
+    ...reportProblems({
       plugin,
+      pluginDir,
       report,
-      declared.modules.map(({ path }) => path),
-    ),
+      declaredPaths: declared.modules.map(({ path }) => path),
+    }),
   ];
   if (unreadable.length) return outcome(unreadable);
 

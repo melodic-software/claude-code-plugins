@@ -849,6 +849,8 @@ scripts/node-notice-rows.test.sh 35
 scripts/pilot-plugin-quality-sim.test.sh 1
 scripts/plugin-mod-gate/mod-capabilities.test.sh 1
 scripts/plugin-mod-gate/mod-declarations.test.sh 1
+scripts/plugin-mod-gate/mod-report.test.sh 1
+scripts/plugin-mod-gate/plugin-files.test.sh 1
 scripts/plugin-validate-report.test.sh 1
 scripts/post-merge-demotion-alert.test.sh 96
 scripts/pre-push-branch-checks.test.sh 37

@@ -1,6 +1,7 @@
 import { dirname, posix, relative, sep } from "node:path";
 
 import { isRecord, isStringList } from "./mod-policy.mjs";
+import { isManifestOf, PLUGIN_MANIFEST } from "./plugin-files.mjs";
 
 const UNNAMED = "(unnamed module)";
 const CALL = /^[A-Za-z_]\w*\.[A-Za-z_]\w*$/;
@@ -61,6 +62,8 @@ function contractProblems(report) {
     Array.isArray(bucket.warnings);
   const checks = {
     success: typeof report.success === "boolean",
+    "strict: true": report.strict === true,
+    target: typeof report.target === "string",
     "manifest and contents, each with file, errors and warnings":
       Array.isArray(report.contents) && buckets.every(isBucket),
     "provides.modules": isStringList(
@@ -73,6 +76,14 @@ function contractProblems(report) {
       ([field]) =>
         `the validate report has no valid ${field}; if Claude Code changed the report, update scripts/plugin-mod-gate/mod-report.mjs`,
     );
+}
+
+function identityProblems(plugin, pluginDir, report) {
+  return [report.target, report.manifest.file].every((file) => isManifestOf(pluginDir, file))
+    ? []
+    : [
+        `the validate report is about another path than ${plugin}'s ${PLUGIN_MANIFEST}; run \`claude plugin validate --json --strict\` on the directory being checked`,
+      ];
 }
 
 function outcomeProblems(report) {
@@ -104,13 +115,15 @@ function coverageProblems(report, declaredPaths) {
   ];
 }
 
-export function reportProblems(plugin, report, declaredPaths) {
+export function reportProblems({ plugin, pluginDir, report, declaredPaths }) {
   if (!isRecord(report))
     return [
       `\`claude plugin validate --json\` returned no JSON report, so its mod is unchecked; run \`claude plugin validate --json --strict plugins/${plugin}\`, then fix what it prints or update Claude Code`,
     ];
   const contract = contractProblems(report);
   if (contract.length) return contract;
+  const identity = identityProblems(plugin, pluginDir, report);
+  if (identity.length) return identity;
   return [
     ...outcomeProblems(report),
     ...coverageProblems(report, declaredPaths),

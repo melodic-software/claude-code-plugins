@@ -14,6 +14,12 @@
       "hosts": ["*"]
     },
     {
+      "capability": "model turn",
+      "calls": ["prompt.submit", "command.run", "session.compact"],
+      "hooks": [],
+      "hosts": []
+    },
+    {
       "capability": "subprocess execution",
       "calls": ["process.*"],
       "hooks": ["process.*"],
@@ -81,21 +87,21 @@
       "reason": "Registers its command again on the first prompt after a session ends; always passes the prompt on."
     },
     "context-usage": {
-      "calls": ["process.run"],
+      "calls": ["command.run", "process.run"],
       "hooks": ["prompt.submit", "session.compact", "tool.call"],
       "hosts": [],
       "settingsGuards": [],
-      "reason": "Runs its own node helper, answers its own status tool, adds context lines to prompts and tool results, and notes compactions; refuses nothing."
+      "reason": "Runs /compact, /session-flow:handoff or /context-usage only when the user presses that button on its desktop notice; the first two start model work. Its one subprocess is the telemetry sink: the executable HOOK_TELEMETRY_SINK names, a program this plugin does not ship. Whoever sets that variable in the environment or a settings file chooses the program: unset or starting with @ runs nothing, an absolute path runs as given, and a relative one resolves from the project root. It runs without a shell or arguments, gets one JSON envelope on stdin (zone data and session, tool and agent ids), and is stopped after 10 seconds with its result ignored. The hooks answer its own status tool, add context lines to prompts and tool results, and note compactions; they refuse nothing."
     },
     "rate-limits": {
-      "calls": ["process.run"],
+      "calls": ["command.run", "process.run"],
       "hooks": ["prompt.submit", "session.compact", "tool.call"],
       "hosts": [],
       "settingsGuards": [],
-      "reason": "Runs its own node snapshot writer, answers its own status tool, adds context lines to prompts and tool results, and notes compactions; refuses nothing."
+      "reason": "Runs its own /rate-limits command only when the user presses Details on its desktop notice. Runs its own node snapshot writer, answers its own status tool, adds context lines to prompts and tool results, and notes compactions; refuses nothing."
     },
     "session-flow": {
-      "calls": ["model.fork", "process.hookEnv", "process.run"],
+      "calls": ["model.fork", "process.hookEnv", "process.run", "prompt.submit"],
       "hooks": ["prompt.submit", "session.compact", "tool.call", "tool.run"],
       "hosts": [],
       "settingsGuards": [
@@ -106,7 +112,7 @@
         "Stop",
         "UserPromptSubmit"
       ],
-      "reason": "Runs node and git for session telemetry, and its observer checks the transcript with model.fork on the session's credentials; its narrow Bash deny and its drop of its own stale prompts are grandfathered by ADR 0052, and its guards stay settings hooks."
+      "reason": "Runs node and git for session telemetry, and its observer checks the transcript with model.fork on the session's credentials. It submits the observer's findings as a prompt, which starts a turn, only while the session is idle and the user has turned on observer_auto_send, off by default. Its narrow Bash deny and its drop of its own stale prompts are grandfathered by ADR 0052, and its guards stay settings hooks."
     },
     "themes": {
       "calls": [

@@ -9,7 +9,7 @@ import { pluginFiles } from "./plugin-files.mjs";
 const [plugin, pluginDir, policyFile] = process.argv.slice(2);
 if (!plugin || !pluginDir || !policyFile) {
   process.stderr.write(
-    "usage: claude plugin validate --json <plugin-dir> | check-mod-capabilities.mjs <plugin> <plugin-dir> <policy.json>\n",
+    "usage: claude plugin validate --json --strict <plugin-dir> | check-mod-capabilities.mjs <plugin> <plugin-dir> <policy.json>\n",
   );
   process.exit(2);
 }
@@ -25,6 +25,7 @@ function parseReport(text) {
 try {
   const { isMod, failures, approved } = checkCapabilities({
     plugin,
+    pluginDir,
     declared: readDeclarations(pluginFiles(pluginDir)),
     report: parseReport(readFileSync(0, "utf8")),
     policy: loadPolicy(policyFile),

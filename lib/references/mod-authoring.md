@@ -174,9 +174,13 @@ messages before debugging the mod.
 This section is the one explanation of that policy; the file is its data.
 
 - **Restricted uses** (`restricted`): `$` calls, hooks and hosts that reach the network, start a
-  program, or override a tool call or policy decision. Model calls count as network use, because they
-  send the session's content on its credentials. `audio.play` of the plugin's own file is unrestricted;
-  with a URL, the host it names is not, and a host `validate` cannot read is `unresolved:audio.play`.
+  program, start a model turn, or override a tool call or policy decision. Model calls count as network
+  use, because they send the session's content on its credentials. The `$.prompt.submit`,
+  `$.command.run` and `$.session.compact` calls start a model turn or can; the `reason` of a mod that
+  makes one says what sets it off. A call and a hook of the same name are approved apart: a
+  `command.run` hook answers the mod's own command and is unrestricted. `audio.play` of the plugin's
+  own file is unrestricted; with a URL, the host it names is not, and a host `validate` cannot read is
+  `unresolved:audio.play`.
 - **Reviewed exceptions** (`mods`): a mod that needs a restricted use has an entry listing each exact
   name and a `reason`. A name that nothing uses any more fails. A shipped mod without an entry uses
   nothing restricted, so its first restricted use needs a review.
@@ -184,21 +188,30 @@ This section is the one explanation of that policy; the file is its data.
   action (`settingsGuardEvents`). They may not ship a mod, even when the change also removes the
   settings hook. A plugin that gains such a hook must be listed, and one that loses its last must be
   unlisted by a reviewer. A mod plugin that keeps such hooks lists their events under
-  `settingsGuards`.
+  `settingsGuards`. Only a handler of a documented type with its required fields counts as a hook.
 
-The gate reads each plugin as shipped, with its bundled files, and refuses a hooks file outside the
-plugin or behind a symbolic link. The guard checks need no `claude`, so `scripts/check-affected.sh`
-runs them without it. From `claude plugin validate --json` it reads the `modules[].uses` and `hooks[]`
-fields, not the `hooks:` and `calls:` prose lines. A missing, malformed or failed report fails the
-mod. Declare `modules` only in `hooks/hooks.json`: `validate` reports success and no modules for one
-declared inline in `plugin.json`, so the gate fails it.
+The gate reads each plugin as shipped, with its bundled files: when any bundle manifest, the legacy
+`scripts/shared-copies.txt` included, has an entry, every plugin is validated from the assembled tree,
+and one missing there fails. It refuses a hooks file outside the plugin or behind a symbolic link. The
+guard checks need no `claude`, so `scripts/check-affected.sh` runs them on every change without it.
+From `claude plugin validate --json` it reads the `modules[].uses` and `hooks[]` fields, not the
+`hooks:` and `calls:` prose lines. A missing, malformed or failed report fails the
+mod, and so does one without `strict: true` or whose `target` is another plugin. Declare
+`modules` only in `hooks/hooks.json`: `validate` reports success and no modules for one declared
+inline in `plugin.json`, so the gate fails it.
 
 - **Pointer**: for the events that can block, see
-  [hooks: exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event).
+  [hooks: exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event);
+  for handler types and their required fields, see
+  [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields); for the
+  report, see
+  [CLI reference: JSON validation report](https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report);
+  for calls that start a turn, see
+  [api: start a turn from a background job](https://code.claude.com/docs/en/plugins/mods/api#start-a-turn-from-a-background-job).
 - **As of**: 2026-12-27, Claude Code 2.1.358.
 - **Recheck trigger**: the gate reports that those fields are missing, that table changes a "Can
-  block?" row, or a release adds a `$` method or event that reaches the network, starts a program, or
-  decides a tool call.
+  block?" row, a handler type is added, or a release adds a `$` method or event that reaches the
+  network, starts a program or a model turn, or decides a tool call.
 
 ## Before relying on `$.process` or `session.start`
 

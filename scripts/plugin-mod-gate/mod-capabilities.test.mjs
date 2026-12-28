@@ -1,53 +1,18 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import {
+  check,
+  DECLARED,
+  livePolicy,
+  probeDir,
+  probes,
+  reportOf,
+  shipped,
+  UNDECLARED,
+} from "../fixtures/plugin-mod-gate/reports.mjs";
 import { checkCapabilities } from "./mod-capabilities.mjs";
-import { loadPolicy, parsePolicy } from "./mod-policy.mjs";
-
-const livePolicy = loadPolicy(new URL("./mod-policy.json", import.meta.url));
-const readReports = (name) =>
-  JSON.parse(
-    readFileSync(new URL(`../fixtures/plugin-mod-gate/${name}.json`, import.meta.url), "utf8"),
-  ).reports;
-const shipped = readReports("shipped-mods");
-const probes = readReports("probe-mods");
-
-const DECLARED = {
-  modules: [{ file: "hooks/hooks.json", path: "hooks/register.ts" }],
-  settingsEvents: new Set(),
-  problems: [],
-};
-const UNDECLARED = { modules: [], settingsEvents: new Set(), problems: [] };
-
-const NO_HOSTS = { named: [], unread: [] };
-
-function reportOf({ calls = [], events = ["session.start"], hosts = NO_HOSTS } = {}) {
-  return {
-    success: true,
-    manifest: {
-      file: "/checkout/plugins/probe/.claude-plugin/plugin.json",
-      errors: [],
-      warnings: [],
-      modules: [],
-    },
-    contents: [
-      {
-        file: "/checkout/plugins/probe/hooks/hooks.json",
-        errors: [],
-        warnings: [],
-        modules: [
-          {
-            module: "./register.ts",
-            uses: { calls, events, hosts },
-            hooks: events.map((pattern) => ({ pattern })),
-          },
-        ],
-      },
-    ],
-    provides: { modules: [{ path: "hooks/register.ts" }] },
-  };
-}
+import { parsePolicy } from "./mod-policy.mjs";
 
 function policyApproving(approval) {
   return parsePolicy(
@@ -60,9 +25,6 @@ function policyApproving(approval) {
   );
 }
 
-const check = (report, { policy = livePolicy, declared = DECLARED } = {}) =>
-  checkCapabilities({ plugin: "probe", declared, report, policy });
-
 describe("shipped mods", () => {
   it("covers the seven shipped mods", () => {
     assert.equal(Object.keys(shipped).length, 7);
@@ -74,7 +36,13 @@ describe("shipped mods", () => {
         ...DECLARED,
         modules: report.provides.modules.map(({ path }) => ({ file: "hooks/hooks.json", path })),
       };
-      const result = checkCapabilities({ plugin, declared, report, policy: livePolicy });
+      const result = checkCapabilities({
+        plugin,
+        pluginDir: `/checkout/plugins/${plugin}`,
+        declared,
+        report,
+        policy: livePolicy,
+      });
       assert.deepEqual(result.failures, []);
       assert.equal(result.isMod, true);
     });
@@ -94,6 +62,9 @@ describe("unapproved capabilities", () => {
     ["agent.spawn", "network egress"],
     ["session.send", "network egress"],
     ["telemetry.log", "network egress"],
+    ["prompt.submit", "model turn"],
+    ["command.run", "model turn"],
+    ["session.compact", "model turn"],
     ["tool.call", "tool-call or policy decision override"],
     ["agent.call", "tool-call or policy decision override"],
   ];
@@ -146,6 +117,7 @@ describe("unapproved capabilities", () => {
 });
 
 describe("captured probe mods", () => {
+  const checkProbe = (name, policy) => check(probes[name], { policy, pluginDir: probeDir(name) });
   const rejected = {
     "audio-named-host": ['add "sounds.example.com" to mods.probe.hosts'],
     "audio-unresolved-host": ['add "unresolved:audio.play" to mods.probe.hosts'],
@@ -158,7 +130,7 @@ describe("captured probe mods", () => {
   };
   for (const [name, fixes] of Object.entries(rejected)) {
     it(`rejects ${name} and names each fix`, () => {
-      const { failures } = check(probes[name]);
+      const { failures } = checkProbe(name);
       assert.equal(failures.length, fixes.length, failures.join("\n"));
       for (const [index, fix] of fixes.entries())
         assert.ok(failures[index].includes(fix), failures[index]);
@@ -166,20 +138,84 @@ describe("captured probe mods", () => {
   }
 
   it("passes audio.play of the plugin's own file", () => {
-    assert.deepEqual(check(probes["audio-own-file"]).failures, []);
+    assert.deepEqual(checkProbe("audio-own-file").failures, []);
   });
 
   it("rejects a module that validate could not load", () => {
-    const { failures } = check(probes["broken-import"]);
+    const { failures } = checkProbe("broken-import");
     assert.match(failures.join("\n"), /no valid provides\.modules/);
   });
 
   it("passes an approved host and rejects one nothing reaches any more", () => {
     const policy = policyApproving({ hosts: ["sounds.example.com"] });
-    assert.deepEqual(check(probes["audio-named-host"], { policy }).failures, []);
-    const { failures } = check(probes["audio-own-file"], { policy });
+    assert.deepEqual(checkProbe("audio-named-host", policy).failures, []);
+    const { failures } = checkProbe("audio-own-file", policy);
     assert.equal(failures.length, 1);
     assert.match(failures[0], /stale approval.*sounds\.example\.com.*mods\.probe\.hosts/);
+  });
+});
+
+describe("model turns: a call starts one, a hook only hears it", () => {
+  const MODEL_TURN = "model turn";
+
+  it("pins the shipped mods that can start one", () => {
+    const { calls } = livePolicy.restricted.find(({ capability }) => capability === MODEL_TURN);
+    const starting = Object.entries(livePolicy.mods).map(([plugin, approval]) => [
+      plugin,
+      approval.calls.filter((name) => calls.includes(name)),
+    ]);
+    assert.deepEqual(Object.fromEntries(starting.filter(([, names]) => names.length)), {
+      "context-usage": ["command.run"],
+      "rate-limits": ["command.run"],
+      "session-flow": ["prompt.submit"],
+    });
+  });
+
+  for (const [plugin, name] of [
+    ["session-flow", "prompt.submit"],
+    ["context-usage", "command.run"],
+    ["rate-limits", "command.run"],
+  ]) {
+    it(`rejects the ${name} call of ${plugin} without its approval, though its hooks are approved`, () => {
+      const policy = structuredClone(livePolicy);
+      policy.mods[plugin].calls = policy.mods[plugin].calls.filter((call) => call !== name);
+      const report = shipped[plugin];
+      const { failures } = checkCapabilities({
+        plugin,
+        pluginDir: `/checkout/plugins/${plugin}`,
+        declared: UNDECLARED,
+        report,
+        policy,
+      });
+      assert.equal(failures.length, 1, failures.join("\n"));
+      assert.ok(failures[0].includes(`calls $.${name} (${MODEL_TURN})`), failures[0]);
+    });
+  }
+
+  it("does not let an approved prompt.submit hook cover the call", () => {
+    const policy = policyApproving({ hooks: ["prompt.submit"] });
+    const hookOnly = reportOf({ events: ["prompt.submit"] });
+    assert.deepEqual(check(hookOnly, { policy }).failures, []);
+    const both = reportOf({ calls: ["prompt.submit"], events: ["prompt.submit"] });
+    const { failures } = check(both, { policy });
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /add "prompt\.submit" to mods\.probe\.calls/);
+  });
+
+  it("does not let an approved prompt.submit call cover the hook", () => {
+    const policy = policyApproving({ calls: ["prompt.submit"] });
+    assert.deepEqual(check(reportOf({ calls: ["prompt.submit"] }), { policy }).failures, []);
+    const both = reportOf({ calls: ["prompt.submit"], events: ["prompt.submit"] });
+    const { failures } = check(both, { policy });
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /add "prompt\.submit" to mods\.probe\.hooks/);
+  });
+
+  it("restricts the command.run call but not the hook that answers a mod's own command", () => {
+    assert.deepEqual(check(reportOf({ events: ["command.run"] })).failures, []);
+    const { failures } = check(reportOf({ calls: ["command.run"], events: ["command.run"] }));
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /add "command\.run" to mods\.probe\.calls/);
   });
 });
 
@@ -231,121 +267,6 @@ describe("approvals", () => {
     const { failures } = check(reportOf(), { policy });
     assert.equal(failures.length, 1);
     assert.match(failures[0], /stale approval.*process\.run/);
-  });
-});
-
-describe("reports the gate cannot read", () => {
-  const UNREADABLE_USES = /lacks a readable uses\.calls/;
-  const edited = (edit) => {
-    const report = reportOf();
-    edit(report);
-    return report;
-  };
-  const withModule = (edit) => edited((report) => edit(report.contents[0].modules[0]));
-  const unreadable = [
-    ["no JSON", null, /returned no JSON report/],
-    ["a JSON array", [], /returned no JSON report/],
-    ["an empty object", {}, /no valid success/],
-    ["no success", edited((report) => delete report.success), /no valid success/],
-    ["a success that is not a boolean", { ...reportOf(), success: "true" }, /no valid success/],
-    ["success false with nothing listed", { ...reportOf(), success: false }, /did not succeed/],
-    [
-      "success false with an error listed",
-      edited((report) => {
-        report.success = false;
-        report.contents[0].errors = [{ path: "modules", message: "bad" }];
-        report.contents[0].warnings = [{ path: "icon", message: "none" }];
-      }),
-      /did not succeed; fix the errors/,
-    ],
-    ["provides null", { ...reportOf(), provides: null }, /no valid provides\.modules/],
-    [
-      "a provided module without a path",
-      { ...reportOf(), provides: { modules: [{}] } },
-      /no valid provides\.modules/,
-    ],
-    [
-      "a module provides leaves out",
-      { ...reportOf(), provides: { modules: [] } },
-      /leaves it out of provides\.modules/,
-    ],
-    [
-      "contents of another shape",
-      { ...reportOf(), contents: {} },
-      /no valid manifest and contents/,
-    ],
-    [
-      "a file entry without errors",
-      edited((report) => delete report.contents[0].errors),
-      /no valid manifest and contents/,
-    ],
-    [
-      "a module that failed to load",
-      edited((report) => {
-        report.contents[0].modules = null;
-      }),
-      /lists no capabilities for hooks\/register\.ts/,
-    ],
-    ["no uses", withModule((entry) => delete entry.uses), UNREADABLE_USES],
-    ["no uses.calls", withModule((entry) => delete entry.uses.calls), UNREADABLE_USES],
-    ["no uses.events", withModule((entry) => delete entry.uses.events), UNREADABLE_USES],
-    ["no uses.hosts", withModule((entry) => delete entry.uses.hosts), UNREADABLE_USES],
-    ["no hooks", withModule((entry) => delete entry.hooks), UNREADABLE_USES],
-    [
-      "calls of another shape",
-      withModule((entry) => {
-        entry.uses.calls = [{ name: "http.fetch" }];
-      }),
-      UNREADABLE_USES,
-    ],
-    ...["$.process.run", "process", "process.run()", "process run", "process.run.now"].map(
-      (name) => [`the malformed call name ${name}`, reportOf({ calls: [name] }), UNREADABLE_USES],
-    ),
-    ...["$.tool.call", "tool", "tool.c*", "!!tool.call"].map((name) => [
-      `the malformed event name ${name}`,
-      reportOf({ events: [name] }),
-      UNREADABLE_USES,
-    ]),
-  ];
-  for (const [label, report, message] of unreadable) {
-    it(`fails a mod plugin on ${label}`, () => {
-      const { failures } = check(report);
-      assert.ok(failures.length > 0);
-      assert.match(failures.join("\n"), message);
-    });
-  }
-
-  it("leaves a run that failed on warnings alone to the exemption check", () => {
-    const report = edited((draft) => {
-      draft.success = false;
-      draft.contents[0].warnings = [{ path: "icon", message: "none" }];
-    });
-    assert.deepEqual(check(report).failures, []);
-  });
-
-  it("tells how to get a report when there is none", () => {
-    assert.match(
-      check(null).failures.join("\n"),
-      /run `claude plugin validate --json --strict plugins\/probe`, then fix what it prints or update/,
-    );
-  });
-
-  it("fails a mod plugin whose hooks file cannot be read", () => {
-    const declared = { ...UNDECLARED, problems: ["hooks/hooks.json cannot be read"] };
-    assert.match(check(null, { declared }).failures[0], /hooks\/hooks\.json cannot be read/);
-  });
-
-  it("checks a module the report lists though no file declares it", () => {
-    const { failures } = check(reportOf({ calls: ["http.fetch"] }), { declared: UNDECLARED });
-    assert.equal(failures.length, 1);
-  });
-
-  it("leaves a plugin without a mod to the ordinary validate path", () => {
-    assert.deepEqual(check(null, { declared: UNDECLARED }), {
-      isMod: false,
-      failures: [],
-      approved: [],
-    });
   });
 });
 
