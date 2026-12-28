@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
-  cpSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -745,10 +745,22 @@ describe("git-subdir pins", () => {
 });
 
 describe("git-subdir pins in a check-affected.sh --uncommitted snapshot", () => {
+  const CLI_RUNTIME_FILES = [
+    CLI,
+    "scripts/plugin-mod-gate/mod-declarations.mjs",
+    "scripts/plugin-mod-gate/mod-policy.mjs",
+    "scripts/plugin-mod-gate/plugin-files.mjs",
+    "scripts/plugin-bundles/adapters.ts",
+    "scripts/plugin-bundles/assembler.ts",
+    "scripts/plugin-bundles/bundle-manifest.ts",
+    "scripts/plugin-bundles/package.json",
+  ];
   const withGate = (checkout) => {
-    for (const folder of ["scripts/plugin-mod-gate", "scripts/plugin-bundles"])
-      cpSync(join(repositoryRoot, folder), join(checkout, folder), { recursive: true });
-    return checkout;
+    for (const file of CLI_RUNTIME_FILES) {
+      const target = join(checkout, file);
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(join(repositoryRoot, file), target);
+    }
   };
   const main = releaseTree();
   const worktree = join(scratch, "worktree");
