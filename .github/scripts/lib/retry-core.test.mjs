@@ -24,17 +24,6 @@ test("retry-fetch and github-client re-export retry-core's failure predicate, la
   assert.equal(githubClient.RESEND_ONCE, RESEND_ONCE);
 });
 
-test("networkFailure and errorLabel classify failures without leaking error messages", () => {
-  assert.equal(networkFailure(dropped()), true);
-  assert.equal(networkFailure(new DOMException("aborted", "TimeoutError")), true);
-  assert.equal(networkFailure(new DOMException("aborted", "AbortError")), true);
-  assert.equal(networkFailure(new TypeError("invalid header")), false);
-  assert.equal(networkFailure(new Error("boom")), false);
-  assert.equal(errorLabel(dropped()), "TypeError ECONNRESET");
-  assert.doesNotMatch(errorLabel(dropped()), /ghs_secret/);
-  assert.equal(errorLabel(new TypeError("Bearer secret-token")), "TypeError");
-});
-
 const GRAPHQL_CASES = [
   {
     name: "named query without operationName",

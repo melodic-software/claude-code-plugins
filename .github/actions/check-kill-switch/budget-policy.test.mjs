@@ -4,12 +4,11 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
+import { budgetFile } from "../../scripts/lib/pipeline-libraries.mjs";
 import { budgetPolicy } from "./budget-policy.mjs";
 
 const NOW = 1_800_000_000;
-const SHIPPED = JSON.parse(
-  readFileSync(new URL("../log-api-budget/rate-limits.json", import.meta.url), "utf8"),
-);
+const SHIPPED = JSON.parse(readFileSync(budgetFile("rate-limits.json"), "utf8"));
 
 function files({ defaults = SHIPPED } = {}) {
   const dir = tempDir("budget-policy-");

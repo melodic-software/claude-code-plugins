@@ -96,13 +96,19 @@ while :; do
     if [[ -n $held ]]; then
       missing+=": $held"
       if [[ -n ${API_BUDGET_WAIT_SECONDS:-} ]]; then
-        if [[ -z $waited_out && -f $rate_guard ]] &&
+        if [[ -z $waited_out ]]; then
+          guard_status=0
           node --input-type=module -e 'const { createRateLimitLatch } = await import(process.argv[1]); const latch = createRateLimitLatch(); if (!latch.waits(process.argv[2])) process.exit(3); await latch.waitOut(process.argv[2], "GET");' \
-            "$(realpath "$rate_guard")" "/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs"; then
-          waited_out=1
-          if [[ -z $(held_by) ]]; then
-            failed=$((failed - 1))
-            continue
+            "$(realpath "$rate_guard")" "/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" || guard_status=$?
+          if ((guard_status == 0)); then
+            waited_out=1
+            if [[ -z $(held_by) ]]; then
+              failed=$((failed - 1))
+              continue
+            fi
+          elif ((guard_status != 3)); then
+            echo "::error::handoff evidence could not run the rate guard" >&2
+            exit 1
           fi
         fi
         stop=$(api_budget_stop_until core)

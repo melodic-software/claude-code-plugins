@@ -1,5 +1,6 @@
-export {
-  CREDENTIAL_SHAPES,
+import { pipelineFile } from "./pipeline-libraries.mjs";
+
+export const {
   detailSuffix,
   failedAnswer,
   GITHUB_API_URL,
@@ -9,4 +10,4 @@ export {
   paginate,
   requestGitHub,
   responseDetail,
-} from "./standards-github-api-client/github-request-core.mjs";
+} = await import(pipelineFile(".github/scripts/github-api-client/github-request-core.mjs"));

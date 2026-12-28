@@ -21,8 +21,7 @@ description: >
   reason=kill-switch, with cause switch, budget, defer, lane-off, at-cap or
   not-due.
   On a stop, a non-empty stop-notice is written as the lane's notice.
-  Always exits 0: the model step's `if:` reads the output, so a missing
-  output also keeps the lane stopped.
+  A library preparation error fails the step before it can emit proceed=true.
 
 inputs:
   token:
@@ -97,4 +96,4 @@ runs:
         DONE_JOB: ""
         OPTIONS_JSON: ${{ inputs.options-json }}
         REPOSITORY: ${{ github.repository }}
-      run: node "$GITHUB_ACTION_PATH/check-kill-switch.mjs"
+      run: node "$GITHUB_WORKSPACE/.base/.github/actions/check-kill-switch/check-kill-switch.mjs"

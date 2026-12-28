@@ -9,7 +9,7 @@ import { createGitHub } from "../../scripts/lib/github-client.mjs";
 import { createGitHubApi } from "../../scripts/lib/github-git-api.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { withEnv } from "./api-budget.fixtures.mjs";
-import { countRequests, createRateLimitLatch } from "./rate-guard.mjs";
+import { createRateLimitLatch } from "./rate-guard.mjs";
 
 const API = "https://api.github.com";
 const READING = {
@@ -42,13 +42,7 @@ async function withBudget(vars, fn) {
     const file = join(dir, "api-budget", name);
     return existsSync(file) ? readFileSync(file, "utf8") : "";
   };
-  const lines = Object.assign((name) => raw(name).replace(/ \S+$/gm, ""), {
-    routes: (name) =>
-      raw(name)
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => line.split(" ")[6]),
-  });
+  const lines = (name) => raw(name).replace(/ \S+$/gm, "");
   try {
     return await withEnv({ ...cleared, RUNNER_TEMP: dir, ...vars }, () => fn(lines));
   } finally {
@@ -58,20 +52,6 @@ async function withBudget(vars, fn) {
 
 const quietLatch = () =>
   createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
-
-test("countRequests records each request's templated route last on its line", async () => {
-  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
-    const send = countRequests(fake().fetch);
-    await send(`${API}/repos/melodic-software/claude-code-plugins/issues/12/comments?per_page=100`);
-    await send(new Request(`${API}/graphql`, { method: "POST" }));
-    await send(`${API}/repos/o/r/git/ref/heads/ghp_secret`);
-    assert.deepEqual(lines.routes("github-token"), [
-      "repos/{repo}/issues/{n}/comments",
-      "graphql",
-      "repos/{repo}/git/ref/{x}/{x}",
-    ]);
-  });
-});
 
 test("createGitHub counts each request under API_BUDGET_TOKEN", async () => {
   await withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
@@ -139,15 +119,6 @@ test("GITHUB_TOKEN is the step's own token when GH_TOKEN is unset", async () => 
       assert.equal(lines("lanes-app"), LINE);
     },
   );
-});
-
-test("a fetch that already counts is counted once, however often it is wrapped", async () => {
-  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
-    const latch = quietLatch();
-    const twice = countRequests(latch.guard(countRequests(fake().fetch)));
-    await twice(`${API}/repos/o/r/pulls/1`);
-    assert.equal(lines("github-token"), LINE);
-  });
 });
 
 test("github-git-api counts each attempt, a resent read included, through the rate guard", async () => {
@@ -269,56 +240,4 @@ test("without API_BUDGET_SCRIPT, or with one that is not lower-case kebab case, 
       /^::notice title=api-calls::github-token=3 not-modified=1 graphql=1 core-by-reset=1792751600:2 core-unread=0$/m,
     );
   }
-});
-
-test("a 4xx or 5xx answer is a lane run report row, by path with no query; a 2xx or 304 is not", async () => {
-  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async () => {
-    const answers = [404, 200, 304, 503];
-    const send = countRequests(
-      async () => new Response(null, { status: answers.shift(), headers: READING }),
-    );
-    await send(`${API}/repos/o/r/pulls/1?per_page=100&token=x`);
-    await send(`${API}/repos/o/r`);
-    await send(`${API}/repos/o/r`);
-    await send(`${API}/graphql`, { method: "post" });
-    const file = join(process.env.RUNNER_TEMP, "lane-run-report", "api-failures.jsonl");
-    assert.deepEqual(
-      readFileSync(file, "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line)),
-      [
-        { method: "GET", path: "/repos/o/r/pulls/1", status: 404 },
-        { method: "POST", path: "/graphql", status: 503 },
-      ],
-    );
-  });
-});
-
-test("a GET 404 on a tag ref is no lane run report row, twice over; a 404 on another ref still is", async () => {
-  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async () => {
-    const answers = [404, 404, 404];
-    const send = countRequests(
-      async () => new Response(null, { status: answers.shift(), headers: READING }),
-    );
-    await send(`${API}/repos/o/r/git/ref/tags/main`);
-    await send(`${API}/repos/o/r/git/ref/tags/main`);
-    await send(`${API}/repos/o/r/git/ref/heads/main`);
-    const file = join(process.env.RUNNER_TEMP, "lane-run-report", "api-failures.jsonl");
-    assert.deepEqual(
-      readFileSync(file, "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line)),
-      [{ method: "GET", path: "/repos/o/r/git/ref/heads/main", status: 404 }],
-    );
-  });
-});
-
-test("without RUNNER_TEMP a failed answer is returned and nothing is written", async () => {
-  await withBudget({}, async () => {
-    delete process.env.RUNNER_TEMP;
-    const send = countRequests(async () => new Response("{}", { status: 500 }));
-    assert.equal((await send(`${API}/x`)).status, 500);
-  });
 });

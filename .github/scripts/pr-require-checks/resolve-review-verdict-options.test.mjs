@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/pr-pipeline/dependabot-policy-core.mjs automation.json scripts/ci-deps/package.json scripts/plugin-bundles/package.json
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json scripts/plugin-bundles/package.json shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -373,14 +373,14 @@ test("without a readable exemptions file on the base branch, every standards syn
 test("the gate reads the exemptions file from main's tip, never from the pull request", () => {
   const { steps } = parse(readFileSync(WORKFLOW, "utf8")).jobs["ci-status"];
   const checkout = steps.find((step) => step.with?.path === ".base").with;
-  assert.equal(checkout.ref, "${{ steps.tip.outputs.sha }}");
+  assert.equal(checkout.ref, `\${{ steps.tip.outputs.sha }}`);
   assert.ok(
     checkout["sparse-checkout"].split("\n").includes("/.github"),
     checkout["sparse-checkout"],
   );
   assert.equal(
     steps.find((step) => step.id === "verdict_options").env.BASE_DIR,
-    "${{ github.workspace }}/.base",
+    `\${{ github.workspace }}/.base`,
   );
 });
 

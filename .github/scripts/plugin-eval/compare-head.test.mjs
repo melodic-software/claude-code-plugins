@@ -1,4 +1,4 @@
-// test-scope: .github/actions/log-api-budget/rate-guard.vectors.json .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json
+// test-scope: .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { apiBudgetEnv } from "../lib/api-budget-library.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
+import { budgetFile } from "../lib/pipeline-libraries.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "compare-head.sh");
 const PULL = JSON.parse(
@@ -17,18 +18,9 @@ const CAPTURED_HEADERS = readFileSync(
   new URL("fixtures/captured-pull-200.headers", import.meta.url),
   "utf8",
 );
-const CLI_VECTORS_URL = new URL(
-  "../../actions/log-api-budget/rate-guard-cli.vectors.json",
-  import.meta.url,
-);
 const VECTORS = {
-  ...JSON.parse(
-    readFileSync(
-      new URL("../../actions/log-api-budget/rate-guard.vectors.json", import.meta.url),
-      "utf8",
-    ),
-  ),
-  ...(existsSync(CLI_VECTORS_URL) ? JSON.parse(readFileSync(CLI_VECTORS_URL, "utf8")) : {}),
+  ...JSON.parse(readFileSync(budgetFile("rate-guard.vectors.json"), "utf8")),
+  ...JSON.parse(readFileSync(budgetFile("rate-guard-cli.vectors.json"), "utf8")),
 };
 const REPO = PULL.head.repo.full_name;
 const HEAD = PULL.head.sha;

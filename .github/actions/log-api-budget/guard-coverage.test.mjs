@@ -1,4 +1,4 @@
-// test-scope: .github/*.mjs
+// test-scope: shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs .github/*.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -117,7 +117,6 @@ test("every lane script that reaches GitHub gets its fetch from the rate guard, 
     );
   const raw = Object.fromEntries(
     files
-      .filter((file) => !file.endsWith("log-api-budget/rate-guard.mjs"))
       .map((file) => [file, rawFetches(readFileSync(join(root, file), "utf8"))])
       .filter(([, found]) => found.length > 0),
   );

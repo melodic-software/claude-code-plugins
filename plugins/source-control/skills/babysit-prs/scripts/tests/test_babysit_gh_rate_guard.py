@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/.claude-plugin/plugin.json
+# test-scope: shared-files.json .github/actions/log-api-budget/rate-limits.json plugins/source-control/.claude-plugin/plugin.json
 
 from __future__ import annotations
 
@@ -25,20 +25,17 @@ import babysit_verify_evidence as verify_evidence
 from gh_transport_fake import GhTransportCase, head
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
-REPO_ROOT = SCRIPTS.parents[4]
-VECTORS = (
-    REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-guard.vectors.json"
-)
-CLI_VECTORS = (
-    REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-guard-cli.vectors.json"
-)
+_TREE = SCRIPTS.parents[4]
+REPO_ROOT = _TREE.parents[1] if _TREE.parts[-2:] == (".dist", "test-root") else _TREE
+BUDGET_DIR = REPO_ROOT / ".shared-files/ci-workflows/.github/actions/setup-api-budget"
+VECTORS = BUDGET_DIR / "rate-guard.vectors.json"
+CLI_VECTORS = BUDGET_DIR / "rate-guard-cli.vectors.json"
 RATE_LIMITS = REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-limits.json"
 
 
 def load_vectors() -> dict[str, Any]:
     merged = json.loads(VECTORS.read_text(encoding="utf-8"))
-    if CLI_VECTORS.is_file():
-        merged.update(json.loads(CLI_VECTORS.read_text(encoding="utf-8")))
+    merged.update(json.loads(CLI_VECTORS.read_text(encoding="utf-8")))
     return merged
 
 

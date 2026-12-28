@@ -1,4 +1,4 @@
-# test-scope: scripts/sync-hold-floor.py scripts/plugin-bundles.d/* lib/references/lifecycle-map.md config/pr-pipeline.yaml schemas/pr-pipeline/pr-pipeline.schema.json lib/merge-readiness.sh .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
+# test-scope: shared-files.json shared-files.mjs scripts/sync-hold-floor.py scripts/plugin-bundles.d/* lib/references/lifecycle-map.md config/pr-pipeline.yaml schemas/pr-pipeline/pr-pipeline.schema.json lib/merge-readiness.sh .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/merge-holds/*.mjs lib/prerequisites.mjs lib/publish-gate.mjs plugins/evals/skills/plugin-eval/scripts/noise-report.py plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/performance/scripts/ratchet.py plugins/work-items/scripts/charge-words.json scripts/check-declared-prerequisites.mjs scripts/validate-plugin-contracts.mjs plugins/evals/scripts/case_covers.py
 # test-scope: lib/merge-hold-labels.json lib/carry-refuses.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs
 # test-scope: plugins/architecture/lib/config-cascade.mjs plugins/architecture/lib/yaml-subset.mjs plugins/architecture/skills/improve/scripts/improve-settings.mjs plugins/improvement/scripts/filing-plan.mjs
@@ -207,6 +207,9 @@ FLOOR_PATHS = [
     ".github/actions/CHECK-KILL-SWITCH/action.yml",
     ".github/actions/log-api-budget/rate-guard.mjs",
     ".github/actions/log-api-budget/Rate-Guard.MJS",
+    ".github/scripts/lib/pipeline-libraries.mjs",
+    "shared-files.json",
+    "shared-files.mjs",
     ".github/actions/log-api-budget/action.yml",
     ".github/actions/log-api-budget/rate-guard.test.mjs",
     ".github/actions/log-api-budget/rate-limits.json",
@@ -369,7 +372,14 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         self.assertIn(".github/actions/log-api-budget/rate-guard.mjs", files)
         self.assertIn(".github/scripts/lib/github-client.mjs", files)
         self.assertIn(".github/scripts/lib/trusted-actors.mjs", files)
-        self.assertIn(".github/actions/log-api-budget/rate-limits.json", files)
+        self.assertIn(".github/scripts/lib/pipeline-libraries.mjs", files)
+        self._assert_held_as_floor_high(
+            [
+                ".github/actions/log-api-budget/rate-limits.json",
+                "shared-files.json",
+                "shared-files.mjs",
+            ]
+        )
         self._assert_held_as_floor_high(files)
 
     def test_the_floor_holds_the_code_that_acts_on_a_stop_route(self) -> None:

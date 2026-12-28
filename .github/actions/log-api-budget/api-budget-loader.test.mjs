@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { apiBudgetLibrary, lockedCommit } from "../../scripts/lib/api-budget-library.mjs";
+import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
 
 const LOADER = fileURLToPath(new URL("api-budget.bash", import.meta.url));
 const CALLER = '. "$1" && declare -F api_budget_wrap_gh';
@@ -55,15 +55,3 @@ for (const [name, script] of [
     }
   });
 }
-
-test("a lock file without a ci-workflows commit fails with the fix and what is not one", () => {
-  const locked = (commit) =>
-    `dependencies:\n    'melodic-software/ci-workflows@main':\n        ref: 'main'\n        commit: '${commit}'\n`;
-  assert.equal(lockedCommit(locked(`sha1-${"a".repeat(40)}`)), "a".repeat(40));
-  for (const lock of ["", locked("sha1-abc")]) {
-    assert.throws(
-      () => lockedCommit(lock),
-      /^Error: \.github\/workflows\/actions\.lock names no commit .* Fix: run `git checkout origin\/main -- \.github\/workflows\/actions\.lock`, then `gh actions-lock --no-narrow --no-interactive`.* Not a fix: /,
-    );
-  }
-});

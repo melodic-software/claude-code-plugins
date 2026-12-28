@@ -210,6 +210,15 @@ test("captured PR #21075 (grouped npm patch outside protected paths) classifies 
   assert.equal(res.updates[0].dependencyName, "mermaid");
 });
 
+test("a review-only dependency glob blocks a captured auto-tier update", () => {
+  const sample = fromCaptured(FIXTURE_21075);
+  sample.policy = structuredClone(POLICY);
+  sample.policy.autoMerge.reviewOnly.push({ repository: sample.repository, dependency: "mer*" });
+  const result = classifyDependabotPolicy(sample);
+  assert.equal(result.tier, "review");
+  assert.ok(result.reasons.includes("review-only:mermaid"));
+});
+
 test("captured PR #21082 (single pip patch in .github/) classifies as review due to protected path", () => {
   const res = classifyDependabotPolicy(fromCaptured(FIXTURE_21082));
   assert.equal(res.isDependabot, true);
@@ -570,6 +579,19 @@ test("CLI fails closed when automationConfigFile is missing or invalid JSON", ()
   const invalidDecision = decide(badCfgPath);
   assert.equal(invalidDecision.tier, "review");
   assert.ok(invalidDecision.reasons.some((r) => r.startsWith("automation-config-unreadable:")));
+});
+
+test("the pin and bootstrap for the merge policy are protected on unblock", () => {
+  const paths = [
+    "shared-files.json",
+    "shared-files.mjs",
+    ".github/scripts/lib/pipeline-libraries.mjs",
+  ];
+  const out = runCli(
+    paths.map((path) => ({ path })),
+    "--check-protected",
+  );
+  assert.deepEqual(out, { count: paths.length, protectedFiles: paths });
 });
 
 test("findProtectedPaths and CLI --check-protected match protected paths case-insensitively", () => {

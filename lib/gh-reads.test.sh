@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/fixtures/gh-reads/*
+# test-scope: shared-files.json lib/fixtures/gh-reads/*
 
 set -uo pipefail
 
@@ -486,7 +486,7 @@ printf server >"$STUB/mode"
 REMAINING=3000 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_file_absent "server-error: a 503 without Retry-After sets no cool-down" "$ST/cooldown-core"
 
-VECTORS="$SCRIPT_DIR/../.github/actions/log-api-budget/rate-guard.vectors.json"
+VECTORS="$SCRIPT_DIR/../.shared-files/ci-workflows/.github/actions/setup-api-budget/rate-guard.vectors.json"
 vector_body() { jq -j --arg n "$1" '.vectors[] | select(.name == $n) | .input.body | if type == "string" then . else tojson end' "$VECTORS"; }
 GQL_REFUSAL=$(vector_body 'graphql RATE_LIMITED with no headers: graphql pool from the url, for an hour')
 

@@ -2,12 +2,14 @@ import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import {
+import { pipelineFile } from "../lib/pipeline-libraries.mjs";
+
+const {
   breaksBelowOne,
   classifyUpdateKind,
   DEPENDABOT_ID,
   DEPENDABOT_LOGIN,
-  findMetadataMismatch as findCoreMetadataMismatch,
+  findMetadataMismatch: findCoreMetadataMismatch,
   globToRegExp,
   isVerifiedDependabotCommit,
   MANIFEST_PATTERNS,
@@ -19,7 +21,7 @@ import {
   resolveDependencyTier,
   validateTrustTiers,
   WEB_FLOW_ID,
-} from "./dependabot-policy-core.mjs";
+} = await import(pipelineFile(".github/scripts/dependabot-policy/dependabot-policy-core.mjs"));
 
 export { DEPENDABOT_ID, DEPENDABOT_LOGIN, parseDependabotCommitMetadata, WEB_FLOW_ID };
 
@@ -32,6 +34,7 @@ export const PROTECTED_PATH_PATTERNS = Object.freeze([
   /^\.claude\//iu,
   /^\.githooks\//iu,
   /^(?:\.github\/)?automation\.json$/iu,
+  /^shared-files\.(?:json|mjs)$/iu,
   /^(?:.*\/)?CODEOWNERS$/iu,
   /^(?:.*\/)?\.gitmodules$/iu,
   /^\.?lefthook\.yml$/iu,

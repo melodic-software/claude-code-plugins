@@ -205,13 +205,11 @@ merge:
         class: trust
       - glob: ".github/scripts/lib/retry-core.mjs"
         class: trust
-      - glob: ".github/scripts/lib/standards-github-api-client/**"
+      - glob: ".github/scripts/lib/pipeline-libraries.mjs"
         class: trust
       - glob: ".github/scripts/lib/trusted-actors.mjs"
         class: trust
-      - glob: ".github/scripts/lib/trusted-actors-core.mjs"
-        class: trust
-      - glob: ".github/scripts/pr-pipeline/dependabot-policy-core.mjs"
+      - glob: ".github/scripts/pr-pipeline/dependabot-policy.mjs"
         class: trust
       - glob: ".github/scripts/lib/lane-config.mjs"
         class: trust
@@ -234,10 +232,6 @@ merge:
       - glob: ".github/verify-legacy-fails.json"
         class: trust
       - glob: ".github/actions/log-api-budget/rate-guard.mjs"
-        class: gate
-      - glob: ".github/actions/log-api-budget/rate-limits.mjs"
-        class: gate
-      - glob: ".github/actions/log-api-budget/rate-limit-classify.mjs"
         class: gate
       - glob: ".github/actions/log-api-budget/api-budget.bash"
         class: gate
@@ -294,9 +288,9 @@ merge:
       - glob: "plugins/improvement/scripts/filing-plan.mjs"
         class: enforcement
       - glob: "shared-files.json"
-        class: enforcement
+        class: trust
       - glob: "shared-files.mjs"
-        class: enforcement
+        class: trust
       - glob: "scripts/prepare-shared-files.sh"
         class: enforcement
       - glob: "lib/read-verification.sh"

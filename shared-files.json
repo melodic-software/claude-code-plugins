@@ -17,6 +17,26 @@
         "components/path-detection/machine-path-patterns.sh",
         "components/worktree-reap"
       ]
+    },
+    {
+      "repository": "https://github.com/melodic-software/ci-workflows",
+      "commit": "163922d0c37784f1c6f7f38b74e3b9b7148b687f",
+      "digest": "sha256:f527f0e20bce93db4ef4d2731eb115dc565166948a1248be4b7ddc3f49641f9b",
+      "to": ".shared-files/ci-workflows",
+      "paths": [
+        ".github/actions/setup-api-budget/api-budget.bash",
+        ".github/actions/setup-api-budget/rate-guard-cli.vectors.json",
+        ".github/actions/setup-api-budget/rate-guard.mjs",
+        ".github/actions/setup-api-budget/rate-guard.vectors.json",
+        ".github/actions/setup-api-budget/rate-limit-classify.mjs",
+        ".github/actions/setup-api-budget/rate-limits.json",
+        ".github/actions/setup-api-budget/rate-limits.mjs",
+        ".github/scripts/dependabot-policy/dependabot-policy-core.mjs",
+        ".github/scripts/github-api-client/github-client-core.mjs",
+        ".github/scripts/github-api-client/github-request-core.mjs",
+        ".github/scripts/github-api-client/retry-core.mjs",
+        ".github/scripts/trusted-actors/trusted-actors-core.mjs"
+      ]
     }
   ]
 }

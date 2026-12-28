@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/_pr-run-checks.yml
+// test-scope: .github/workflows/actions.lock .github/workflows/_pr-run-checks.yml
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { lockedCommit } from "./ci-workflows-at-pin.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -20,7 +22,7 @@ const mainTip = () =>
     { encoding: "utf8" },
   ).split("\t")[0];
 
-test("a pinned file is read by git fetch into its own cache, whatever GIT_DIR the caller exports", () => {
+test("a contract is read by git fetch into its own cache, whatever GIT_DIR the caller exports", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-workflows-at-pin-test-"));
   try {
     const caller = join(dir, "caller.git");
@@ -30,14 +32,14 @@ test("a pinned file is read by git fetch into its own cache, whatever GIT_DIR th
       [
         "--input-type=module",
         "-e",
-        "const m = await import(process.argv[1]); process.stdout.write(await m.fetchAtPin(process.argv[2], '.github/actions/check-machine-paths/action.yml'));",
+        "const m = await import(process.argv[1]); const contract = await m.contractAtPin(process.argv[2]); process.stdout.write(typeof contract.leg);",
         MODULE,
         PIN,
       ],
       { encoding: "utf8", env: { ...process.env, GIT_DIR: caller, TMPDIR: dir } },
     );
     assert.equal(out.status, 0, out.stderr);
-    assert.match(out.stdout, /^name: /m);
+    assert.equal(out.stdout, "function");
     assert.ok(
       readdirSync(join(dir, "ci-workflows-at-pin")).some(
         (sha) =>
@@ -135,7 +137,7 @@ test("a git read that keeps failing is tried three times, 2 s then 4 s apart, an
         [
           "--input-type=module",
           "-e",
-          "const waits = []; Atomics.wait = (...args) => waits.push(args[3]); const m = await import(process.argv[1]); const error = await m.fetchAtPin(process.argv[2], 'README.md').catch((thrown) => thrown.message); process.stdout.write(JSON.stringify({ error, waits }));",
+          "const waits = []; Atomics.wait = (...args) => waits.push(args[3]); const m = await import(process.argv[1]); const error = await m.contractAtPin(process.argv[2]).catch((thrown) => thrown.message); process.stdout.write(JSON.stringify({ error, waits }));",
           MODULE,
           ref,
         ],
@@ -162,6 +164,18 @@ test("a git read that keeps failing is tried three times, 2 s then 4 s apart, an
 });
 
 test("a ref that is neither main nor a full commit sha is refused before any fetch", async () => {
-  const { fetchAtPin } = await import(MODULE);
-  await assert.rejects(fetchAtPin("v1", "README.md"), /neither main nor a full commit sha/);
+  const { contractAtPin } = await import(MODULE);
+  await assert.rejects(contractAtPin("v1"), /neither main nor a full commit sha/);
+});
+
+test("a lock file without a ci-workflows commit fails with the fix and what is not one", () => {
+  const locked = (commit) =>
+    `dependencies:\n    'melodic-software/ci-workflows@main':\n        ref: 'main'\n        commit: '${commit}'\n`;
+  assert.equal(lockedCommit(locked(`sha1-${"a".repeat(40)}`)), "a".repeat(40));
+  for (const lock of ["", locked("sha1-abc")]) {
+    assert.throws(
+      () => lockedCommit(lock),
+      /^Error: \.github\/workflows\/actions\.lock names no commit .* Fix: run `git checkout origin\/main -- \.github\/workflows\/actions\.lock`, then `gh actions-lock --no-narrow --no-interactive`.* Not a fix: /,
+    );
+  }
 });

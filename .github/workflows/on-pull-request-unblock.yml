@@ -77,6 +77,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.node-version
+            /.gitignore
+            /shared-files.json
+            /shared-files.mjs
             /.github/actions/log-api-budget/
             /.github/capabilities/merge-queue/
             /.github/scripts/lib/
@@ -162,6 +165,8 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out escalation publisher
         uses: actions/checkout@v7
         with:
@@ -170,6 +175,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.node-version
+            /.gitignore
+            /shared-files.json
+            /shared-files.mjs
             /.github/actions/log-api-budget/
             /.github/capabilities/merge-queue/
             /.github/scripts/lib/
@@ -213,6 +221,8 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out release blocker router
         uses: actions/checkout@v7
         with:
@@ -221,9 +231,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.node-version
+            /.gitignore
+            /shared-files.json
+            /shared-files.mjs
             /.github/actions/log-api-budget/
             /.github/capabilities/merge-queue/
             /.github/scripts/lib/
+            /.github/scripts/pr-pipeline/dependabot-policy.mjs
             /config/pr-pipeline.yaml
             /lib/yaml-subset.mjs
           sparse-checkout-cone-mode: false

@@ -10,7 +10,6 @@
 # operations extracted. The check fails when a file's count differs from its
 # row, a file has a count and no row, or an exclude matches no tracked file.
 
-exclude .github/actions/log-api-budget/rate- the /graphql( match in rate-guard.mjs / rate-limit-classify.mjs is a regex over a URL, not a GraphQL request
 exclude plugins/work-items/tools/work-item-tracker/seeds/linear/ Linear's GraphQL API
 exclude plugins/work-items/tools/work-item-tracker/conformance/bindings/linear.sh Linear's GraphQL API
 

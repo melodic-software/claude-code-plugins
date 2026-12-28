@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml
+// test-scope: shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs .github/workflows/*.yml
 // test-scope: .github/actions/log-api-budget/action.yml .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json
 // test-scope: .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/capabilities/demotion-revert/issue-publisher.ts .github/capabilities/demotion-revert/github-runs.ts
 import assert from "node:assert/strict";
@@ -126,8 +126,7 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
       `${step.split("\n")[0]} wraps gh before its first call`,
     );
   }
-  const selfWrap =
-    '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
+  const selfWrap = `[[ -z "\${RUNNER_TEMP:-}" ]] || ! . "\${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token`;
   for (const rel of [
     ".github/scripts/post-merge-demotion-alert/read-failed-run.sh",
     ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh",
@@ -185,32 +184,67 @@ test("ci-status sets the shell read floor to the read-floor default", () => {
   assert.equal(Number(floor[1]), apiLimits()["github-token"]["read-floor"]);
 });
 
-test("every path list naming rate-guard.mjs also names its sibling modules and rate-limits.json", () => {
-  const dir = new URL("../../workflows/", import.meta.url);
-  let lists = 0;
-  for (const file of readdirSync(dir).filter((name) => name.endsWith(".yml"))) {
-    const lines = readFileSync(new URL(file, dir), "utf8").split("\n");
-    lines.forEach((line, at) => {
-      const [, pad] =
-        /^( +)\/?\.github\/actions\/log-api-budget\/rate-guard\.mjs$/.exec(line) ?? [];
-      if (pad === undefined) return;
-      const inList = (other) =>
-        other.startsWith(pad) && other[pad.length] !== " " && other.trim() !== "";
-      let start = at;
-      let end = at;
-      while (start > 0 && inList(lines[start - 1])) start -= 1;
-      while (end + 1 < lines.length && inList(lines[end + 1])) end += 1;
-      lists += 1;
-      const slice = lines.slice(start, end + 1);
-      for (const required of ["rate-limits.json", "rate-limits.mjs", "rate-limit-classify.mjs"]) {
-        assert.ok(
-          slice.some((other) => other.endsWith(`log-api-budget/${required}`)),
-          `${file}:${at + 1} lists rate-guard.mjs without ${required}`,
-        );
-      }
-    });
+const tip = "steps.tip.outputs.sha";
+const resolved = "needs.resolve-unblock.outputs.tip";
+const sparseJobs = [
+  ["on-pull-request-merge", "resolve-merge", tip],
+  ["on-pull-request-unblock", "resolve-unblock", tip],
+  ["on-pull-request-unblock", "report-merge-queue-escalation", resolved],
+  ["on-pull-request-unblock", "dispatch-release-blocker", resolved],
+  ["pr-require-checks", "ci-status", tip],
+  [
+    "release-publish-plugins",
+    "file-release-blocker",
+    "needs.merge.outputs['main-sha'] || needs.build.outputs['main-sha'] || github.sha",
+  ],
+];
+
+function assertLibraries(step, label) {
+  const list = /^ {10}sparse-checkout: \|\n((?: {12}.*\n)+)/m.exec(step)?.[1];
+  assert.ok(list, label);
+  const paths = list
+    .trim()
+    .split(/\s+/)
+    .map((path) => path.replace(/\/$/, ""));
+  for (const path of [
+    "/.gitignore",
+    "/shared-files.json",
+    "/shared-files.mjs",
+    "/.github/scripts/lib/pipeline-libraries.mjs",
+    "/.github/actions/log-api-budget/rate-guard.mjs",
+    "/.github/scripts/pr-pipeline/dependabot-policy.mjs",
+  ]) {
+    assert.ok(
+      paths.some((p) => path === p || path.startsWith(`${p}/`)),
+      `${label} needs ${path}`,
+    );
   }
-  assert.ok(lists >= 1, `found ${lists} lists naming rate-guard.mjs`);
+}
+
+test("sparse gates check out the library loader and pin alongside the trusted scripts", () => {
+  for (const [file, job, ref] of sparseJobs) {
+    const text = readFileSync(repoUrl(`.github/workflows/${file}.yml`), "utf8");
+    const step = stepsOf(jobBlock(text, job)).find((s) => /uses: actions\/checkout@/.test(s));
+    assert.ok(step, job);
+    assert.equal(/^ +ref: (.*)$/m.exec(step)?.[1], `\${{ ${ref} }}`, job);
+    if (job !== "file-release-blocker") assert.match(step, /^ +path: \.base$/m);
+    assert.match(step, /^ +persist-credentials: false$/m);
+    assertLibraries(step, job);
+  }
+});
+
+test("every sparse checkout naming the rate guard includes the pinned libraries", () => {
+  const dir = repoUrl(".github/workflows/");
+  const guarded = readdirSync(dir)
+    .filter((name) => name.endsWith(".yml"))
+    .flatMap((file) =>
+      stepsOf(readFileSync(new URL(file, dir), "utf8")).map((step) => ({ file, step })),
+    )
+    .filter(({ step }) =>
+      /^ +\/?\.github\/actions\/log-api-budget\/(?:rate-guard\.mjs)?$/m.test(step),
+    );
+  assert.notEqual(guarded.length, 0);
+  for (const { file, step } of guarded) assertLibraries(step, file);
 });
 
 test("ci-status sources api-budget.bash instead of carrying inline API_BUDGET_SH copies", () => {
