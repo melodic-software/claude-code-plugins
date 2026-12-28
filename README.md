@@ -95,6 +95,7 @@ to add them.
 | [`shared-files.json`](shared-files.json) | The standards commit and paths used by [the fetcher](https://github.com/melodic-software/standards/tree/main/components/shared-files). Run `sh scripts/prepare-shared-files.sh` for a local checkout. |
 | `lib/` and [`scripts/plugin-bundles.d/`](scripts/plugin-bundles.d/) | Edit local helpers in `lib/`. The assembler puts local and fetched helpers into complete plugins on `dist`. |
 | `prompts/` | Launch-prompt templates to fill in and paste into a session |
+| [`GLOSSARY.md`](GLOSSARY.md) & [`GLOSSARY-MAP.md`](GLOSSARY-MAP.md) | Words no single plugin can settle, and the index of every glossary in this repository |
 | `.github/` | Workflows and the policy files they read |
 
 ## License
