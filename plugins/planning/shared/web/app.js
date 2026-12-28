@@ -4,7 +4,7 @@ import { initAttachments } from "./app/attachments.js";
 import { initCardsComposer } from "./app/cards-composer.js";
 import { initChat } from "./app/chat.js";
 import { initCompareView } from "./app/compare-view.js";
-import { isSentStatus } from "./app/dom-utils.js";
+import { isSentStatus } from "./app/dom.js";
 import { initEvents } from "./app/events.js";
 import { initFeedback } from "./app/feedback.js";
 import { initFocusView } from "./app/focus-view.js";

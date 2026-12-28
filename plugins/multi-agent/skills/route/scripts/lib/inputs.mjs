@@ -14,7 +14,7 @@ import {
   SAFE_FIELD_RE,
   VERDICTS,
   WORK_TYPES,
-} from "./common.mjs";
+} from "./route-domain.mjs";
 
 const SAFE_RECORD_FIELDS = ["model", "version", "effort"];
 

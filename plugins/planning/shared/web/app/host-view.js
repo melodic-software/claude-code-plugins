@@ -10,7 +10,7 @@ import {
   REPORT_ASK,
   sendLabel,
   sync,
-} from "./dom-utils.js";
+} from "./dom.js";
 import { GEN_LABEL } from "./inbox.js";
 
 const QT = {

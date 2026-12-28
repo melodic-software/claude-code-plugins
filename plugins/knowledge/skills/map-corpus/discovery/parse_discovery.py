@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 
-from gate_common import sha256_hex, write_json
+from gate_io import sha256_hex, write_json
 from repo_tree_adapters import ADAPTERS
 
 SCHEMA = "discovery-output/v1"

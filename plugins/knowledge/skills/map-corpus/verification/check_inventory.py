@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from gate_common import Failures, is_int, load_json, run_gate, sha256_hex
+from gate_io import Failures, is_int, load_json, run_gate, sha256_hex
 
 MANIFEST_SCHEMA = "node-manifest/v1"
 INVENTORY_SCHEMA = "node-inventory/v1"

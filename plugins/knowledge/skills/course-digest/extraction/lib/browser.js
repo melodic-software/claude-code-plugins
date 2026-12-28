@@ -3,7 +3,7 @@ import { existsSync, statSync } from "node:fs";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 import { chromium } from "playwright";
 
-import { injectSavedCookies } from "../utils.js";
+import { injectSavedCookies } from "../extraction-io.js";
 
 const DEFAULT_AUTH_WARN_DAYS = 6;
 

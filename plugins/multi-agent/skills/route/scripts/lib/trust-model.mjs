@@ -7,7 +7,7 @@ import {
   parseUtcDate,
   pickMode,
   resolveEffort,
-} from "./common.mjs";
+} from "./route-domain.mjs";
 import { isPairFailed } from "./trials.mjs";
 
 export function publisherToVendor(publisher) {

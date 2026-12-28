@@ -17,8 +17,8 @@ _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${_sd%/*/*/*}/lib/plugin-data.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
 . "$_sd/lib/cli-probe.sh"
-# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh
-. "$_sd/lib/lane-common.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-io.sh
+. "$_sd/lib/lane-io.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh
 . "$_sd/lib/restart-consumer-schedule.sh"
 unset _sd

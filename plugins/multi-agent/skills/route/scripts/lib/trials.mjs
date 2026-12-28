@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { allowedEfforts, EFFORT_LADDER, raiseEffort, resolveEffort } from "./common.mjs";
+import { allowedEfforts, EFFORT_LADDER, raiseEffort, resolveEffort } from "./route-domain.mjs";
 
 const DEFAULT_PLUGIN_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

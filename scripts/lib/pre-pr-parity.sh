@@ -295,6 +295,48 @@ pre_pr_parity::run_claude_config_dir() {
   python3 -I "$root/scripts/check-claude-config-dir.py" --root "$root" </dev/null
 }
 
+pre_pr_parity::run_glossary_policy() {
+  local root="$1"
+  pre_pr_parity::run_standards_node "$root" "components/glossary-policy/check-glossaries.mjs" \
+    "glossary-policy CLI"
+}
+
+pre_pr_parity::run_banned_suffixes() {
+  local root="$1"
+  if ! command -v node >/dev/null 2>&1; then
+    printf 'SKIP tool missing: node\n'
+    return 3
+  fi
+  node "$root/scripts/check-banned-suffixes.mjs" --root "$root" --check </dev/null
+}
+
+pre_pr_parity::run_cant_fail_scan() {
+  local root="$1" mb="$2"
+  shift 2
+  local head_sha dirty p scan_out scan_rc worst=0
+  head_sha="$(git -C "$root" rev-parse HEAD 2>/dev/null || true)"
+  dirty="$(git -C "$root" status --porcelain -- "$@" 2>/dev/null || true)"
+  local scanner="$root/plugins/testing/skills/audit/scripts/cant-fail-scan.sh"
+  if [[ ! -f "$scanner" || (-n "$mb" && "$head_sha" != "$mb" && -z "$dirty") ]]; then
+    bash "$root/scripts/check-cant-fail-scan.sh" "$mb"
+    return $?
+  fi
+  for p in "$@"; do
+    scan_rc=0
+    scan_out="$(bash "$scanner" --check --file "$root/$p" 2>&1)" || scan_rc=$?
+    if ((scan_rc == 2)) && grep -q '^  adapter: none (' <<<"$scan_out"; then
+      continue
+    fi
+    if ((scan_rc == 0)); then
+      printf 'clean: %s\n' "$p"
+    else
+      printf '%s\n' "$scan_out"
+      if ((scan_rc == 1 && worst != 2)); then worst=1; else worst=2; fi
+    fi
+  done
+  return "$worst"
+}
+
 pre_pr_parity::dispatch() {
   local name="$1" root="$2" mb="$3"
   shift 3
@@ -318,7 +360,10 @@ pre_pr_parity::dispatch() {
     silent-revert) pre_pr_parity::run_silent_revert "$root" "$mb" ;;
     selection-audit) pre_pr_parity::run_selection_audit "$root" "$@" ;;
     plan-test-lanes) pre_pr_parity::run_plan_test_lanes "$root" "$mb" ;;
+    cant-fail-scan) pre_pr_parity::run_cant_fail_scan "$root" "$mb" "$@" ;;
     claude-config-dir) pre_pr_parity::run_claude_config_dir "$root" ;;
+    glossary-policy) pre_pr_parity::run_glossary_policy "$root" ;;
+    banned-suffixes) pre_pr_parity::run_banned_suffixes "$root" ;;
     exec-bit) pre_pr_parity::run_exec_bit "$@" ;;
     *) return 2 ;;
   esac

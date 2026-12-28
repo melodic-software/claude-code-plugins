@@ -40,7 +40,7 @@ from save_point_schema import (
     _brief_lines,
     _fill,
 )
-from save_point_skeleton_common import (
+from save_point_skeleton_io import (
     SkeletonSpec,
     _frontmatter_head,
     _opening_ask,

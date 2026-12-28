@@ -1,4 +1,3 @@
-import { modelDefaultEffort, raiseEffort } from "./common.mjs";
 import { applyHarnessGating } from "./gating.mjs";
 import {
   loadBoundRecords,
@@ -8,6 +7,7 @@ import {
   readJson,
   validateRegistry,
 } from "./inputs.mjs";
+import { modelDefaultEffort, raiseEffort } from "./route-domain.mjs";
 import {
   isPairFailed,
   loadOutcomesForWorkType,

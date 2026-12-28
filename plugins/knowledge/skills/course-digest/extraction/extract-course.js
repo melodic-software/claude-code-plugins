@@ -8,8 +8,6 @@ import { createTracker } from "@melodic/video-digestion/shared/progress";
 
 import { createAdapter } from "./adapters/adapter-contract.js";
 import { createRunStats, runLessonExtraction } from "./extract-course-run.js";
-import { resolveAuthStatePath } from "./lib/auth-store.js";
-import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
 import {
   courseBaseUrl,
   loadCourseDir,
@@ -17,7 +15,9 @@ import {
   resolveLogLevel,
   skipLessonTitles,
   writeJson,
-} from "./utils.js";
+} from "./extraction-io.js";
+import { resolveAuthStatePath } from "./lib/auth-store.js";
+import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
 
 const PREFLIGHT_LABELS = {
   videoPlayer: "video",

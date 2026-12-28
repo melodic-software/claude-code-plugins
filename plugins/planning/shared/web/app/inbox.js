@@ -1,4 +1,4 @@
-import { AV, clipWords, ring, smooth, sync } from "./dom-utils.js";
+import { AV, clipWords, ring, smooth, sync } from "./dom.js";
 import { icon } from "./icons.js";
 
 export const NOTE_KINDS = [

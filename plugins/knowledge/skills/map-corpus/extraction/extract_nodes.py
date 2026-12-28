@@ -12,7 +12,7 @@ if not sys.dont_write_bytecode:
     sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from gate_common import sha256_hex, write_json
+from gate_io import sha256_hex, write_json
 from gates import headings
 
 SCHEMA = "node-manifest/v1"

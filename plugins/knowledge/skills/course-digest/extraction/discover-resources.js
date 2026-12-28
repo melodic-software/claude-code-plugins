@@ -4,9 +4,6 @@ import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 
 import { createAdapter } from "./adapters/adapter-contract.js";
-import { resolveAuthStatePath } from "./lib/auth-store.js";
-import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
-import { openAndCheckPlayer } from "./lib/player-presence.js";
 import {
   findFirstVideoLesson,
   formatLessonLabel,
@@ -15,7 +12,10 @@ import {
   resolveLogLevel,
   skipLessonTitles,
   writeJson,
-} from "./utils.js";
+} from "./extraction-io.js";
+import { resolveAuthStatePath } from "./lib/auth-store.js";
+import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
+import { openAndCheckPlayer } from "./lib/player-presence.js";
 
 let args;
 let log;

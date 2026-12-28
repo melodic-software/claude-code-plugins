@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { die, EFFORT_LADDER, ID_RE, TASK_CLASSES, WORK_TYPES } from "./common.mjs";
+import { die, EFFORT_LADDER, ID_RE, TASK_CLASSES, WORK_TYPES } from "./route-domain.mjs";
 
 export function usage() {
   process.stdout.write(
