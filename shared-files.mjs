@@ -35,11 +35,12 @@ const git = (folder, ...args) =>
     timeout: FETCH_TIMEOUT_MS,
   });
 
-const { status, stderr } = spawnSync(
+const { error, status, stderr } = spawnSync(
   "git",
   ["-C", root, "check-ignore", "--quiet", `${TOOL_FOLDER}/`],
   { encoding: "utf8", env: { ...env, GIT_DIR: undefined, GIT_WORK_TREE: undefined } },
 );
+if (error) throw error;
 const isIgnoredAndUntracked = status === 0;
 if (!isIgnoredAndUntracked) {
   throw new Error(`Git must ignore ${TOOL_FOLDER} and track no file in it. Add this line to the

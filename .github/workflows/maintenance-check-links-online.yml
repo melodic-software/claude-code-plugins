@@ -18,7 +18,7 @@ jobs:
     name: Check Links
     permissions:
       contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/check-links-online.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/check-links-online.yml@v1
     with:
       extra-args: >-
         --exclude-path '(^|/)plugins/[^/]+/(skills/[^/]+/)?evals/[^/]+/'
