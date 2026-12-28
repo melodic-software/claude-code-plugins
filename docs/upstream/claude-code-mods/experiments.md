@@ -14,6 +14,10 @@ MSYS `/tmp` path the Bun worker cannot open), and bake forward slashes into ever
 literal so `\A`, `\L`, and `\T` are not eaten as escapes. `<P>` in a TypeScript listing stands for
 that directory, written as a literal by substitution.
 
+Standing caveat, true of the original run and of any rerun: a machine with its own classic hooks and
+plugins is **not** a clean room. Each experiment is therefore a paired arm-versus-control on the same
+machine, and the control is what the result is read against.
+
 ## The load probe
 
 E1, E4 and the Desktop procedure build on this probe. First run
@@ -60,10 +64,6 @@ file-writes, so create the three files with the editor or the Write tool instead
 
 Two standing mechanics: `--debug-file` **appends**, so use a fresh filename per run; and
 `go-no-go-probe` is the grep anchor, appearing in every engine line as `go-no-go-probe@inline`.
-
-Standing caveat, true of the original run and of any rerun: a machine with its own classic hooks and
-plugins is **not** a clean room. Each experiment is therefore a paired arm-versus-control on the same
-machine, and the control is what the result is read against.
 
 ## E1: `hooks` and `modules` in one `hooks.json`
 
