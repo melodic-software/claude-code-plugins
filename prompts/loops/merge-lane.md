@@ -74,16 +74,35 @@ until one of those exits rather than finishing.
 > lines would discard exactly what the parent acts on.
 >
 > **Time pacing and harness problem reporting.** Nobody is watching stdout.
-> When running under a wall-clock or cycle budget, check elapsed time
-> (`date -u`) between PRs and parallelize independent subagents when behind
-> schedule rather than skipping gates. When you encounter a harness or
-> environment problem outside any single PR (missing script, broken
-> credential, stale rate-limit snapshot, silent tool failure, or env
-> mismatch), write a structured record to
-> `.claude/lane-problems/<UTC-stamp>-babysit-loop.json` carrying
+> Launch budget (fill at launch when bounded, or `unbounded`):
+> `started_at={{STARTED_AT}}`, `deadline_at={{DEADLINE_AT}}`,
+> `budget_minutes={{BUDGET_MINUTES}}`, `max_turns={{MAX_TURNS}}`.
+> These are fixed at launch: compute the time left from `deadline_at` and
+> `date -u`, never from `budget_minutes`. Check it between PRs and
+> parallelize independent subagents when behind schedule rather than skipping
+> gates. When you encounter a harness or environment problem outside any
+> single PR (missing script, broken credential, stale rate-limit snapshot,
+> silent tool failure, or env mismatch), record it
+> with the helper the work-items plugin bundles. `<helper>` is
+> `lib/report-harness-problem.sh` under that plugin's install folder
+> (`"${CLAUDE_PLUGIN_ROOT}/lib/report-harness-problem.sh"` in its skills), never a
+> path in the target repository:
+>
+> ```bash
+> bash "<helper>" --lane babysit-loop --repo "{{REPO}}" --kind <kind> --bridge-findings-buffer --summary-stdin <<'EOF'
+> <what failed, in your own words>
+> EOF
+> ```
+>
+> `<kind>` is one of `missing_file`, `broken_credential`,
+> `silent_tool_failure`, `hook_misbehavior`, `env_mismatch`, `timeout`, `other`
+> (a stale snapshot is `other`). Keep the heredoc quoted and paraphrase: never
+> put raw tool output, or detail in a double-quoted argument, on the command
+> line. Without the helper, write
+> `.claude/lane-problems/<UTC-stamp>-babysit-loop.json` with the Write tool, no
+> secrets in it, carrying
 > `{"schema":"loop-lane/harness-problems@1","lane":"babysit-loop","repo":"{{REPO}}","written_at":"<UTC>","harnessProblems":["<kind>: <detail>"]}`
-> (capped at 10 entries, <=300 chars each, matching `ci-workflows`
-> `run-result.v1.json` `harnessProblems`) and mention the count in the cycle
+> capped at 10 entries, <=300 chars each. Mention the count in the cycle
 > report.
 >
 > **Work classes are not yours to set, in either surface.** Never apply or

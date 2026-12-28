@@ -12,7 +12,7 @@ Recipes and rationale behind the bars stated in the research skill's SKILL.md bo
 - [Falsification step (mandatory Phase 2 query)](#falsification-step-mandatory-phase-2-query)
 - [Broad-topic auto-detect](#broad-topic-auto-detect)
 - [Effort, source breadth](#effort-source-breadth)
-- [Query scaling: floors are not targets](#query-scaling-floors-are-not-targets)
+- [Query scaling: outcome-driven, not fixed quotas](#query-scaling-outcome-driven-not-fixed-quotas)
 - [Per-gap fan-out (Phase 2)](#per-gap-fan-out-phase-2)
 - [Corpus enumeration (Phase 0 recipe)](#corpus-enumeration-phase-0-recipe)
 - [Tool-ecosystem Phase 3 fallback](#tool-ecosystem-phase-3-fallback)
@@ -87,7 +87,7 @@ Exactly one Phase 2 query attempts to falsify the leading hypothesis from Phase 
 
 ## Broad-topic auto-detect
 
-When the research topic matches any trigger below, double all phase minimums:
+When the research topic matches any trigger below, give **each side** its own primary-source, recency, and falsification checks rather than stopping after one vendor's docs:
 
 | Trigger | Example topic |
 |---|---|
@@ -97,9 +97,9 @@ When the research topic matches any trigger below, double all phase minimums:
 | Multi-platform topic ("works on Windows, macOS, Linux") | "polyglot version manager comparison" |
 | Migration / rebrand / convention-change topic ("from X to Y", "replaces X", "deprecates X") | "config format X replaces format Y" |
 
-**Doubled minimums:** 6+ queries per phase (standard: 3+), 12+ queries total (standard: 9+), 5+ distinct tool types across the topic (standard: 4+ across the topic, 3+ per phase), 4+ independent Tier 0/1 sources per claim (standard: 1+).
+**Per-side coverage (outcome-based):** cover each named product, vendor, or platform with its own primary documentation, latest changelog/release check, independent corroborators, and falsification query, scaling total queries to the open gaps on each side rather than enforcing rigid doubled tool-type or query quotas.
 
-**Why:** multi-vendor topics have N times more drift surface. Each vendor ships its own changelog cadence, docs site, and naming-convention shifts. Single-vendor minimums under-cover the cross-vendor edges where hallucinations concentrate.
+**Why:** multi-vendor topics have N times more drift surface. Each vendor ships its own changelog cadence, docs site, and naming-convention shifts. Checking only one side under-covers the cross-vendor edges where hallucinations concentrate.
 
 ## Effort, source breadth
 
@@ -113,23 +113,22 @@ falsification at every level that runs Phase 2. Name skipped phases in the artif
 a narrower run is not mistaken for a complete one.
 
 **The Effort row is the ceiling over [Broad-topic auto-detect](#broad-topic-auto-detect).**
-Doubling still applies to a phase the table actually runs at its floor (Phase 1 at every
-level that runs it; Phase 2 at `medium` and above). Skipped phases stay skipped, and Phase 2
-at `low` stays the one falsification query, even when the topic would otherwise double every
-phase to 6+ queries.
+Per-side coverage still applies to phases the table runs (Phase 1 at every level that runs it;
+Phase 2 at `medium` and above). Skipped phases stay skipped, and Phase 2 at `low` stays the one
+falsification query.
 
-## Query scaling: floors are not targets
+## Query scaling: outcome-driven, not fixed quotas
 
-The per-phase minimums (3+ standard, 6+ broad-topic) are floors to start from, not targets to stop at. The query count is a function of the open-question count: a flat per-phase number would stop a run while numbered gaps are still open.
+Query counts are driven by open questions and outcome-gate criteria, never by flat tool-type or query quotas:
 
 | Phase | Query count |
 |---|---|
-| Phase 1 | ≥3, a broad seed; the floor genuinely applies because you don't yet know the gaps |
-| Phase 2 | one per numbered gap + one per numbered conflict + the mandatory falsification query (≥3, no cap) |
-| Phase 3 | one per remaining gap after Phase 2, against preferred-source / tool-ecosystem authorities (≥3) |
-| Phase 4 | one per still-open gap or LOW-confidence claim, until all reach HIGH |
+| Phase 1 | broad seed queries sufficient to fetch each side's primary source(s) and surface gaps |
+| Phase 2 | one per numbered gap + one per numbered conflict + the mandatory falsification query |
+| Phase 3 | targeted queries against preferred-source / tool-ecosystem authorities only while corroborators or gaps remain open |
+| Phase 4 | one per still-open gap or LOW-confidence claim, until all reach HIGH or move to Gaps |
 
-Depth scales to the topic's actual open-question surface, not to a higher flat floor. A simple topic with 3 gaps runs ~3 Phase 2 queries; a gnarly one with 9 gaps runs 9.
+Depth scales to the topic's actual open-question surface. A straightforward topic with 1 gap runs 2 Phase 2 queries; a gnarly one with 9 gaps runs 9.
 
 ## Per-gap fan-out (Phase 2)
 

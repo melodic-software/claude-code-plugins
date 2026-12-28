@@ -129,8 +129,8 @@ Every package installs from hash-checked wheels only.
 
 ## Tests
 
-`scripts/explainer-video.test.sh` runs the installer (`test_explainer_video_pydeps.py`) and stills
-renderer (`test_explainer_video_stills.py`) suites. Refusal and installer tests use only the
+`scripts/test_explainer_video_pydeps.py` covers the installer and
+`scripts/test_explainer_video_stills.py` the stills renderer. Refusal and installer tests use only the
 standard library; end-to-end stills renders need Playwright with Chromium, `ffmpeg`, and `ffprobe`,
 and skip without them unless `EXPLAINER_VIDEO_REQUIRE_DEPS=1` or `MEDIA_RENDER_REQUIRE_DEPS=1` is
 set. The repository's `lib/install-python-deps.test.sh` covers the install hook against a local

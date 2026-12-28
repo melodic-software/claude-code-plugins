@@ -1,0 +1,17 @@
+# Legacy production files carrying banned noise-word suffixes ratcheted by
+# scripts/check-banned-suffixes.mjs. One repo-relative path per line.
+# This list may only shrink: never add new entries; delete a line when its file
+# is renamed to a domain-accurate name or removed.
+
+lib/git-hooks/common.mjs
+plugins/code-metrics/scripts/entry-common.sh
+plugins/harness-ops/skills/known-issues/scripts/registry_manager.py
+plugins/playwright/skills/demo-video/scripts/demo_common.py
+plugins/repo-hygiene/skills/clean/scripts/lib/batch-common.sh
+plugins/repo-hygiene/skills/clean/scripts/lib/clean-common.sh
+plugins/source-control/skills/babysit-prs/scripts/babysit_util.py
+plugins/work-items/tools/work-item-tracker/adapters/github/common.sh
+plugins/work-items/tools/work-item-tracker/adapters/local-markdown/common.sh
+plugins/work-items/tools/work-item-tracker/seeds/gitea/common.sh
+plugins/work-items/tools/work-item-tracker/seeds/jira/common.sh
+plugins/work-items/tools/work-item-tracker/seeds/linear/common.sh

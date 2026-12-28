@@ -35,8 +35,9 @@ jobs:
         && (contains(',failure,timed_out,startup_failure,cancelled,', format(',{0},', github.event.workflow_run.conclusion))
           || github.event.workflow_run.run_attempt != 1
           || github.event.workflow_run.name == 'Post Merge Detect Silent Revert'))
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
+    cache-mode: none
     permissions: { contents: read }
     outputs:
       verify: ${{ steps.resolve.outputs.verify }}
@@ -80,8 +81,9 @@ jobs:
     name: Report Refused Trigger
     needs: [verify-trigger]
     if: needs.verify-trigger.outputs.trigger-trusted == 'false' && github.run_attempt == '1'
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
+    cache-mode: none
     permissions: { issues: write }
     concurrency: { group: report-refused-trigger-file-demotion-issues, cancel-in-progress: false, queue: max }
     steps:
@@ -184,8 +186,9 @@ jobs:
     name: Label Reverted Pull Requests
     needs: [file-demotion-issue]
     if: ${{ !cancelled() && needs.file-demotion-issue.outputs.reverted-prs != '' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
+    cache-mode: none
     permissions:
       contents: read
       issues: write
@@ -220,8 +223,9 @@ jobs:
     if: >-
       !cancelled()
       && needs.file-demotion-issue.outputs.revert-title != ''
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       contents: read
       issues: write
@@ -264,8 +268,9 @@ jobs:
       && github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule'
       || (needs.resolve-trigger.outputs.run-close-cleared == 'true' && needs.verify-trigger.outputs.trigger-trusted == 'true')) }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
+    cache-mode: none
     concurrency:
       group: post-merge-close-cleared
       cancel-in-progress: false

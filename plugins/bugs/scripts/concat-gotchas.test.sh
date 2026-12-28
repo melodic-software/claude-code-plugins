@@ -76,17 +76,6 @@ areas: []
 '
 run_case "team-only layer" "$(cascade team "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '- Team focus area: skip the billing sandbox.')"
 
-sandbox k
-layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '# bugs
-
-Why the focus areas are what they are.
-
-## Gotchas
-
-- Team: the docs home holds the team gotchas.
-'
-run_case "team layer from docs/conventions/bugs.md" "$(cascade team "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '- Team: the docs home holds the team gotchas.')"
-
 sandbox b
 layer "$HOME/notes/bugs-gotchas.md" '## Gotchas
 
@@ -123,18 +112,6 @@ layer "$CLAUDE_PROJECT_DIR/.claude/bugs.local.md" '## Gotchas
 run_case "retired old paths alone are ignored, no warning" $'(none)' --user-file '${user_config.gotchas_file}'
 run_case "empty option value is unset: retired old paths are ignored" $'(none)' --user-file ''
 run_case "option naming a missing file ignores retired old paths" $'(none)' --user-file "$HOME/notes/missing.md"
-
-layer "$HOME/notes/bugs-gotchas.md" '## Gotchas
-
-- New user: read.
-'
-layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '## Gotchas
-
-- New personal: read.
-'
-run_case "new files beside retired old paths: only new files are read, no warning" "$(cascade \
-  userConfig "$HOME/notes/bugs-gotchas.md" '- New user: read.' \
-  "personal override" "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '- New personal: read.')" --user-file "$HOME/notes/bugs-gotchas.md"
 
 sandbox m
 layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas

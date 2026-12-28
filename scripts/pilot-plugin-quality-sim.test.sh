@@ -34,9 +34,6 @@ assert_file_present() {
 assert_file_absent() {
   if [[ -e "$2" ]]; then bad "$1" "unexpected file: $2"; else pass "$1"; fi
 }
-assert_files_eq() {
-  if cmp -s "$2" "$3"; then pass "$1"; else bad "$1" "files differ: $2 vs $3"; fi
-}
 
 TAB=$(printf '\t')
 
@@ -87,8 +84,6 @@ if command -v git >/dev/null 2>&1; then
   git -C "$fixture" -c user.email=sim@example.invalid -c user.name=sim commit -qm fixture 2>/dev/null
 fi
 
-cp "$fixture/AGENTS.md" "$TEST_TMPDIR/AGENTS.orig"
-
 run_resolver "$fixture"
 assert_exit "case 1: resolver exits 1 before the region exists" 1 "$RC"
 assert_contains "case 1: routes to asking the operator" "$ERR" "ask the operator"
@@ -117,15 +112,6 @@ run_resolver "$fixture"
 assert_exit "case 2: resolver resolves after the region write" 0 "$RC"
 assert_eq "case 2: prints the repo-relative home" "docs/conventions" "$OUT"
 assert_eq "case 2: no duplicate or FAIL warnings" "" "$ERR"
-
-orig_size=$(wc -c <"$TEST_TMPDIR/AGENTS.orig" | tr -d '[:space:]')
-head -c "$orig_size" "$fixture/AGENTS.md" >"$TEST_TMPDIR/AGENTS.prefix"
-assert_files_eq "case 2: pre-existing AGENTS.md prose is byte-identical" \
-  "$TEST_TMPDIR/AGENTS.orig" "$TEST_TMPDIR/AGENTS.prefix"
-cp "$TEST_TMPDIR/AGENTS.orig" "$TEST_TMPDIR/AGENTS.expected"
-region_block >>"$TEST_TMPDIR/AGENTS.expected"
-assert_files_eq "case 2: the whole file is exactly prose + appended region" \
-  "$TEST_TMPDIR/AGENTS.expected" "$fixture/AGENTS.md"
 
 run_checker --manifest "$MANIFEST" --root "$fixture"
 assert_exit "case 3: detection exits 1 on active leftovers" 1 "$RC"

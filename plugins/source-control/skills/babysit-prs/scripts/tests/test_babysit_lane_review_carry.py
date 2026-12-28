@@ -1,5 +1,5 @@
 # test-scope: config/pr-pipeline.yaml plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py plugins/source-control/lib/hold-path-classes.json
-# test-scope: plugins/source-control/lib/merge-holds.mjs
+# test-scope: plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/merge-holds/*.mjs
 
 from __future__ import annotations
 

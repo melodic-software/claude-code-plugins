@@ -4,7 +4,7 @@
 # test-scope: .github/scripts/lib/github-client.mjs .github/scripts/lib/trusted-actors.mjs .github/actions/log-api-budget/rate-guard.mjs
 # test-scope: .github/scripts/lib/admission-comment.mjs .github/scripts/lib/admission-record.mjs
 # test-scope: .github/scripts/lib/lane-hold-marker.mjs .github/scripts/lib/retry-fetch.mjs .github/scripts/lib/stop-reason.mjs .github/scripts/lib/github-rest.mjs .github/scripts/lib/lane-branch.mjs .github/scripts/lib/lane-vocabulary.mjs
-# test-scope: .github/scripts/pr-merge/merge-holds.mjs
+# test-scope: .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/field-events-issue-20051.json
 
 from __future__ import annotations

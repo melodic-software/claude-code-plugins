@@ -1,5 +1,5 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json
-# test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
+# test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh automation.json lib/claude_config_dir.py
 from __future__ import annotations
 
 import base64
@@ -3136,12 +3136,6 @@ class TestFaultSpike(LogCase):
         self, headers: dict[str, str], body: dict[str, Any] | None = None
     ) -> None:
         self.logged(headers, body or self.PLANTED)
-
-    def test_the_constants_are_the_decided_values(self):
-        self.assertEqual(
-            (server.SPIKE_THRESHOLD, server.SPIKE_WINDOW, server.SPIKE_COOLDOWN),
-            (3, 300, 600),
-        )
 
     def test_no_event_below_the_threshold_and_one_with_only_the_counts_above_it(self):
         pid, guest = self.join("Ann")

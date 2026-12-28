@@ -44,7 +44,8 @@ and never look up the plugin's install path. Delegate only when the user asks fo
   the `model:` and `effort:` lines from the same status output and why they were chosen.
 - Then the command's first stdout line, then Codex's final message verbatim. That message is
   Codex's answer, not yours: relay it, and add your own reading only below it, labeled as yours.
-- Exit codes (`scripts/lib/runner.mjs:27`): `0` ok, `1` failed, `2` usage or refused, `3` blocked
+- Exit codes (`EXIT` in [scripts/lib/runner.mjs](../../scripts/lib/runner.mjs)):
+  `0` ok, `1` failed, `2` usage or refused, `3` blocked
   by the mode, `4` Codex unavailable or skipped. On `1`, `2` or `4`, report the first line and the
   CLI's error and stop: never do the task yourself in Codex's place. On `4`, point the user to
   `external-agents update codex`.
@@ -106,9 +107,10 @@ process tree; stopping the background Bash task alone may leave Codex running.
 - **The breaker refuses runs after an unavailable-class failure** (missing binary, logged out,
   usage limit) until the time it prints. `external-agents update codex` closes it once Codex is
   logged in again; do not retry the run in a loop.
-- **`codex.binary_path` is read only from an untracked personal file**
-  (`<home>/external-agents.local.yaml`, absolute path, file named `codex`, or `codex.exe`, `.cmd` or `.bat` on Windows). Set anywhere else, it
-  is ignored with a `notice: config:` line; relay that notice rather than working around it.
+- **Only the operator can set `codex_binary_path`** to an absolute path to `codex`
+  (`.exe`, `.cmd` or `.bat` on Windows) in user or managed settings outside the workspace.
+  Relay the `notice: config:` when the runner ignores `binary_path` in repository YAML,
+  including `.local.yaml`.
 - **Plugin data directory.** Job files, logs, the breaker and the CLI-facts cache live in this
   plugin's data directory, which the command works out for itself; never pass or set
   `CLAUDE_PLUGIN_DATA`. A `notice:` saying another plugin's `CLAUDE_PLUGIN_DATA` is not used is

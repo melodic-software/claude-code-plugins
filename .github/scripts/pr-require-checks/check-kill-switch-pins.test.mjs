@@ -1,31 +1,19 @@
-// test-scope: .github/scripts/pr-require-checks/check-kill-switch-pins.mjs .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles/package.json
+// test-scope: .github/scripts/pr-require-checks/check-kill-switch-pins.mjs .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../lib/github-test-helpers.mjs";
+import { copyRuleBundle, RULE_BUNDLE_DIR } from "../pr-merge/rule-bundle.fixture.mjs";
 import { checkKillSwitchPins, parseCheckedPrs } from "./check-kill-switch-pins.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, "../../..");
-const MERGE_HOLDS = path.join(ROOT, ".github/scripts/pr-merge/merge-holds.mjs");
-const HOLD_PATH_CLASSES = path.join(ROOT, ".github/scripts/pr-merge/hold-path-classes.json");
 const SHA = "b".repeat(40);
 const APP_ID = "42001";
 
 function seedBaseConfig() {
   const dir = tempDir("kill-switch-pins-");
   const baseConfig = path.join(dir, "base-config");
-  mkdirSync(path.join(baseConfig, ".github/scripts/pr-merge"), {
-    recursive: true,
-  });
-  copyFileSync(MERGE_HOLDS, path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs"));
-  copyFileSync(
-    HOLD_PATH_CLASSES,
-    path.join(baseConfig, ".github/scripts/pr-merge/hold-path-classes.json"),
-  );
+  copyRuleBundle(path.join(baseConfig, RULE_BUNDLE_DIR));
   return baseConfig;
 }
 

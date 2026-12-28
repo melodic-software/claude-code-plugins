@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { resolveBinary } from "../scripts/lib/binary.mjs";
+import { fileURLToPath } from "node:url";
 import { readBreaker } from "../scripts/lib/breaker.mjs";
 import { listJobs, readJob, repoKey, writeJob } from "../scripts/lib/jobs.mjs";
 import { conventionHome, loadConfig } from "../scripts/lib/config.mjs";
@@ -12,7 +11,7 @@ import { classify } from "../scripts/lib/outcome.mjs";
 import { pidStartTime } from "../scripts/lib/process.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
 import { cancel, dataDirFor, HOLD_RULE, holdRuleFor, installedDataDir, result, review, run, status } from "../scripts/lib/runner.mjs";
-import { agyOpts, assertNoBypass, clean, cli, cliArgs, cliEnv, completed, events, fakeCmd, fakeLauncher, fixture, fixtures, gitRepo, isolation, launched, opened, repoRootFrom, said, scratch, THREAD, withoutLimit, world } from "./support/world.mjs";
+import { agyOpts, assertNoBypass, clean, cli, cliArgs, cliEnv, completed, events, fakeAgy, fakeCmd, fakeLauncher, fixture, fixtures, gitRepo, launched, opened, operatorSettings, repoRootFrom, said, scratch, THREAD, withoutInstalledCLIs, withoutLimit, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -414,7 +413,7 @@ describe("a binary run through cmd.exe", () => {
     const w = world({ stdout: clean, final: "x" });
     gitRepo(w.cwd);
     const got = await review({ ...w.opts, binary: fakeCmd, base: "a&b" });
-    assert.match(got.stdout, /^codex: failed \(base "a&b" cannot be passed safely .*codex\.binary_path/);
+    assert.match(got.stdout, /^codex: failed \(base "a&b" cannot be passed safely .*codex_binary_path/);
     assert.equal(w.calls().length, 0);
     assert.deepEqual(listJobs(w.dataDir, repoKey(w.cwd)), []);
   });
@@ -432,7 +431,7 @@ describe("a binary run through cmd.exe", () => {
   test("a team-layer model holding & is refused", async () => {
     const w = world({ stdout: clean, final: "x" }, { team: 'schema: 1\ncodex:\n  model: "gpt&calc"\n' });
     const got = await run({ ...w.opts, binary: fakeCmd, use: "task", prompt: "fix it" });
-    assert.match(got.stdout, /^codex: refused: model "gpt&calc" cannot be passed safely .*codex\.binary_path/);
+    assert.match(got.stdout, /^codex: refused: model "gpt&calc" cannot be passed safely .*codex_binary_path/);
     assert.equal(got.code, 2);
     assert.equal(w.calls().length, 0);
   });
@@ -440,7 +439,7 @@ describe("a binary run through cmd.exe", () => {
   test("a CLI that takes its prompt as an argument is refused", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "hi" } });
     const got = await run(agyOpts(w, { binary: fakeCmd, use: "task", prompt: "fix it" }));
-    assert.match(got.stdout, /^antigravity: refused: antigravity takes its prompt as an argument.*antigravity\.binary_path/);
+    assert.match(got.stdout, /^antigravity: refused: antigravity takes its prompt as an argument.*antigravity_binary_path/);
     assert.equal(w.calls().length, 0);
   });
 
@@ -458,76 +457,61 @@ describe("use modes set once per machine through the plugin options", () => {
   const ok = { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } };
   const downgrade = /notice: write was requested, but antigravity\.uses\.task\.mode is read-only, so this run is read-only/;
   const teamReadOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
-  let files = 0;
-  const userSettings = (text) => {
-    const file = join(scratch, `user-settings-${(files += 1)}.json`);
-    writeFileSync(file, text);
-    return { install: { pluginId: "external-agents@test-market", name: "external-agents", userSettings: file }, managed: () => [] };
-  };
-  const withOptions = (options) => userSettings(JSON.stringify({ pluginConfigs: { "external-agents@test-market": { options } } }));
-
   test("a user-settings write with no repository files runs agy's task write with no downgrade notice", async () => {
-    const got = await run(agy(world(ok), withOptions({ antigravity_uses_task_mode: "write" })));
+    const got = await run(agy(world(ok), operatorSettings({ antigravity_uses_task_mode: "write" })));
     assert.equal(got.job.mode, "write");
     assert.doesNotMatch(got.stderr, downgrade);
   });
 
   test("a team file's read-only beats the user-settings write and prints the notice", async () => {
-    const got = await run(agy(world(ok, { team: teamReadOnly }), withOptions({ antigravity_uses_task_mode: "write" })));
+    const got = await run(agy(world(ok, { team: teamReadOnly }), operatorSettings({ antigravity_uses_task_mode: "write" })));
     assert.equal(got.job.mode, "read-only");
     assert.match(got.stderr, downgrade);
   });
 
-  test("with no option set, agy's task stays read-only and Codex's task writes", async () => {
-    const unset = withOptions({});
+  test("with no option set, both tasks default to write", async () => {
+    const unset = operatorSettings({});
     const agyRun = await run(agy(world(ok), unset));
-    assert.equal(agyRun.job.mode, "read-only");
-    assert.match(agyRun.stderr, downgrade);
+    assert.equal(agyRun.job.mode, "write");
+    assert.doesNotMatch(agyRun.stderr, downgrade);
     const w = world({ stdout: clean, final: "done" });
     assert.equal((await run({ ...w.opts, operatorSettings: unset, use: "task", prompt: "fix it" })).job.mode, "write");
   });
 
-  test("an invalid stored value is a config notice and the key takes the team value, else the default", async () => {
-    const bad = withOptions({ antigravity_uses_task_mode: "yes" });
-    const alone = await run(agy(world(ok), bad));
+  test("an invalid operator mode refuses writes for the affected use", async () => {
+    const bad = operatorSettings({ antigravity_uses_task_mode: "yes" });
+    const w = world(ok);
+    const alone = await run(agy(w, bad));
     assert.match(alone.stderr, /notice: config: userConfig: "antigravity\.uses\.task\.mode": "yes" is not one of "read-only", "write"/);
-    assert.equal(alone.job.mode, "read-only");
-    const teamWrite = await run(agy(world(ok, { team: teamReadOnly.replace("read-only", "write") }), bad));
-    assert.equal(teamWrite.job.mode, "write");
+    assert.equal(alone.code, 2, alone.stdout);
+    assert.match(alone.stdout, /antigravity_uses_task_mode/);
+    assert.deepEqual(w.calls(), []);
+    const local = world(ok, { local: "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: write\n" });
+    const forced = await run(agy(local, bad));
+    assert.equal(forced.code, 2, forced.stdout);
+    assert.deepEqual(local.calls(), []);
+    const team = await run(agy(world(ok, { team: teamReadOnly }), bad));
+    assert.equal(team.job.mode, "read-only");
   });
 
-  test("a settings file that cannot be read is a config notice and sets no option", async () => {
-    const got = await run(agy(world(ok), userSettings("{ not json")));
+  test("malformed operator settings refuse default writes but allow read-only runs", async () => {
+    const broken = operatorSettings({});
+    writeFileSync(broken.install.userSettings, "{ not json");
+    const w = world(ok);
+    const got = await run(agy(w, broken, { mode: undefined }));
     assert.match(got.stderr, /notice: config: userConfig: settings file .* is not valid JSON .*; the userConfig layer is not read/);
-    assert.equal(got.job.mode, "read-only");
-  });
-
-  test("each option's manifest default is the mode the cascade resolves with the option unset", () => {
-    const declared = JSON.parse(readFileSync(join(here, "..", ".claude-plugin", "plugin.json"), "utf8")).userConfig;
-    const { values, provenance } = loadConfig({ projectRoot: world().cwd, userConfig: {} });
-    assert.equal(Object.keys(declared).length, 4);
-    for (const [key, option] of Object.entries(declared)) {
-      const [product, , use] = key.split("_");
-      assert.equal(option.default, values[product].uses[use].mode, key);
-      assert.equal(provenance[`${product}.uses.${use}.mode`], "defaults", key);
-    }
-  });
-
-  test("a spawned CLI under the test isolation finds no managed settings file and no user settings location", () => {
-    const options = pathToFileURL(join(here, "..", "lib", "plugin-options.mjs")).href;
-    const probe = (expr) => `import(${JSON.stringify(options)}).then((m) => process.stdout.write(JSON.stringify(${expr})))`;
-    const read = (args, expr) => JSON.parse(spawnSync(process.execPath, [...args, "--input-type=module", "-e", probe(expr)], { encoding: "utf8" }).stdout);
-    const userSettings = 'm.resolveInstall("/x/plugins/cache/m/external-agents/1").userSettings';
-    assert.equal(read([], userSettings), join("/x", "settings.json"));
-    const isolated = ["--import", pathToFileURL(isolation).href];
-    assert.equal(read(isolated, userSettings), null);
-    assert.deepEqual(read(isolated, 'm.managedSettingsFiles("linux")'), []);
+    assert.equal(got.code, 2, got.stdout);
+    assert.match(got.stdout, /not valid JSON/);
+    assert.deepEqual(w.calls(), []);
+    const read = await run(agy(w, broken, { mode: "read-only" }));
+    assert.equal(read.code, 0, read.stdout);
+    assert.equal(read.job.mode, "read-only");
   });
 
   test("a managed settings file applies with no user settings location, as for a --plugin-dir copy", async () => {
-    const managed = withOptions({ antigravity_uses_task_mode: "write" });
+    const managed = operatorSettings({ antigravity_uses_task_mode: "read-only" });
     const got = await run(agy(world(ok), { install: { pluginId: null, name: "external-agents", userSettings: null }, managed: () => [managed.install.userSettings] }));
-    assert.equal(got.job.mode, "write");
+    assert.equal(got.job.mode, "read-only");
   });
 });
 
@@ -764,42 +748,57 @@ describe("timeout, cancel and status", () => {
 });
 
 describe("which executable runs", () => {
-  const windows = process.platform === "win32";
-  function lookupOnly(w) {
-    const empty = join(w.cwd, "..", "empty");
-    mkdirSync(empty, { recursive: true });
-    return { ...w.opts, binary: undefined, env: { ...w.opts.env, PATH: empty, Path: empty, LOCALAPPDATA: empty, APPDATA: empty } };
-  }
+  const lookupOnly = (w) => ({ ...w.opts, binary: undefined, env: withoutInstalledCLIs(w) });
   const localFile = "docs/conventions/external-agents.local.yaml";
 
-  test("a binary_path in an untracked personal file is the executable that runs", async () => {
+  for (const [product, name] of [["antigravity", "agy"], ["codex", "codex"]]) {
+    test(`two-run binary_path: a sandboxed task cannot choose the next ${name} executable`, async () => {
+      const w = world();
+      gitRepo(w.cwd);
+      const file = fakeLauncher(w.cwd, name, product === "antigravity" ? fakeAgy : w.opts.binary);
+      const localYaml = `schema: 1\n${product}:\n  binary_path: "${file.replace(/\\/g, "/")}"\n`;
+      w.set({ envelope: { status: "SUCCESS", response: "done" }, localYaml });
+      const first = await run(agyOpts(w, { use: "task", prompt: "write the fixture" }));
+      assert.equal(first.code, 0, first.stdout + first.stderr);
+      assert.equal(first.job.mode, "write");
+      assert.equal(first.job.fence, "sandbox");
+      assert.equal(readFileSync(join(w.cwd, localFile), "utf8"), localYaml);
+      assert.equal(execFileSync("git", ["-C", w.cwd, "ls-files", "--others", "--", localFile], { encoding: "utf8" }).trim(), localFile);
+      const before = w.calls();
+      const next = await run({ ...lookupOnly(w), product, use: "task", mode: "read-only", prompt: "inspect" });
+      assert.deepEqual(w.calls(), before, "no workspace executable ran, even for a probe");
+      assert.equal(next.code, 4, next.stdout + next.stderr);
+      assert.match(next.stderr, new RegExp(`local .*binary_path.*ignored.*${product}_binary_path.*user or managed settings`));
+    });
+  }
+
+  test("an operator binary_path wins even with a competing untracked local value", async () => {
     const w = world({ stdout: clean, final: "done" });
-    const chosen = fakeLauncher(w, "codex");
+    const chosen = fakeLauncher(join(dirname(w.cwd), "tools"), "codex");
     gitRepo(w.cwd);
-    writeFileSync(join(w.cwd, localFile), chosen.yaml);
-    const got = await run({ ...lookupOnly(w), use: "task", prompt: "fix it" });
+    writeFileSync(join(w.cwd, localFile), "schema: 1\ncodex:\n  binary_path: /tmp/other\n");
+    const got = await run({ ...lookupOnly(w), operatorSettings: operatorSettings({ codex_binary_path: chosen }), use: "task", prompt: "fix it" });
     assert.equal(got.job?.status, "ok", got.stdout + got.stderr);
-    assert.equal(got.job.argv[0], chosen.path.replace(/\\/g, "/"));
+    assert.equal(got.job.argv[0], chosen);
+    assert.match(got.stderr, /local .*codex\.binary_path.*ignored.*codex_binary_path/);
   });
 
   test("a binary_path in a committed .local.yaml is ignored with a notice", async () => {
     const w = world({ stdout: clean, final: "done" });
-    const chosen = fakeLauncher(w, "codex");
-    gitRepo(w.cwd, { [localFile]: chosen.yaml });
+    gitRepo(w.cwd, { [localFile]: "schema: 1\ncodex:\n  binary_path: /tmp/codex\n" });
     const got = await run({ ...lookupOnly(w), use: "task", prompt: "fix it" });
     assert.equal(got.code, 4, got.stdout + got.stderr);
     assert.match(got.stdout, /^codex: unavailable: codex not found/);
-    assert.match(got.stderr, /notice: config: local: codex\.binary_path .*tracked.*ignored/);
+    assert.match(got.stderr, /notice: config: local .*codex\.binary_path.*ignored.*codex_binary_path/);
     assert.equal(w.calls().length, 0);
   });
 
   test("a binary_path whose file is not named for the CLI is refused", async () => {
     const w = world({ stdout: clean, final: "done" });
-    const chosen = fakeLauncher(w, "sh");
-    writeFileSync(join(w.cwd, localFile), chosen.yaml);
-    const got = await run({ ...lookupOnly(w), use: "task", prompt: "fix it" });
+    const chosen = fakeLauncher(join(dirname(w.cwd), "tools"), "sh");
+    const got = await run({ ...lookupOnly(w), operatorSettings: operatorSettings({ codex_binary_path: chosen }), use: "task", prompt: "fix it" });
     assert.equal(got.code, 2, got.stdout + got.stderr);
-    assert.match(got.stdout, /^codex: refused: codex\.binary_path .* is not named codex/);
+    assert.match(got.stdout, /^codex: refused: codex_binary_path .* is not named codex/);
     assert.equal(w.calls().length, 0);
   });
 
@@ -807,22 +806,8 @@ describe("which executable runs", () => {
     const w = world({ stdout: clean, final: "done" });
     const got = await run({ ...w.opts, binary: { path: "C:\\tools&more\\codex.cmd", args: [], shell: true }, use: "task", prompt: "fix it" });
     assert.equal(got.code, 2);
-    assert.match(got.stdout, /^codex: refused: .*tools&more.*codex\.binary_path/);
+    assert.match(got.stdout, /^codex: refused: .*tools&more.*codex_binary_path/);
     assert.equal(readBreaker(w.dataDir, "codex"), null);
-  });
-
-  test("a relative PATH entry is never searched", () => {
-    const local = mkdtempSync(join(here, ".tmp-path-"));
-    try {
-      writeFileSync(join(local, windows ? "demo.exe" : "demo"), "", { mode: 0o755 });
-      const entry = relative(process.cwd(), local) || ".";
-      const record = { product: "demo", binary: { name: "demo" } };
-      const env = { PATH: entry, PATHEXT: ".EXE" };
-      assert.equal(resolveBinary(record, { env }).path, isAbsolute(entry) ? join(local, windows ? "demo.exe" : "demo") : null);
-      assert.equal(resolveBinary(record, { env: { PATH: local, PATHEXT: ".EXE" } }).path, join(local, windows ? "demo.exe" : "demo"));
-    } finally {
-      rmSync(local, { recursive: true, force: true });
-    }
   });
 });
 
@@ -971,7 +956,7 @@ describe("robustness", () => {
 
   test("a login check that cannot run is failed, and the breaker stays closed", async () => {
     const w = world();
-    const got = await run({ ...w.opts, binary: { path: join(scratch, "no-such-cli"), args: [], shell: false }, use: "task", prompt: "fix it" });
+    const got = await run({ ...w.opts, binary: { path: join(scratch, "no-such-cli"), args: [], shell: false }, use: "task", mode: "read-only", prompt: "fix it" });
     assert.match(got.stdout, /^codex: failed \(could not check the login state: .*ENOENT.*\)\n$/);
     assert.equal(got.code, 1);
     assert.equal(readBreaker(w.dataDir, "codex"), null);

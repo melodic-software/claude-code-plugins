@@ -57,7 +57,7 @@ The disk fallback Reads this same file, so a matching token is file-identity, **
 
 **One named exception, to the halt, not to the gate:** exit 1 with `persistence: by-value` in the payload. The parent **writes the slice itself** and proceeds only when every check that applied, re-run, returns 0. Read the by-value rung first: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("Recovery ladder").
 
-**Then dispatch the sibling verifier**, once every gate above exits 0, for every row the outcome gate's Owner column marks verifier:
+**Then dispatch the sibling verifier**, once every gate above exits 0, for every row the outcome gate's Owner column marks verifier (after `research-sweep`, the verifier grades only the synthesized final artifact on rows 4, 7, 12, and 14 rather than repeating claim-level refutation searches; under `verification: light` or `off`, skip it and write `verification: skipped (<level>)`):
 
 ```text
 Agent({
@@ -84,7 +84,7 @@ Each criterion is binary. **Any FAIL returns to the named phase (a verifier-owne
 |---|---|---|---|
 | 1 | Every claim row has ≥1 Tier 0/1 source whose URL/command was captured this turn | run | Phase 2. Fetch the primary directly |
 | 2 | No claim row's sources are all Tier-2 secondary | run | Phase 2. Get a primary |
-| 3 | Every Phase 2/3 query traces to a numbered gap/conflict in a written analysis block | run | re-run the phase chained to the list |
+| 3 | Every Phase 2/3 query traces to a numbered gap/conflict or the falsification candidate in a written analysis block | run | re-run the phase chained to the list |
 | 4 | Every accepted claim has ≥`research_corroborators` (default 2) INDEPENDENT `current` corroborators (not 2 cites of one upstream pool, as in the discipline file's "Single-publisher facts"; a `historical` source never counts), or is a first-party content claim flagged `single source` that states why only one publisher exists (for a paper's reports-claim, the reason also names the paper's publisher and the product it owns that the paper measured, per the discipline file's "A paper's reported result can be a content claim"); a repost is not a second source, and a behavior claim gets no flag | **verifier** | Phase 2. Widen sources |
 | 5 | The Phase 2 falsification query ran and is recorded | run | Phase 2. Run it |
 | 6 | Recency gate satisfied for every tool/library/API claim: the latest upstream changelog/release was fetched this turn and cross-checked against the claim. Read the confirmed-latest release and the verdict off the fetch log's changelog entry, an absent verdict or an `invalidated` one FAILs, and `unresolved` passes only as an enumerated Gap, never under an accepted claim. Windows, and what a major bump invalidates: the discipline file's "Recency gate" | run | Phase 2. Fetch changelog |
@@ -109,16 +109,16 @@ Non-topic tokens (`breadth=`, `deep`, `--unattended`), a dispatched run, and a r
 
 Full recipes: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline.md` (source-tier table) and `discipline-protocols.md`. The Effort row is the ceiling over discipline 8: "Effort, source breadth" below.
 
-1. **3 phases minimum**. Phase 1 (broad), Phase 2 (targeted, informed by Phase 1, includes falsification), Phase 3 (preferred-sources / tool-ecosystem fallback)
-2. **Queries scale to open questions: the floor is a starting point, not a target.** Phase 1 opens with ≥3 queries to seed the evidence base; Phase 2 and Phase 3 each run **one query per unresolved gap/conflict** surfaced by the prior phase's written analysis (≥3, no upper cap). A run that stops at the floor while numbered gaps remain has not finished the phase
-3. **3 distinct tool types minimum per phase**. One search engine plus one synthesis tool does not meet it; mix in direct fetches, doc-MCP servers, `gh api`, or documentation agents your environment provides
-4. **4+ distinct tool types across the topic**. Phases cannot share the same 3 tools end-to-end. Cross-phase tool diversity is the consensus-driving mechanism
+1. **Outcome-driven phases.** Broad search for primary sources, targeted queries for gaps/conflicts + falsification, fallback only if primary sources/corroborators remain missing
+2. **Queries scale to open questions.** Ground claims in primary sources and close each surfaced gap/conflict; stop when none remain
+3. **Tool selection by evidence fit.** Pick tools reaching primary docs, changelogs, issue trackers, or direct fetches (`WebFetch`, doc-MCP, `gh api`, `WebSearch`) without padding secondary tools for a quota
+4. **Independent corroboration over tool counts.** Seek independent source pools rather than a fixed tool-type count
 5. **Source-tier ratio per claim**. Every accepted claim has ≥1 Tier 0/1 (primary source captured this turn) plus ≥`research_corroborators` (default 2) independent corroborators that cover the claim's target version (a `historical` source is recorded, never counted), however authoritative the primary (a canonical doc can be stale). Three synthesis-tool citations of three blogs = 1 Tier 2 source, not 3. Track diversity per claim. This is criterion 4's floor; acceptance also needs HIGH (criterion 7). The one exception to the floor: the discipline file's "Single-source first-party content claims"
 6. **Recency gate, first-party docs lag releases**, one query fetches the latest upstream changelog or release notes this turn and confirms the claims are current as of it. A major version bump invalidates prior docs, first-party included; treat any doc-vs-changelog lag as a conflict to resolve, not a closed answer. The 14/30/90-day default staleness windows: the discipline file's "Recency gate"
-7. **One falsification query in Phase 2**. Phase 2 includes exactly one query that attempts to falsify the leading hypothesis from Phase 1; without it Phase 2 confirms Phase 1 by default
-8. **Broad-topic auto-detect → doubled minimums**, when the topic involves 2+ vendors / 2+ tools / 3+ proper-noun products / comparison ("X vs Y") / migration ("X replaces Y") → 6+ queries per phase, 12+ total, 5+ tool types, 4+ Tier 0/1 sources per claim
-9. **Phases chain through a written analysis**. Phase 2 consumes the gap/conflict/leading-hypothesis list emitted at the end of Phase 1; each Phase 2 query maps to a named entry in it. Phase 3 chains the same way off the Phase 1+2 list. A query not traceable to a prior-phase gap is unchained, the written list is the broad→deep link, intent is not
-10. **Task size does not reduce a run's phase count**. Only the Effort table reduces it, at the row caller effort or a `breadth=` token selects
+7. **One falsification query in Phase 2**. Phase 2 includes at least one query attempting to falsify the leading hypothesis from Phase 1
+8. **Broad-topic scaling.** For multi-vendor/product comparisons or migrations ("X vs Y"), give each side primary-source, recency, and falsification checks; scale queries to open gaps, not doubled quotas
+9. **Phases chain through a written analysis**. Phase 2 consumes Phase 1's gap/conflict/leading-hypothesis list; any fallback chains off remaining gaps
+10. **Match depth to open gaps and the Effort table.** Straightforward single-authority questions finish once criteria pass; the Effort table sets the source-breadth ceiling
 11. **Confidence tracked per claim**. HIGH / MEDIUM / LOW per the discipline file's "Confidence calibration." A LOW-confidence claim is not a basis for a code edit; iterate to HIGH or list it as a Gap
 12. **Primary source fetched directly, not via the SERP**. For every accepted claim, name the canonical doc home and fetch it directly, top-down through the discipline file's artifact ladder (an announcement page is not the vendor's deepest artifact); SERP + synthesis tools only discover what to fetch and find corroborators, never serve as the terminal source
 13. **Outcome gate before presenting**: the run grades its rows off its own artifacts; verifier rows go to a fresh-context verifier
@@ -149,8 +149,8 @@ to `Budget:` (parent contract, "`Budget:` vocabulary"). Without the token, lower
 before invoking is the other lever. Use `low` for a question about one named artifact or
 folder.
 
-**Phase 1 at `low` is capped at 6 web queries and fetches combined**, above the 3-query floor and
-below the doubled minimums. For a single named artifact or folder, read it directly first (`Read`,
+**Phase 1 at `low` is capped at 6 web queries and fetches combined**, enough for primary
+grounding without broad expansion. For a single named artifact or folder, read it directly first (`Read`,
 `Glob`, `Grep`, or a listing) and let what it shows choose the queries; local reads do not count
 against the cap. A claim still short of its sources at the cap is a gap named in the artifact, not
 a reason to search on.
@@ -193,7 +193,7 @@ Four numbers in the disciplines are settings (key contract: `${CLAUDE_PLUGIN_ROO
 | `research_recency_standard_days` | 30 | `${user_config.research_recency_standard_days}` | recency window, standard library, tool, CLI or API |
 | `research_recency_guide_days` | 90 | `${user_config.research_recency_guide_days}` | recency window, tool- or vendor-specific architecture guide |
 
-A literal unexpanded token is unset. A value that is not a whole number of 1 or more is named with its file or `userConfig`, key and value, and that layer is dropped: a valid higher layer still wins, else the default. Report one line, e.g. `research config: corroborators 2 (default); recency 14/30/90 days (default)`, naming the layer behind any other value. A dispatched researcher takes the envelope's `Research config:` line; without it, it resolves the keys as above. The key sets the base floor only: discipline 8's doubled minimum and the single-source exception stand, each claim keeps one primary, and HIGH still needs three Tier 0/1 pools (criterion 7).
+A literal unexpanded token is unset. A value that is not a whole number of 1 or more is named with its file or `userConfig`, key and value, and that layer is dropped: a valid higher layer still wins, else the default. Report one line, e.g. `research config: corroborators 2 (default); recency 14/30/90 days (default)`, naming the layer behind any other value. A dispatched researcher takes the envelope's `Research config:` line; without it, it resolves the keys as above. The key sets the base floor only: discipline 8's per-side coverage and the single-source exception stand, each claim keeps one primary, and HIGH still needs three Tier 0/1 pools (criterion 7).
 
 ## Pre-dispatch envelope and baseline
 

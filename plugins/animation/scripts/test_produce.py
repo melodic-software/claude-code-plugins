@@ -1,3 +1,4 @@
+# test-scope: plugins/animation/styles/*
 import json
 import subprocess
 import sys

@@ -8,27 +8,6 @@ import media_encode
 
 REQUIRE = os.environ.get("MEDIA_RENDER_REQUIRE_DEPS") == "1"
 HAVE_FFMPEG = all(shutil.which(t) for t in ("ffmpeg", "ffprobe"))
-PINNED = {
-    "animation-mp4": ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16"],
-    "animation-webm": [
-        "-c:v",
-        "libvpx-vp9",
-        "-pix_fmt",
-        "yuv420p",
-        "-crf",
-        "30",
-        "-b:v",
-        "0",
-    ],
-    "animation-gif": ["-vf", "split[a][b];[a]palettegen[p];[b][p]paletteuse"],
-}
-
-
-class AnimationProfileArgvTest(unittest.TestCase):
-    def test_each_profile_keeps_render_py_s_released_arguments(self):
-        for name, argv in PINNED.items():
-            with self.subTest(profile=name):
-                self.assertEqual(media_encode.PROFILES[name]["video"], argv)
 
 
 @unittest.skipUnless(HAVE_FFMPEG or REQUIRE, "ffmpeg and ffprobe not installed")

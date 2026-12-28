@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json .github/scripts/lib/github-test-helpers.mjs
+// test-scope: .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json .github/scripts/lib/github-test-helpers.mjs
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -77,21 +77,13 @@ async function runMain(files, github, envExtra) {
     ...["body", "discussion", "files", "denied", "actors"].map((n) => join(dir, n)),
     HEAD,
   ];
-  const chunks = [];
-  const origWrite = process.stdout.write.bind(process.stdout);
-  process.stdout.write = (chunk) => {
-    chunks.push(String(chunk));
-    return true;
-  };
-  try {
-    const code = await main(argv, {
-      env: { GITHUB_REPOSITORY: REPO, BASE_SHA: BASE, PATH_HOLDS: "true", ...envExtra },
-      github,
-    });
-    return { code, out: chunks.join("") };
-  } finally {
-    process.stdout.write = origWrite;
-  }
+  const lines = [];
+  const code = await main(argv, {
+    env: { GITHUB_REPOSITORY: REPO, BASE_SHA: BASE, PATH_HOLDS: "true", ...envExtra },
+    github,
+    log: (line) => lines.push(line),
+  });
+  return { code, out: lines.join("\n") };
 }
 
 test("liftersOf refuses to carry across a configured carry-refuses glob and when unread", async () => {

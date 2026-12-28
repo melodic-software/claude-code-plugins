@@ -99,6 +99,7 @@ if grep -q 'uses: \$/\.github/actions/check-commit-delta' "$WORKFLOW" &&
   grep -q 'workflow: pr-test-platforms\.yml' "$WORKFLOW" &&
   grep -q "github\.event_name != 'schedule' || needs\.check-delta\.outputs\.should-run == 'true'" "$WORKFLOW" &&
   grep -Fq "!cancelled() && needs.select-tests-windows.result == 'success' && needs.select-tests-windows.outputs.run-windows == 'true'" "$WORKFLOW" &&
+  grep -Fq "!cancelled() && needs.select-tests-windows.result == 'success' && github.event_name == 'pull_request' && needs.select-tests-windows.outputs.run-hook-budget-windows == 'true'" "$WORKFLOW" &&
   grep -Fq "!cancelled() && needs.select-tests-windows.result == 'success' && needs.select-tests-windows.outputs.run-macos == 'true'" "$WORKFLOW"; then
   ok "live: pr-test-platforms.yml guards scheduled runs with check-commit-delta and keeps downstream platform lanes running when check-delta is skipped"
 else

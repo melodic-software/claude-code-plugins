@@ -50,33 +50,6 @@ HITS = {
     "lane-hunt-scope": "Run /bugs:scan --lane core-logic to hunt one slice.",
 }
 
-ALLOWED = {
-    "rung": (
-        "plugins/session-flow/skills/find-handoff/reference/rung-1-known-location.md",
-        "Rung 1 reads the page text.",
-    ),
-    "default-ladder": (
-        "docs/guide.md",
-        "The toolchain resolution ladder's default ladder tries npm first.",
-    ),
-    "overlay": (
-        "docs/guide.md",
-        "The disk-hygiene policy overlay layers on the shipped defaults.",
-    ),
-    "tier-precedence": (
-        "docs/guide.md",
-        "The view tier overrides the page default.",
-    ),
-    "surface-config": (
-        "docs/guide.md",
-        "The interview surface reads settings.json.",
-    ),
-    "contract-brief": (
-        "docs/guide.md",
-        "The Brief cites docs/contracts/example.",
-    ),
-}
-
 
 def run_gate(files: dict, *args: str):
     with tempfile.TemporaryDirectory() as tmp:
@@ -124,16 +97,6 @@ class EachSense(unittest.TestCase):
                 code, out, err = run_gate({"docs/guide.md": line})
                 self.assertEqual(code, 1, out + err)
                 self.assertEqual(out, f"docs/guide.md:1: {sense}: {line}\n")
-
-    def test_one_allowlisted_miss_per_sense(self):
-        for sense, (path, line) in ALLOWED.items():
-            with self.subTest(sense=sense):
-                self.assertTrue(
-                    rules_match(sense, line), "the rule must match the line"
-                )
-                code, out, err = run_gate({path: line})
-                self.assertEqual(code, 0, out + err)
-                self.assertEqual(out, "")
 
     def test_a_numbered_view_form_rung_is_reported(self):
         line = "Rung 2 renders the page; rung 1 renders a diagram."

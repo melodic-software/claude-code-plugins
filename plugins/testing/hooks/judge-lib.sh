@@ -332,8 +332,12 @@ judge::run() {
     return 0
   fi
   sys="$(cat "$HOOK_DIR/test-judge-prompt.md" 2>/dev/null)"$'\n\n'"$(judge::section1)"
+  local started_at deadline_at
+  judge::now
+  read -r started_at deadline_at < <(jq -rn --argjson now "$NOW" --argjson span "$t" '[($now | todateiso8601), (($now + $span) | todateiso8601)] | @tsv' 2>/dev/null || printf '\t\n')
   prompt="Judge these test blocks in $file (block <ordinal> <start>-<end> <name>):"$'\n'"$(sed -n 's/^[^ ]* /block /p' <<<"$keys")"
   [[ -z "$hint" ]] || prompt+=$'\n'"Changed lines in this file, a hint to where the new tests are: $hint"
+  prompt+=$'\n'"Time and budget limit: started_at=${started_at:-unknown}${deadline_at:+, deadline_at=${deadline_at}} (${t}s ceiling, \$${budget} spend cap for ${n} block(s)); bound cross-file reads so you emit your complete JSON verdict before cutoff."
   if [[ "$sys" != *"## 1. "* ]]; then
     rc="the judge prompt or test-value section 1 is missing"
   elif [[ ! -r "$HOOK_DIR/judge-verdicts.jq" ]]; then

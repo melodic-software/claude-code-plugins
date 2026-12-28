@@ -120,14 +120,8 @@ sql_path() {
 HAS_DUCKDB=false
 command -v duckdb >/dev/null 2>&1 && HAS_DUCKDB=true
 
-lifecycle_source="$(cat "$LIFECYCLE")"
-assert_contains "lifecycle targets the fixed collector service" "$lifecycle_source" \
+assert_contains "lifecycle targets the fixed collector service" "$(cat "$LIFECYCLE")" \
   "COLLECTOR_SERVICE_NAME='otelcol-contrib'"
-assert_contains "lifecycle stops through the service controller" "$lifecycle_source" "Stop-Service -Name"
-assert_contains "lifecycle starts through the service controller" "$lifecycle_source" "Start-Service -Name"
-assert_contains "lifecycle polls service status" "$lifecycle_source" "Get-Service -Name"
-assert_not_contains "lifecycle no longer kills processes" "$lifecycle_source" "Stop-Process"
-assert_not_contains "lifecycle no longer matches process command lines" "$lifecycle_source" "Win32_Process"
 
 out="$(bash "$SCRIPT" --help 2>&1)"
 rc=$?

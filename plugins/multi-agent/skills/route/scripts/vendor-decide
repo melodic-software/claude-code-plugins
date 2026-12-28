@@ -3,7 +3,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from './lib/args.mjs'
-import { die, parseUtcDate } from './lib/common.mjs'
+import { die, parseUtcDate } from './lib/route-domain.mjs'
 import { assembleDecision, buildRoutingOffDecision } from './lib/decision.mjs'
 import { loadSettings, readDefaults } from './lib/inputs.mjs'
 

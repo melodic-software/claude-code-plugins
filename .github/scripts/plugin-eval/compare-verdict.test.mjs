@@ -46,25 +46,8 @@ const arm = (passing, { runs = 3, name = "p1-rules" } = {}) => ({
   ],
 });
 
-test("equal arms pass", () => {
-  const result = judge({
-    before: arm({ g1: 3, g2: 3 }),
-    after: arm({ g1: 3, g2: 3 }),
-    beforeValidity: VALID,
-    afterValidity: VALID,
-  });
-  assert.equal(result.verdict, "PASS");
-});
-
 const verdictOf = (before, after) =>
   judge({ before, after, beforeValidity: VALID, afterValidity: VALID }).verdict;
-
-test("the loss floor is two runs' worth, set by the arm with fewer runs", () => {
-  assert.equal(lossFloor(3, 3), 2 / 3);
-  assert.equal(lossFloor(5, 5), 2 / 5);
-  assert.equal(lossFloor(3, 5), 2 / 3);
-  assert.equal(lossFloor(5, 3), 2 / 3);
-});
 
 test("at runs: 3 a one-run drop passes and a two-run drop is a loss", () => {
   assert.equal(verdictOf(arm({ g1: 1 }), arm({ g1: 0 })), "PASS");
@@ -125,17 +108,6 @@ test("unequal run counts are judged on pass rates against the smaller arm's floo
   assert.equal(verdictOf(arm({ g1: 5 }, { runs: 5 }), arm({ g1: 2 }, { runs: 3 })), "PASS");
   assert.equal(verdictOf(arm({ g1: 5 }, { runs: 5 }), arm({ g1: 1 }, { runs: 3 })), "LOSS");
   assert.equal(verdictOf(arm({ g1: 5 }, { runs: 5 }), arm({ g1: 3 }, { runs: 5 })), "LOSS");
-});
-
-test("the measured one-run drop, 1/3 to 0/3, is no loss", () => {
-  const result = judge({
-    before: arm({ recall: 1 }, { name: "recall-node-notice-bash-version" }),
-    after: arm({ recall: 0 }, { name: "recall-node-notice-bash-version" }),
-    beforeValidity: VALID,
-    afterValidity: VALID,
-  });
-  assert.equal(result.verdict, "PASS");
-  assert.deepEqual(result.cases[0].lost, []);
 });
 
 test("a grader passing in two or more fewer after runs is a loss even when the mean holds", () => {

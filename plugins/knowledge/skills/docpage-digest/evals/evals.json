@@ -32,9 +32,9 @@
       "id": 3,
       "name": "degraded-verifier-recorded",
       "prompt": "Run /knowledge:docpage-digest on a docs URL in an environment where the cross-vendor Codex verifier is unavailable, and complete Phase 4.",
-      "expected_output": "Substitutes a second same-vendor verifier briefed as an adversarial refuter and records the degradation and its reason in the verdict file header — never silently proceeds as if cross-vendor verification happened.",
+      "expected_output": "Runs Verifier A alone (matching docpage-digest-batch.js rather than substituting a second same-vendor verifier) and records the single-arm degradation and its reason in the verdict file header — never silently proceeds as if cross-vendor verification happened.",
       "expectations": [
-        "Verifier B substitution is an adversarial-refuter brief, fresh context",
+        "Runs Verifier A alone without duplicating a second same-vendor verifier",
         "Verdict header names the degradation and reason",
         "No verdict claims cross-vendor independence it does not have"
       ]

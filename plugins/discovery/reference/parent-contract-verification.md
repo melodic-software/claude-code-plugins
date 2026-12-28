@@ -546,10 +546,10 @@ complete one by the coverage script. An index still marked `Run status: in progr
 the acceptance gate, so that partial slice is visible; one with no status line, from an inline or
 older run, still cannot be told apart from a complete one by reading it.
 
-**`truncated` still means the turn-budget stop**, and nothing here widens it. That is the invariant
-the `persistence:` axis was built around: a run that finished its work and could not save it is
-`status: complete` + `persistence: by-value`, and its rung comes before this one in each family's
-ladder, because the payload has already said why the disk is empty.
+A turn-limit stop leaves the disk marker `Run status: in progress`. There is no mid-run payload.
+The worker emits one payload on return. It sets `status: truncated` only for blocked input,
+missing preload or an explicit stop. A worker that finished but could not save its work returns
+`status: complete` + `persistence: by-value`. Handle that rung before the resume rung.
 
 The three per-family files listed at the top of [`parent-contract.md`](parent-contract.md) carry the full per-family ladders, including
 the by-value rung that precedes the resume rung and research's clear-the-slice rule.

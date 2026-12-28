@@ -1,13 +1,14 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles/package.json
+// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../lib/github-test-helpers.mjs";
+import { copyRuleBundle, RULE_BUNDLE_DIR } from "../pr-merge/rule-bundle.fixture.mjs";
 import { PULL_REQUEST_ANSWERS } from "./pull-request-answers.fixture.mjs";
 import {
   resolveQueueHoldOptions,
@@ -18,8 +19,6 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
-const MERGE_HOLDS = path.join(ROOT, ".github/scripts/pr-merge/merge-holds.mjs");
-const HOLD_PATH_CLASSES = path.join(ROOT, ".github/scripts/pr-merge/hold-path-classes.json");
 const SHA = "a".repeat(40);
 const APP_ID = "42001";
 
@@ -63,11 +62,7 @@ function seedFixture({
   if (!omitMergeHolds) {
     const dest = path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs");
     if (mergeHoldsSource === null) {
-      copyFileSync(MERGE_HOLDS, dest);
-      copyFileSync(
-        HOLD_PATH_CLASSES,
-        path.join(baseConfig, ".github/scripts/pr-merge/hold-path-classes.json"),
-      );
+      copyRuleBundle(path.join(baseConfig, RULE_BUNDLE_DIR));
     } else {
       writeFileSync(dest, mergeHoldsSource);
     }

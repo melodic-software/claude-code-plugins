@@ -31,8 +31,8 @@ import yaml_subset
 from hygiene_lib import plan_preview as _plan_preview
 from hygiene_lib import state_io as _state_io
 from hygiene_lib._runtime import activate_facade, bind_facade
-from hygiene_lib.cli_handlers import build_parser as _build_parser
-from hygiene_lib.cli_handlers import (
+from hygiene_lib.cli_commands import build_parser as _build_parser
+from hygiene_lib.cli_commands import (
     handle_catalog_command,
     handle_handoff_verify_command,
     handle_inventory_command,

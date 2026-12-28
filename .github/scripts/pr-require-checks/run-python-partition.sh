@@ -61,7 +61,7 @@ declare -A xdist_flags=()
 while IFS= read -r suite; do
   [[ -n "$suite" ]] || continue
   case "$suite" in
-    plugins/session-flow/scripts/tests/test_save_point.* | plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.*)
+    plugins/playwright/skills/demo-video/scripts/test_demo_video.py | plugins/session-flow/scripts/tests/test_save_point.* | plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.*)
       xdist_suites+=("$suite")
       xdist_flags["$suite"]="-n auto --dist worksteal"
       ;;

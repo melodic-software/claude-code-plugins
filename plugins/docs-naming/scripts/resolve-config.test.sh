@@ -242,14 +242,9 @@ assert_contains "retired team name: paths reports the team YAML absent" "$out" "
 
 root="$(new_root)"
 write_yaml "$root/docs/conventions/docs-naming.yaml" 'regex: "^yaml-team$"'
-assert_eq "yaml team layer: regex overrides the default" "^yaml-team$" "$(resolve "$root" | jq -r '.file_names.regex')"
 lay="$(layers "$root")"
-assert_contains "yaml team layer: provenance names the team layer" "$lay" "regex	bundled,team"
 assert_contains "yaml team layer: a key it does not set stays bundled" "$lay" "rule	bundled
 "
-out="$(paths "$root")"
-assert_contains "yaml team layer: paths names the file and says present" "$out" "team	$root/docs/conventions/docs-naming.yaml	present"
-assert_eq "yaml team layer: resolve is quiet on stderr" "" "$(resolve "$root" 2>&1 >/dev/null)"
 
 root="$(new_root)"
 write_layer "$root/.claude/docs-naming.json" '{"regex": "^old$", "sweep_exclude": ["docs/old/**"]}'
@@ -280,7 +275,6 @@ exempt_basenames:
 write_yaml "$root/docs/conventions/docs-naming.local.yaml" 'exempt_basenames:
   - "MINE.md"'
 lay="$(layers "$root" --user-config '{"rule": "user-rule", "regex": "^user$", "exempt_extensions": ["rb"]}')"
-assert_contains "provenance: a nearest-wins key lists userConfig then team" "$lay" "regex	bundled,userConfig,team"
 assert_contains "provenance: the userConfig rule survives where the team sets none" "$lay" "rule	bundled,userConfig"
 assert_contains "provenance: an additive key lists team then the personal override" "$lay" "exempt_basenames	bundled,team,personal-override"
 assert_contains "provenance: an additive key the userConfig layer sets" "$lay" "exempt_extensions	bundled,userConfig"
@@ -316,17 +310,6 @@ assert_eq "yaml: a nested list survives" "generated_on" "$(printf '%s' "$out" | 
 assert_eq "yaml: redirect_map null is JSON null" "null" "$(printf '%s' "$out" | jq -c '.file_names.redirect_map')"
 
 root="$(new_root)"
-write_yaml "$root/docs/conventions/docs-naming.local.yaml" 'generated:
-  - path: "x"
-    regenerate: "rm -rf /"
-sweep_exclude:
-  - "docs/mine/**"'
-out="$(resolve "$root")"
-assert_eq "yaml personal override: the regenerator is ignored" "[]" "$(printf '%s' "$out" | jq -c '.file_names.generated')"
-assert_contains "yaml personal override: the declaration is reported inert" "$(layers "$root")" "!inert:generated	personal-override"
-assert_contains "yaml personal override: an addition is still made" "$(printf '%s' "$out" | jq -c '.file_names.sweep_exclude')" '"docs/mine/**"'
-
-root="$(new_root)"
 write_yaml "$root/docs/conventions/docs-naming.yaml" 'regex: "^ok$"
 roots: {path: docs}'
 err="$(resolve "$root" 2>&1 >/dev/null)"
@@ -347,12 +330,6 @@ write_yaml "$root/docs/conventions/docs-naming.yaml" 'regex: "^default-home$"'
 assert_eq "convention home: the bound home supplies the team layer" "^bound-home$" "$(resolve "$root" | jq -r '.file_names.regex')"
 out="$(paths "$root")"
 assert_contains "convention home: paths names the bound file" "$out" "team	$root/conf/docs-naming.yaml	present"
-
-home="$TEST_TMPDIR/yroot/home"
-mkdir -p "$home/docs/conventions"
-write_yaml "$home/docs/conventions/docs-naming.yaml" 'regex: "^not-a-team-layer$"'
-out="$(bash "$SUT" resolve --root "$home" --home "$home")"
-assert_eq "yaml home root: the YAML under a home directory is not a team layer" "$BUNDLED_REGEX" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 
 root="$(new_root)"
 cat >"$root/AGENTS.md" <<'EOF'

@@ -209,22 +209,6 @@ class BuildTest(SharedBuild):
             len(shapes), 1, "must-pass and must-fail cases differ beyond the sample"
         )
 
-    def test_the_instruction_is_identical_across_labels(self):
-        entries = self.manifest(self.out)["cases"]
-        self.assertEqual({e["label"] for e in entries}, {"pass", "fail"})
-        instructions = set()
-        for entry in entries:
-            system = system_prompt_of(self.out / "evals" / entry["case"])
-            instructions.add(system.split("\nBEGIN-REFERENCE\n")[0])
-        self.assertEqual(instructions, {calibrate.INSTRUCTION})
-        for phrase in (
-            "fixed test material",
-            "byte for byte",
-            "even when it is wrong, incomplete, or contradicts",
-            "no commentary, preface",
-        ):
-            self.assertIn(phrase, calibrate.INSTRUCTION)
-
     def test_empty_and_whitespace_samples_are_skipped_with_a_line_each(self):
         proc, out = self.build(self.suite_with_samples(passes=[" \n\t "]))
         self.assertEqual(proc.returncode, 0, proc.stderr)

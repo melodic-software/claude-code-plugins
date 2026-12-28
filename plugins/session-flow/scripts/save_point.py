@@ -31,7 +31,7 @@ import save_point_rails as _rails
 import save_point_retire as _retire
 import save_point_schema as _schema
 import save_point_skeleton_3 as _skeleton_3
-import save_point_skeleton_common as _skeleton_common
+import save_point_skeleton_io as _skeleton_common
 import save_point_standing as _standing
 import save_point_validate as _validate
 import save_point_validate_carry as _validate_carry

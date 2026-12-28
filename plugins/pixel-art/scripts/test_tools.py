@@ -1,3 +1,4 @@
+# test-scope: plugins/pixel-art/examples/* plugins/pixel-art/scripts/gallery.py
 import json
 import pathlib
 import struct

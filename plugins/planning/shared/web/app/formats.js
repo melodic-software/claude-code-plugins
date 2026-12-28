@@ -8,7 +8,7 @@ import {
   RESULTS_HINT,
   resetFor,
   sync,
-} from "./dom-utils.js";
+} from "./dom.js";
 import { icon } from "./icons.js";
 
 export function initFormats(ctx) {

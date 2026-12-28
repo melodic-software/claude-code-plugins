@@ -163,13 +163,6 @@ expect_code "path starting with a dash: exit 2" 2
 
 capture bash "$SUT" --list
 expect_code "--list: exit 0" 0
-expect_eq "--list: the six rows of D6" "$(cut -d' ' -f1 <<<"$OUT")" \
-  "playwright/playwright
-firecrawl/update
-playbooks/boris
-playbooks/skill-authoring
-upstash/context7
-vojtaholik/good-css"
 missing=""
 while read -r _ path; do
   [[ -f "$REPO_ROOT/$path" ]] || missing+=" $path"

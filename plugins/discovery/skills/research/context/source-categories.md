@@ -1,7 +1,8 @@
 # Source categories: what to reach for, and what it is good for
 
-Phase 1 launches ≥3 queries across ≥3 of these categories. The categories are stable; the tools that
-serve them are not, which is the point of naming categories rather than tools.
+Phase 1 selects source categories that directly ground the topic across independent retrieval paths.
+The categories are stable; the tools that serve them are not, which is the point of naming
+categories rather than tools.
 
 ## Discover your tools first, never assume a fixed set
 
@@ -37,6 +38,6 @@ per `<plugin-root>/reference/docs-lookup-procedure.md`, not a category skipped.
 ## Category diversity is the mechanism, not a quota
 
 Three citations produced by three synthesis tools reading the same three blogs is **one** Tier-2
-source, not three. The per-phase tool-type minimum and the cross-phase 4+ minimum exist because
-consensus across *independent* retrieval paths is what makes agreement evidence; the same path run
-three times only makes it louder.
+source, not three. Reaching independent source categories matters because consensus across
+*independent* retrieval paths is what makes agreement evidence; the same path run three times only
+makes it louder, without imposing a fixed tool-type quota.

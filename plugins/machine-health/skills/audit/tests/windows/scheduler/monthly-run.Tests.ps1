@@ -24,6 +24,11 @@ if ($args[0] -eq '--version') {
     exit 0
 }
 $args | ConvertTo-Json | Set-Content -LiteralPath 'shim-args.json'
+@{
+    started_at = $env:MACHINE_HEALTH_STARTED_AT_UTC
+    deadline   = $env:MACHINE_HEALTH_DEADLINE_UTC
+    timeout_s  = $env:MACHINE_HEALTH_TIMEOUT_SECONDS
+} | ConvertTo-Json | Set-Content -LiteralPath 'shim-env.json'
 Set-Content -LiteralPath 'shim-pid.txt' -Value $PID
 $fresh = { New-Item -ItemType Directory -Force -Path 'state' | Out-Null
     @{ run_id = (Get-Date).ToString('o'); hostname = 'TESTHOST' } | ConvertTo-Json |
@@ -408,6 +413,17 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
         $r.Status.ok | Should -BeTrue
         $r.Status.cli_version | Should -BeNullOrEmpty
         $r.Status.duration_ms | Should -BeGreaterOrEqual 0
+    }
+
+    It 'exports MACHINE_HEALTH_* deadline environment variables to claude' {
+        $r = Invoke-Wrapper 'ok' -TimeoutSeconds 1800
+        $r.Status.ok | Should -BeTrue
+        $raw = Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-env.json')
+        $raw | Should -Match '"started_at"\s*:\s*"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"'
+        $raw | Should -Match '"deadline"\s*:\s*"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"'
+        $shimEnv = $raw | ConvertFrom-Json
+        (([DateTime]$shimEnv.deadline) - ([DateTime]$shimEnv.started_at)).TotalSeconds | Should -Be 1800
+        $shimEnv.timeout_s | Should -Be '1800'
     }
 
     It 'records capped false and null duration_ms when pre-flight fails before starting claude' {

@@ -116,7 +116,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     }
   }
   const options: Options = {
-    stepCheck: bool('observer_step_check', true),
+    stepCheck: bool('observer_step_check', false),
     turnEndCheck: bool('observer_turn_end_check', false),
     stepEvery: int('observer_step_every', CHECK_EVERY, 1),
     clearAfterPrompts: int('observer_clear_after_prompts', CLEAR_AFTER_PROMPTS, 1),

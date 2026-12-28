@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
 # shellcheck source=lib/plugin-hook-assets.sh
 . "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
-base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000" pre_commit_mode=enforce reported=0
+base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000" pre_commit_mode=enforce reported=0 report_only_runs=1
 parts_host_ms="46 40 0.97" share_commit="0.29 0.28 0.43" share_push="0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
 case "$(uname -s 2>/dev/null)" in
@@ -94,7 +94,7 @@ checkout does not have, or a missing standards checkout. Otherwise that is a war
                                         [--standards <dir>]
 
 From another repository's CI, with this repository checked out at <plugins>, the tools
-check-plugins/action.yml installs on PATH, and the standards tree to time at <standards>:
+check-hook-budget-linux/action.yml installs on PATH, and the standards tree to time at <standards>:
 
   bash <plugins>/scripts/check-git-hook-time-budget.sh --standards <standards>
 
@@ -118,7 +118,9 @@ check-plugins/action.yml installs on PATH, and the standards tree to time at <st
   --pre-commit-mode <enforce|report>
                    enforce (default) fails when pre-commit exceeds its scaled budget;
                    report prints the full timing table and notice without failing pre-commit
-                   on budget overage (missing standards, tool errors, and pre-push still fail)
+                   on budget overage (missing standards, tool errors, and pre-push still fail).
+                   Entries that only feed that notice run once and are not timed again; a
+                   shipped or excluded entry, judged on its own, keeps --runs
   --scope-only     time nothing: print applies=true or applies=false on stdout (the
                    form GITHUB_OUTPUT takes), every other line on stderr
 
@@ -267,7 +269,7 @@ if ((! force)); then
   (cd "$ROOT" && gate_entry::require_base "$base" "GIT HOOK TIME BUDGET: base $base is not a commit in this clone.")
   records="$(mktemp)" || exit 2
   trap 'rm -f "$records"' EXIT
-  watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list" "$ci_list" .github/actions/pr-require-checks/check-hook-budget-windows/action.yml .github/scripts/pr-require-checks/run-hook-time-budget.sh)
+  watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list" "$ci_list" .github/actions/pr-require-checks/check-hook-budget-linux/action.yml .github/actions/pr-require-checks/check-hook-budget-windows/action.yml .github/scripts/pr-require-checks/resolve-linux-hook-budget-scope.sh .github/scripts/pr-require-checks/run-hook-time-budget.sh)
   for c in "${configs[@]:1}"; do
     plugin="${c%/git-hooks/*}"
     [[ "$plugin" != "$c" ]] || continue
@@ -655,11 +657,31 @@ judge_shipped() {
   again+=("$a $b $c $us $name")
 }
 
+report_only() { [[ "$1" == pre-commit && "$pre_commit_mode" == report ]]; }
+
+shipped_here() { [[ "$1" == plugins/* ]] && { ((has_remotes)) || [[ -n "${ci_only[$2]:-}" || (-n "$3" && -n "${ci_only[${3#*:}]:-}") ]]; }; }
+
+unit_runs() {
+  local ev=$1 c cfg name grp
+  if report_only "$ev"; then
+    for ((c = $2; c < $3; c++)); do
+      IFS=$'\037' read -r cfg _ name _ _ _ grp _ <<<"${rows[c]}"
+      if excluded_here "$ev" "$name" "$grp" || shipped_here "$cfg" "$name" "$grp"; then
+        printf '%s' "$runs"
+        return
+      fi
+    done
+    printf '%s' "$report_only_runs"
+  else
+    printf '%s' "$runs"
+  fi
+}
+
 time_rows() {
-  local a=$1 b=$2 c cfg name runner kind val args globs excludes t0
-  shift 2
+  local times=$1 a=$2 b=$3 c cfg name runner kind val args globs excludes t0
+  shift 3
   for ((c = a; c < b; c++)); do : >"$fx/.git/m$c.us" && : >"$fx/.git/m$c.rc" && : >"$fx/.git/m$c.log"; done
-  for _ in $(seq 1 "$runs"); do
+  for _ in $(seq 1 "$times"); do
     [[ -z "$tree" ]] || { g read-tree "$tree" && g checkout-index -a -f; }
     for ((c = a; c < b; c++)); do
       IFS=$'\037' read -r cfg _ name runner kind val _ _ _ args globs excludes _ <<<"${rows[c]}"
@@ -674,7 +696,7 @@ time_again() {
   local row a b c first name us rc
   for row in "${again[@]}"; do
     read -r a b c first name <<<"$row"
-    time_rows "$a" "$b" "$@"
+    time_rows "$runs" "$a" "$b" "$@"
     us="$(median <"$fx/.git/m$c.us")"
     if ((us > limit_us)); then
       over=1
@@ -752,7 +774,7 @@ time_total_again() {
   slow_us=0
   for row in "${units[@]}"; do
     IFS=$'\037' read -r a b parallel first at outcome counted_rows name lane <<<"$row"
-    time_rows "$a" "$b" "$@"
+    time_rows "$runs" "$a" "$b" "$@"
     IFS=' ' read -r -a parts <<<"$counted_rows"
     us="$(unit_time "$parallel" "${parts[@]}")" || exit 2
     echo "  $name timed again: $(secs "$us")"
@@ -778,7 +800,7 @@ entry_file() {
 time_hook() {
   local ev=$1 what=$2 repo=$3 line cfg e name kind val grp piped gpar g2 top_grp lane total=0 sum_total=0 slow="" slow_us=0 slow_at="" tree="" push_ref
   local i j k n us unit_us unit_name unit_at part_us ex shipped lenient limit_us parallel
-  local desk_ms=$desk_commit_ms ratio=$ratio_commit
+  local desk_ms=$desk_commit_ms ratio=$ratio_commit reported_runs=""
   [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
   limit_us="$(limit_of "$ratio")"
   local -a rows=() again=() units=() total_entries=() parts
@@ -786,7 +808,8 @@ time_hook() {
   [[ "$repo" == "$fx" ]] && tree="$(g write-tree)"
   push_ref="refs/heads/hook-budget-check $(git -C "$repo" rev-parse HEAD) refs/heads/hook-budget-check $zero"
   echo
-  echo "$ev ($what), median of $runs run(s) per entry; a piped group runs its members in order on one staged state:"
+  report_only "$ev" && reported_runs=", $report_only_runs for an entry that is only reported"
+  echo "$ev ($what), median of $runs run(s) per entry${reported_runs}; a piped group runs its members in order on one staged state:"
   for line in "${jobs[@]}"; do
     IFS=$'\037' read -r _ e _ <<<"$line"
     [[ "$e" == "$ev" ]] && rows+=("$line")
@@ -803,7 +826,7 @@ time_hook() {
         j=$((j + 1))
       done
     fi
-    time_rows "$i" "$j" "$@"
+    time_rows "$(unit_runs "$ev" "$i" "$j")" "$i" "$j" "$@"
     if ((j - i > 1)); then
       if ((gpar == 1)); then
         echo "  group ${grp##*:} (parallel):"
@@ -818,9 +841,7 @@ time_hook() {
       ex=0
       shipped=0
       excluded_here "$ev" "$name" "$g2" && ex=1
-      if [[ "$cfg" == plugins/* ]] && { ((has_remotes)) || [[ -n "${ci_only[$name]:-}" || (-n "$g2" && -n "${ci_only[${g2#*:}]:-}") ]]; }; then
-        shipped=1
-      fi
+      shipped_here "$cfg" "$name" "$g2" && shipped=1
       lenient=$((ex || shipped))
       ((standards_only)) && lenient=0
       judge_entry "$k" "$name" "$ev" "$lenient"
@@ -867,7 +888,7 @@ time_hook() {
     echo "  no entry ran"
     return
   fi
-  if ((total > limit_us)) && [[ -z "$tracer" || "$tracer" == 0 ]]; then
+  if ((total > limit_us)) && ! report_only "$ev" && [[ -z "$tracer" || "$tracer" == 0 ]]; then
     time_total_again "$@"
   fi
   printf '  %-48s %9s  %7s\n' total "$(secs "$total")" "$(in_s "$total")"
@@ -880,7 +901,7 @@ time_hook() {
   if [[ -n "$tracer" && "$tracer" != 0 ]]; then
     echo "  not judged: a tracer (pid $tracer) slows every syscall"
   elif ((total > limit_us)); then
-    if [[ "$ev" == pre-commit && "$pre_commit_mode" == report ]]; then
+    if report_only "$ev"; then
       reported=1
       echo "NOTICE: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }')); slowest entry: $slow at $(secs "$slow_us") ($slow_at) (report mode; see lib/references/check-placement.md)."
     else

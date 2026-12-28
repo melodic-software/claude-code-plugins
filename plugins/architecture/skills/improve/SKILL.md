@@ -49,7 +49,7 @@ The scan-present-pick process generalizes across improvement **lenses**. Each le
 
 Whether the files that change together live together is a separate skill, `/architecture:improve-layout`.
 
-This finds existing friction. It does not plan new work, apply mechanical code-level tidyings, enforce rules on a diff, or review changes before a PR. Those are separate concerns handled by planning, tidying, rule-enforcement, and review tools respectively (see "Composition").
+This finds existing friction. It does not plan new work, apply mechanical code-level tidyings, enforce rules on a diff, or review changes before a PR. Those are separate concerns handled by planning, tidying, rule-enforcement, and review tools respectively (see "Related").
 
 ## Actions
 
@@ -68,7 +68,7 @@ A new improvement lens (e.g. `coupling`, `testability`, dependency-direction rev
 
 - `actions/<lens>.md`. The lens playbook (phases, gates, output shape)
 - `research/<lens>/`. Reference for that lens, loaded only when its action runs (per-action progressive disclosure)
-- in this file: the `argument-hint` and the **Arguments.** line, the `description` trigger phrases, the `metadata.summary`, the Purpose paragraph, one row in the Actions table, one row per new reference file in the reference index, and a Composition row and a `## Next` bullet when the lens hands on to another skill
+- in this file: the `argument-hint` and the **Arguments.** line, the `description` trigger phrases, the `metadata.summary`, the Purpose paragraph, one row in the Actions table, one row per new reference file in the reference index, and a `## Related` bullet and a `## Next` bullet when the lens hands on to another skill
 - the plugin's `.claude-plugin/plugin.json` `description`, and its `README.md` lens paragraphs and usage block
 
 This skill's `scripts/lens-roster.test.sh` fails when a file in `actions/` has no Actions-table row or no `argument-hint` entry.
@@ -101,19 +101,6 @@ The lens playbooks and the shared steps write the plugin root as `<plugin-root>`
 - **Does not brainstorm a rough problem.** This skill hunts architecture friction on its own lenses; open-ended "how could we approach X" divergence is a brainstorming concern
 - **Does not render another repository's files to HTML** until this lane is wired through the rendered-views escape helper. A scan of a repository that is not the user's own delivers the durable candidate artifact and says in one line why no page was produced (`actions/deepening.md`, Phase 2)
 
-## Composition
-
-Graceful degradation: where a named step below is not available in the consuming project, inline the equivalent work in this session instead of blocking on it.
-
-| When | Then | How |
-|------|------|-----|
-| A debugging pass finds an architectural root cause | Run this skill's deepening lens | Structured deepening review of the affected module |
-| A candidate shape is agreed | Hand off to `/planning:design` (if enabled), whose handoff carries the shape into the plan; else summarize the agreed shape for design and planning | Consumes the `agreed-shape` entry from the candidate artifact (see `actions/deepening.md`) |
-| During the interview loop | Maintain resolved project vocabulary | Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool when available in the current session; otherwise update an existing consumer-declared glossary in its own shape |
-| Post-improvement | Review the implemented changes with the project's review tool | Standard diff review |
-| The boundaries lens wrote a findings file | Offer `/corrections:codify findings <file>` (if enabled); never run it unasked | Without it, the report states each confirmed rule and the architecture test it calls for (`actions/boundaries.md`, Phase 4) |
-| The user accepts a conventions-lens proposal | Route it by kind: a boundary rule into the architecture concern file's `## Boundary rules` section; a divergence to `/corrections:codify` (if enabled); a paved-path entry to `/discipline:reuse-or-replace` (if enabled), which writes it after its own yes | Without the routed skill, the report carries the description or the draft (`actions/conventions.md`, Phase 4) |
-
 ## Next
 
 - A deepening candidate's shape is agreed: /planning:plan.
@@ -127,6 +114,7 @@ Graceful degradation: where a named step below is not available in the consuming
 - Cross-dimension improvement hunt: /improvement:find.
 - Curate domain vocabulary during interview: /domain-driven-design:ubiquitous-language.
 - Paved-path convention proposal: /discipline:reuse-or-replace.
+- Hand off agreed shapes to `/planning:design` (if enabled) and confirmed boundary findings to `/corrections:codify` (if enabled); where any collaborator is disabled, summarize or inline its step rather than blocking.
 
 ## Gotchas
 

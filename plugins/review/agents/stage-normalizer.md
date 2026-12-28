@@ -3,7 +3,7 @@ name: stage-normalizer
 description: "Runs one judgment stage of the review plugin's findings-normalization pipeline as its brief names it: Stage 0 extraction of reviewer output into records, or Stage 3 dedup. Holds Read only. Written for /review:fanout, /review:council and the /review:fanout-sweep workflow."
 tools: "Read"
 model: inherit # reason: the fanout-sweep workflow and fanout skill pass model and effort per stage from the role map
-maxTurns: 10
+maxTurns: 40
 omitClaudeMd: true # reason: a Read-only stage over untrusted reviewer output takes its schema and rules from its brief; what the field drops: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
 ---
 

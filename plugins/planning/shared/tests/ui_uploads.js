@@ -2,6 +2,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { loadPlaywright, suite, recorder, until, snap, joinAs } = require("./browser_harness");
 
@@ -12,6 +13,9 @@ const PHONE = {
   deviceScaleFactor: 2,
 };
 const MIB = 1024 * 1024;
+const PIECE_BYTES = 8 * MIB;
+const CHUNK_PATH = "/api/upload/chunk";
+const TRANSFER_MS = 20000;
 const q = (id, text, format, purpose = "decide") => ({
   id,
   text,
@@ -22,7 +26,7 @@ const q = (id, text, format, purpose = "decide") => ({
 });
 
 function pdfBytes() {
-  const buf = crypto.randomBytes(20 * MIB);
+  const buf = crypto.randomBytes(2 * PIECE_BYTES + MIB);
   Buffer.from("%PDF-1.7\n").copy(buf, 0);
   return buf;
 }
@@ -42,7 +46,8 @@ async function main() {
   }
   const s = suite("ui_uploads"),
     { ok } = s,
-    rec = recorder(browser);
+    rec = recorder(browser),
+    pickedFiles = fs.mkdtempSync(path.join(os.tmpdir(), "ui-uploads-"));
   try {
     const A = await s.start("uploads");
     s.apply(A.dir, [
@@ -190,7 +195,10 @@ async function main() {
     await ann.keyboard.press("Escape");
     const data = pdfBytes(),
       sha = crypto.createHash("sha256").update(data).digest("hex");
-    await offer(ann, { name: "funnel.pdf", mimeType: "application/pdf", buffer: data });
+    // Why: the driver needs over 30 seconds to send a file this size as bytes on a slow runner.
+    const pdf = path.join(pickedFiles, "funnel.pdf");
+    fs.writeFileSync(pdf, data);
+    await offer(ann, pdf);
     const offered = await until(ann, () =>
       (window.Core.snapshot().myUploads || []).some(
         (u) => u.file === "funnel.pdf" && u.status.kind === "offered",
@@ -226,30 +234,43 @@ async function main() {
     );
 
     const sent = { 0: 0, 1: 0, 2: 0 };
-    let drop = true;
-    await ann.context().route("**/api/upload/chunk", (route) => {
-      const i = Number(route.request().headers()["x-chunk-index"]);
-      if (i === 1 && drop) return route.abort("connectionreset").catch(() => {});
-      sent[i] = (sent[i] || 0) + 1;
-      return route.continue().catch(() => {});
+    const pieceOf = (request) => Number(request.headers()["x-chunk-index"]);
+    const isPiece = (request) => request.url().endsWith(CHUNK_PATH);
+    ann.context().on("requestfinished", (request) => {
+      if (isPiece(request)) sent[pieceOf(request)] = (sent[pieceOf(request)] || 0) + 1;
     });
+    await ann
+      .context()
+      .route(`**${CHUNK_PATH}`, (route) =>
+        (pieceOf(route.request()) === 1 ? route.abort("connectionreset") : route.continue()).catch(
+          () => {},
+        ),
+      );
+    const dropped = ann
+      .waitForEvent("requestfailed", {
+        predicate: isPiece,
+        timeout: TRANSFER_MS,
+      })
+      .then(
+        () => true,
+        () => false,
+      );
     await owner.locator(".vf-seg-btn", { hasText: /^Host$/ }).click();
     await hostRow("funnel.pdf").locator("button", { hasText: "Accept" }).click();
     ok(
       "after the owner's Accept, the first piece arrives and the next is dropped",
-      await until(
+      (await until(
         ann,
         (id) =>
           (window.Core.snapshot().myUploads || []).some(
             (u) => u.id === id && u.status.kind === "uploading" && u.status.received === 1,
           ),
         uid,
-        20000,
-      ),
+        TRANSFER_MS,
+      )) && (await dropped),
     );
-    await ann.waitForTimeout(1500);
     await ann.reload();
-    drop = false;
+    await ann.context().unroute(`**${CHUNK_PATH}`);
     ok(
       "after a reload the upload finishes from IndexedDB",
       await until(
@@ -284,7 +305,6 @@ async function main() {
       saved.join(","),
     );
     ok("her browser let go of the file once it was sent", await idbLetGo(ann, uid));
-    await ann.context().unroute("**/api/upload/chunk");
 
     await attach(ann).click();
     await ann.waitForSelector("dialog.vf-attdlg[open]");
@@ -404,6 +424,7 @@ async function main() {
     );
   } finally {
     await browser.close();
+    fs.rmSync(pickedFiles, { recursive: true, force: true });
   }
   return s.finish();
 }

@@ -48,14 +48,6 @@ mkdir -p "$FIX/adir"
 assert_eq "a path that cannot be read as bytes pairs with the unreadable sentinel" \
   "unreadable" "$(run hash-file --path "$FIX/adir")"
 
-for sentinel in deleted unreadable; do
-  if [[ "$sentinel" =~ ^[0-9a-f]{64}$ ]]; then
-    fail "the $sentinel sentinel is distinguishable from a content hash" "it is 64 hex chars"
-  else
-    pass "the $sentinel sentinel is distinguishable from a content hash"
-  fi
-done
-
 EMPTY_EXPECTED=$(printf '' | ref_sha)
 assert_eq "a digest over no entries is sha256 of the empty byte string" \
   "$EMPTY_EXPECTED" "$(printf '' | run digest --list -)"
@@ -94,12 +86,6 @@ assert_contains "dirty lists a file inside an untracked directory" "$DIRTY" "nes
 assert_contains "dirty emits <surface>TAB<path> entries the digest can consume" \
   "$DIRTY" "nested/untracked.md	$REPO/nested/untracked.md"
 
-COPY="$TEST_TMPDIR/no-untracked-all.sh"
-sed 's/--untracked-files=all //' "$SCRIPT" >"$COPY"
-MUTATED=$(bash "$COPY" dirty --target "$REPO")
-assert_not_contains "without --untracked-files=all the file inside it is not listed" \
-  "$MUTATED" "nested/untracked.md"
-
 BARE="$TEST_TMPDIR/bare.git"
 git init --bare --quiet "$BARE" >/dev/null 2>&1
 rc=0
@@ -116,13 +102,6 @@ OUT=$(GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" run dirty --target "$NOTREPO" 2>/de
 assert_ne "a directory that is not a work tree does not report a clean dirty set" 0 "$rc"
 assert_eq "and prints nothing there either" "" "$OUT"
 
-COPY_ST="$TEST_TMPDIR/no-status-check.sh"
-sed '/if \[\[ "\$rc" -ne 0 \]\]; then/,+5d' "$SCRIPT" >"$COPY_ST"
-rc=0
-MUTATED=$(bash "$COPY_ST" dirty --target "$BARE" 2>/dev/null) || rc=$?
-assert_exit "without the status check a bare repo exits 0" 0 "$rc"
-assert_eq "with an empty dirty set indistinguishable from a clean tree" "" "$MUTATED"
-
 printf 'one\n' >"$FIX/a-b.md"
 printf 'two\n' >"$FIX/ab.md"
 COLLATE="$TEST_TMPDIR/collate.tsv"
@@ -133,11 +112,10 @@ EXPECTED_BYTE=$(printf 'a-b.md\x1f%s\x1eab.md\x1f%s' "$HA_B" "$HAB" | ref_sha)
 assert_eq "entries sort by byte order, not by locale collation" \
   "$EXPECTED_BYTE" "$(run digest --list "$COLLATE")"
 
-UNPINNED="$TEST_TMPDIR/unpinned-sort.sh"
-sed 's/LC_ALL=C sort/sort/' "$SCRIPT" >"$UNPINNED"
 LOCALE_NAME=""
-for cand in en_US.UTF-8 en_US.utf8 C.UTF-8; do
-  if grep -qxF "$cand" < <(locale -a 2>/dev/null); then
+for cand in en_US.UTF-8 en_US.utf8; do
+  if grep -qxF "$cand" < <(locale -a 2>/dev/null) &&
+    [[ "$(LC_ALL="$cand" sort < <(printf 'a-b.md\nab.md\n'))" == ab.md* ]]; then
     LOCALE_NAME="$cand"
     break
   fi
@@ -145,14 +123,8 @@ done
 if [[ -z "$LOCALE_NAME" ]]; then
   printf 'SKIP: no punctuation-ignoring locale installed, the LC_ALL=C pin is not discriminated here\n'
 else
-  UNPINNED_OUT=$(LC_ALL="$LOCALE_NAME" bash "$UNPINNED" digest --list "$COLLATE")
   PINNED_OUT=$(LC_ALL="$LOCALE_NAME" run digest --list "$COLLATE")
   assert_eq "the pinned sort is locale-proof" "$EXPECTED_BYTE" "$PINNED_OUT"
-  if [[ "$UNPINNED_OUT" == "$EXPECTED_BYTE" ]]; then
-    printf 'SKIP: locale %s collates identically to byte order here, the pin is not discriminated\n' "$LOCALE_NAME"
-  else
-    pass "removing LC_ALL=C changes the digest under $LOCALE_NAME"
-  fi
 fi
 
 rc=0

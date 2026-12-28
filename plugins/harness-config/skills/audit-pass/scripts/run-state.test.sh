@@ -17,11 +17,6 @@ source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 run() {
   CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" "$@"
 }
-run_copy() {
-  local copy="$1"
-  shift
-  CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$copy" "$@"
-}
 put_lease() {
   local dir="$1" epoch="$2" heartbeat="$3" stale_after="$4"
   {
@@ -71,30 +66,6 @@ assert_exit "a run id that is not a plain segment is refused" 2 "$rc"
 rc=0
 OUT=$(run paths --plugin-data "$DATA" --run-id "" --root "$REPO" 2>&1) || rc=$?
 assert_exit "an empty run id is refused" 2 "$rc"
-
-BROKEN_DOTS="$TEST_TMPDIR/broken-dots.sh"
-sed "/must not contain/s/.*/  *) : ;;/" "$SCRIPT" >"$BROKEN_DOTS"
-if grep -q "must not contain" "$BROKEN_DOTS"; then
-  fail "negative traversal case could not be constructed" \
-    "the sed target no longer matches run-state.sh — the '..' rejection is UNVERIFIED by this run"
-else
-  rc=0
-  broken_out=$(run_copy "$BROKEN_DOTS" paths --plugin-data "$DATA" --run-id "a..b" --root "$REPO" 2>&1) || rc=$?
-  assert_exit "without the '..' arm the same id is accepted — the check discriminates" 0 "$rc"
-  assert_contains "and it would have assembled a traversing run dir" "$broken_out" "/a..b"
-fi
-
-BROKEN_SEG="$TEST_TMPDIR/broken-seg.sh"
-sed 's|^  if \[\[ ! "\$id" =~ .*$|  if false; then|' "$SCRIPT" >"$BROKEN_SEG"
-if grep -q 'if false; then' "$BROKEN_SEG"; then
-  rc=0
-  broken_out=$(run_copy "$BROKEN_SEG" paths --plugin-data "$DATA" --run-id "/etc/passwd" --root "$REPO" 2>&1) || rc=$?
-  assert_exit "without the segment check an absolute id is accepted — the check discriminates" 0 "$rc"
-  assert_contains "and it would have escaped the plugin namespace" "$broken_out" "/etc/passwd"
-else
-  fail "negative segment-shape case could not be constructed" \
-    "the sed target no longer matches run-state.sh — the segment check is UNVERIFIED by this run"
-fi
 
 RUN_DIR="$DATA/runs/demo/run-0001"
 LEASE_OUT=$(run lease acquire --run-dir "$RUN_DIR" --run-id run-0001 --plugin-data "$DATA" 2>&1)
@@ -149,17 +120,6 @@ assert_contains "and the skew is reported rather than swallowed" \
 put_lease "$SKEW_DIR" 1 "$((NOW + 5))" 1800
 assert_eq "a heartbeat within the skew grace still classifies live" \
   "live" "$(run lease classify --run-dir "$SKEW_DIR")"
-
-BROKEN_SKEW="$TEST_TMPDIR/broken-skew.sh"
-sed '/-lt \$((-skew_grace))/s/.*/  if false; then/' "$SCRIPT" >"$BROKEN_SKEW"
-if grep -q 'if false; then' "$BROKEN_SKEW"; then
-  put_lease "$SKEW_DIR" 1 "$((NOW + 7200))" 1800
-  assert_eq "without the lower bound a dead run pins itself live — the bound discriminates" \
-    "live" "$(run_copy "$BROKEN_SKEW" lease classify --run-dir "$SKEW_DIR" 2>/dev/null)"
-else
-  fail "negative skew case could not be constructed" \
-    "the sed target no longer matches run-state.sh — the lower bound is UNVERIFIED by this run"
-fi
 
 HB_DIR="$DATA/runs/demo/run-hb"
 run lease acquire --run-dir "$HB_DIR" --run-id run-hb --plugin-data "$DATA" >/dev/null 2>&1

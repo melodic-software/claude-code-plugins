@@ -6,7 +6,7 @@ import { basename, dirname, extname, join, parse } from "node:path";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 
-import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
+import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./extraction-io.js";
 
 const UNSAFE_FILENAME_CHARS = /[\\/\p{Cc}]+/gu;
 const UNSAFE_WINDOWS_FILENAME_CHARS = /[<>:"|?*\\/\p{Cc}]+/gu;

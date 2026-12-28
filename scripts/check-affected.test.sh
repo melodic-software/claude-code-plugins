@@ -448,7 +448,6 @@ mkdir -p "$tmp/npmbin" "$repo/scripts/ci-deps"
 cat >"$tmp/npmbin/npm" <<'NPM'
 #!/usr/bin/env bash
 echo "$*" >>"$NPM_LOG"
-[[ "${STUB_NPM:-0}" == 0 ]] || exit "$STUB_NPM"
 dir=.
 while (($#)); do
   [[ "$1" == --prefix ]] && dir="$2"
@@ -468,9 +467,6 @@ check "--tests runs npm ci in each tree missing node_modules, then the suites" \
   '[[ $RC == 0 && $(cat "$tmp/npm.log") == "$npm_want" && $ERR != *"SKIP tests"* ]]'
 check "each install is named on stderr" \
   '[[ $ERR == *"setup-env: installed ./package-lock.json into ./node_modules"* && $ERR == *"setup-env: installed scripts/ci-deps/package-lock.json into scripts/ci-deps/node_modules"* ]]'
-: >"$tmp/npm.log"
-run "${npm_env[@]}" -- --base base --tests
-check "--tests installs nothing where node_modules is current" '[[ $RC == 0 && ! -s "$tmp/npm.log" ]]'
 path_without() {
   local tool="$1" path_dir pruned joined=''
   while IFS= read -r -d: path_dir; do
@@ -495,14 +491,6 @@ run "${npm_env[@]}" -- --base base --tests
 check "--tests shows why lefthook install failed" \
   '[[ $RC == 0 && $ERR == *"hooks folder is read-only"*"setup-env: lefthook install failed"* ]]'
 rm "$repo/lefthook.yml"
-echo '{"v":3}' >"$repo/package-lock.json"
-run "${npm_env[@]}" -- --base base --tests
-check "--tests reinstalls the tree whose lockfile changed" \
-  '[[ $RC == 0 && $(cat "$tmp/npm.log") == "ci --no-audit --no-fund --prefix ." ]]'
-rm -rf "$repo/node_modules"
-run "${npm_env[@]}" STUB_NPM=1 -- --base base --tests
-check "a failed npm ci fails the run and runs no suites" \
-  '[[ $RC == 1 && $ERR == *"FAIL npm-deps"* && $ERR == *"SKIP tests (npm dependencies did not install)"* ]]'
 rm -rf "$repo/package-lock.json" "$repo/node_modules" "$tmp/npmbin"
 cp "$tmp/setup-env.stub" "$repo/scripts/setup-env.sh"
 

@@ -28,6 +28,12 @@ source "$HOOK_DIR/../git-hooks/markdown-gates.sh"
 # shellcheck source=../git-hooks/adapters.sh
 source "$HOOK_DIR/../git-hooks/adapters.sh"
 
+CONFIG_DIR="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
+PLUGIN_DATA_ROOT="${CONFIG_DIR%/}/plugins/data"
+if [[ -d "$PLUGIN_DATA_ROOT" ]]; then
+  PLUGIN_DATA_ROOT="$(cd "$PLUGIN_DATA_ROOT" && pwd -P)"
+fi
+
 ROOTS=()
 FILES=()
 seen=$'\n'
@@ -39,6 +45,8 @@ while IFS= read -r path; do
   hook::json_escape_to escaped "$path"
   hook::read_file_path_to file "{\"tool_input\":{\"file_path\":\"$escaped\"}}" || continue
   [[ "$file" == */.githooks/* ]] && continue
+  [[ "$file" == */.claude/plugins/data/* || "$file" == */.work/* || "$file" == "$PLUGIN_DATA_ROOT"/* ]] && continue
+  [[ -n "${CLAUDE_PLUGIN_DATA:-}" && "$file" == "${CLAUDE_PLUGIN_DATA%/}"/* ]] && continue
   hook::dirname_to dir "$file"
   hook::repo_root_to root "$dir" || :
   [[ -d "$root" ]] || continue

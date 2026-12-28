@@ -28,8 +28,11 @@ END {
     if (force || parts > cap) parts = cap
     if (parts > n) parts = n
     if (parts < 1) parts = 1
-    assign(parts); limit = critical(parts)
-    for (l = 1; l < parts; l++) if (critical(assign(l)) <= limit) { parts = l; break }
+    most = parts
+    for (l = most; l >= 1; l--) {
+      path_seconds = critical(assign(l))
+      if (l == most || path_seconds <= shortest) { shortest = path_seconds; parts = l }
+    }
     assign(parts)
   }
   if (parts < least) parts = least

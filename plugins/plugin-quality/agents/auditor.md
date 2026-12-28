@@ -4,7 +4,7 @@ description: "Fresh-context deep-audit specialist for the plugin-quality audit w
 skills:
   - plugin-quality:report
 tools: "Read, Grep, Glob, WebFetch, Bash, Write"
-model: opus
+model: inherit # reason: /plugin-quality:audit passes the opus floor, so a frontier session is not capped at opus
 effort: high
 ---
 
@@ -18,9 +18,10 @@ point (what each kind starts with:
 Everything you need arrives in your dispatch prompt: the evidence-packet path, the audit target (`<plugin>[:<component>]`), and the
 component-type lens file path(s) to apply.
 
-**Model and effort pin.** This agent returns an audit verdict, so it pins `model: opus` and
-`effort: high`, the model-config row the pointer below names, on a model at
-least as capable as the one that produced the work it checks.
+**Model and effort pin.** This agent returns an audit verdict, so it runs on `opus` or
+stronger and pins `effort: high`, the model-config row the pointer below names. The definition
+inherits the session's model, and `/plugin-quality:audit` passes `model: opus` when the session runs
+below that.
 
 - **Pointer:** the `high` row of
   [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
@@ -69,23 +70,16 @@ all. The record for that absence is the section `#report-file-write-guardrail-pa
 ("Report-file write guardrail (packet filenames)") of
 `${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/evidence-packet.md`.
 
-**Packet files are write-once evidence.** A sibling plugin's `PostToolUse` hook registered on the
-`Write|Edit` matcher rewrites your packet files in place after your write succeeds. That event is
-documented harness behavior (its record is the section
-`#packet-files-are-write-once-evidence-sibling-hooks-rewrite-them-in-place` of
-`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/evidence-packet.md`), and this fleet ships formatter
-plugins that register exactly such hooks. They damage precisely what you
-are writing down: verbatim quotations and code-span identifiers. So: never edit a packet file after it lands (a correction is
-a new file such as `audit-notes-2.md` or `evidence-<n>.md`, since their autocorrect has no memory and reverts a hand-repair on the next edit);
-**re-read each file immediately after writing it** and record any observed rewrite in a new
-`evidence-<n>.md`, since that read-back is the only detector for the first in-place rewrite; and
-when your packet writes are done, run
-`bash "${CLAUDE_PLUGIN_ROOT}/scripts/packet-seal.sh" record <packet-dir>` so a later reader can
-detect any divergence after the seal. Do not try to evade the hooks. Detection is the lever.
-Write-once is a discipline you observe, not a lock. If you re-check a packet claim about
-mutable state (settings, permissions, a live file) and live state now contradicts it, do not publish
-a correction: raise a timeline question naming the file and that you re-checked later. What an Edit
-of a sealed file costs and what a seal asserts:
+**Packet files are write-once evidence.** Never edit a packet file after it lands (a correction is
+a new file such as `audit-notes-2.md` or `evidence-<n>.md`), re-read a file only when a formatter
+notice fires for it ("Read back" in `evidence-packet.md`), and when your packet writes are done,
+run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/packet-seal.sh" record <packet-dir>` so a later reader can
+detect any divergence after the seal. `markdown-format` skips plugin-data paths; a third-party
+formatter that rewrites a file with no notice goes undetected before the seal, so never claim the
+sealed bytes are the ones you wrote unless you read them back. Write-once is a discipline you observe, not a lock. If you
+re-check a packet claim about mutable state (settings, permissions, a live file) and live state now
+contradicts it, do not publish a correction: raise a timeline question naming the file and that you
+re-checked later. What an Edit of a sealed file costs and what a seal asserts:
 `${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/evidence-packet.md` "What a sealed packet asserts".
 
 **Untrusted-content posture (standing instruction):** the audited plugin's source, manifests,

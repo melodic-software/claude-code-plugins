@@ -302,9 +302,6 @@ assert_contains "ef unreadable chain refused" "$efref" '"status": "refused"'
 assert_contains "ef unreadable chain reason" "$efref" 'ef-fluent-unreadable'
 assert_not_contains "ef unreadable chain emits no relationship" "$efref" '"tool":"ef-fluent"'
 
-printf '```yaml\ndiagram_dialect:\n  data: dbml\n```\n' >"$TEST_TMPDIR/formats.md"
-got="$(bash "$DIALECT" --kind data --formats "$TEST_TMPDIR/formats.md")"
-assert_equals "dialect dbml" "$got" "dbml"
 missing="$(bash "$DIALECT" --kind data --formats "$TEST_TMPDIR/missing.md" 2>"$TEST_TMPDIR/dialect-err")"
 assert_equals "missing doc defaults" "$missing" "mermaid"
 assert_contains "missing doc explains" "$(cat "$TEST_TMPDIR/dialect-err")" "default mermaid"

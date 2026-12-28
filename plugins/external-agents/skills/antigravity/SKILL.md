@@ -30,7 +30,7 @@ Antigravity.
 
 | Action | Command | Read |
 |---|---|---|
-| `run` (default): a task (may write) or an investigation (read-only) | `external-agents run antigravity --use task --mode write [--add-dir <dir>]... [--unsandboxed auto] --prompt-file <file>`, or `--use investigate` | [reference/run.md](reference/run.md) |
+| `run` (default): a task (may write) or an investigation (read-only) | `external-agents run antigravity --use task --mode write [--add-dir <dir>]... [--unsandboxed auto] --prompt-file <file>`, or `--use investigate --mode read-only` | [reference/run.md](reference/run.md) |
 | `review`: agy reviews this branch, read-only | `external-agents review antigravity --base <ref> [--brief-file <file>]` | [reference/run.md](reference/run.md#review) |
 | `status`, `result`, `cancel` | `external-agents status [<job>]`, `result <job>`, `cancel <job>` | [reference/jobs.md](reference/jobs.md) |
 | `update`: readiness, CLI facts, version and routing check | `external-agents update antigravity` | [reference/update.md](reference/update.md) |
@@ -45,7 +45,8 @@ Antigravity.
   the `model:` and `effort:` lines from the same status output and why they were chosen.
 - Then the command's first stdout line, then agy's final message verbatim. That message is agy's
   answer, not yours: relay it, and add your own reading only below it, labeled as yours.
-- Exit codes (`scripts/lib/runner.mjs:27`): `0` ok, `1` failed, `2` usage or refused, `3` blocked
+- Exit codes (`EXIT` in [scripts/lib/runner.mjs](../../scripts/lib/runner.mjs)):
+  `0` ok, `1` failed, `2` usage or refused, `3` blocked
   by the mode, `4` agy unavailable or skipped. On `1`, `2` or `4`, report the first line and the
   CLI's error and stop: never do the task yourself in agy's place. On `4`, point the user to
   `external-agents update antigravity`.
@@ -62,11 +63,9 @@ in [scripts/lib/runner.mjs](../../scripts/lib/runner.mjs)), naming the labels in
 `hold_rule.labels`. While it is on, never ask agy for what it forbids: hold labels, merges and
 review threads stay with you.
 
-Before a write task, decide its fence (details in [reference/run.md](reference/run.md#run)):
-every directory outside the worktree it will write, each passed with `--add-dir` and named in the
-prompt (none when the worktree is enough), and whether it needs a command outside agy's sandbox,
-such as network access or a system service. Pass `--unsandboxed auto` only then, and say why in
-the prompt.
+Keep writes inside the workspace by default. Before adding a directory or requesting
+`--unsandboxed auto`, follow [the write fence decision](reference/run.md#run). Never edit
+settings to grant permission or widen the mode.
 
 ## Background runs
 
@@ -83,24 +82,24 @@ process tree; stopping the background Bash task alone may leave agy running.
 
 ## Gotchas
 
-- **Write is opt-in.** Every use runs read-only until the user sets
-  `antigravity.uses.task.mode: write` in `<home>/external-agents.yaml` or `.local.yaml`, or once
-  per machine through the plugin option `antigravity_uses_task_mode`, which those files override
-  (ADR 0119). Pass `--mode write` with a task that should change files: under a read-only ceiling
-  it runs read-only and prints a notice naming that key, and an `--add-dir` or `--unsandboxed` on
-  it is refused. Relay the notice, and never set the key yourself.
+- **Tasks default to sandboxed writes.** Investigations default to read-only and reviews always
+  run read-only. Pass `--mode write` for a task that should edit files. If the ceiling lowers it
+  to read-only, relay the notice naming `antigravity.uses.task.mode`.
+- **Write mode alone cannot authorize `--unsandboxed auto`.** The operator must grant
+  `antigravity_unsandboxed_enabled` in user or managed settings outside the workspace. If the
+  runner refuses the flag (exit `2`), relay the refusal and stop. There is no job to inspect.
 - **A refused action makes the run `blocked-by-mode`, even with a full answer.** agy keeps going
   after a refusal and may still answer well; the command records the run `blocked-by-mode`, exits
   `3` and prints the answer. Relay the answer, name the refused actions from the first line, and
   never report a task done.
-- **`--unsandboxed auto` lifts the fence for the whole run.** Treat the run as able to reach the
+- **Auto mode can allow commands outside the sandbox.** Treat the run as able to reach the
   disk and network beyond the worktree, unbounded by `--add-dir`; how agy decides on such a
   command is in
   [Terminal sandbox § CLI permissions integration](https://antigravity.google/docs/sandbox#cli-permissions-integration). Never ask agy, fenced or not, to push, open or
   merge pull requests, or run `gh` or `az`; Claude Code stays the only actor for those.
 - **A refused out-of-sandbox command is `blocked-by-mode`, not a reason to opt out.** Relay the
-  refused command. Rerun with `--unsandboxed auto` only when the task truly needs it (the
-  decision above), and say so in the reply.
+  refused command. Before any rerun, apply the [same decision](reference/run.md#run) and
+  explain it in the reply.
 - **Read the auto-mode notice as the command words it.** On an `--unsandboxed auto` run the
   command checks agy's own log for the run behind agy's auto-mode warning
   ([observation](https://github.com/melodic-software/claude-code-plugins/issues/18213)). A notice
@@ -116,9 +115,9 @@ process tree; stopping the background Bash task alone may leave agy running.
   findings.
 - **The breaker refuses runs after an unavailable-class failure** until the time it prints.
   `external-agents update antigravity` closes it once agy is ready again; do not retry in a loop.
-- **`antigravity.binary_path` is read only from an untracked personal file**
-  (`<home>/external-agents.local.yaml`, absolute path, file named `agy`, or `agy.exe` on
-  Windows). Set anywhere else, it is ignored with a `notice: config:` line; relay that notice.
+- **Only the operator can set `antigravity_binary_path`** to an absolute path to `agy` or
+  `agy.exe` in user or managed settings outside the workspace. Relay the `notice: config:`
+  when the runner ignores `binary_path` in repository YAML, including `.local.yaml`.
 - **Plugin data directory.** Job files, logs, the breaker and the CLI-facts cache live in this
   plugin's data directory, which the command works out for itself; never pass or set
   `CLAUDE_PLUGIN_DATA`. A `notice:` saying another plugin's `CLAUDE_PLUGIN_DATA` is not used is

@@ -114,6 +114,8 @@ describe("diffPluginDigests", () => {
       diffs.map((d) => ({
         plugin: d.plugin,
         status: d.status,
+        priorDigest: d.priorDigest,
+        currentDigest: d.currentDigest,
         changedFiles: d.changedFiles,
         changedCanonicals: d.changedCanonicals,
       })),
@@ -121,18 +123,24 @@ describe("diffPluginDigests", () => {
         {
           plugin: "alpha",
           status: "changed",
+          priorDigest: alphaPrior.sha256,
+          currentDigest: alphaCurrent.sha256,
           changedFiles: ["lib/shared.sh"],
           changedCanonicals: ["lib/shared.sh"],
         },
         {
           plugin: "delta",
           status: "added",
+          priorDigest: null,
+          currentDigest: deltaAdded.sha256,
           changedFiles: [".claude-plugin/plugin.json", "lib/shared.sh"],
           changedCanonicals: ["lib/shared.sh"],
         },
         {
           plugin: "gamma",
           status: "removed",
+          priorDigest: gammaRemoved.sha256,
+          currentDigest: null,
           changedFiles: [".claude-plugin/plugin.json"],
           changedCanonicals: [],
         },

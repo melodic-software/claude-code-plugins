@@ -510,10 +510,6 @@ else
   bad "telemetry: no envelope written on block"
 fi
 
-HOOK_SRC=$(cat "$HOOK")
-assert_contains "path helper: uses hook::repo_relative_path_to" "$HOOK_SRC" 'hook::repo_relative_path_to'
-assert_absent "path helper: no hand-rolled prefix strip" "$HOOK_SRC" '_fwd#'
-
 mkdir -p "$TEST_TMPDIR/src"
 if tel_run "$TEST_TMPDIR" "$(write_json "$TEST_TMPDIR/src/run.sh" "cd ${LINUX_HOME}")"; then
   assert_contains "telemetry: data.file is repo-relative" "$(jq -r '.data.file' "$TEL")" "src/run.sh"

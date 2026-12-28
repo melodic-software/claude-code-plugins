@@ -12,7 +12,7 @@ import {
   parseDuration,
   resolveLogLevel,
   writeJson,
-} from "./utils.js";
+} from "./extraction-io.js";
 
 const args = parseCliArgs({
   "dry-run": { type: "boolean", default: false },

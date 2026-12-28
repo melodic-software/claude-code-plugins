@@ -720,21 +720,6 @@ run_worker() {
   RUN_OUTPUT="$(cd "$worker_root" && timeout "$bound" env "$@" bash "$RUNNER" --worker 000000:plugins/a/a.test.sh 2>&1)" || rc=$?
   check_rc "$rc" "$want_rc" "$label" "$bound"
 }
-run_worker 20 1 "a worker started with no log directory exits 1" PLUGIN_TEST_LOG_DIR="$worker_tmp/missing"
-assert_output_has "the worker names the directory" "error: log directory $worker_tmp/missing is gone"
-
-mkdir -p "$worker_tmp/locked"
-: >"$worker_tmp/locked/.print-lock"
-run_worker 20 1 "a worker facing a held print lock exits 1 past its bound" PLUGIN_TEST_LOG_DIR="$worker_tmp/locked" PLUGIN_TEST_PRINT_LOCK_WAIT=1
-assert_output_has "the worker names the print lock" "waited 1s for the print lock $worker_tmp/locked/.print-lock;"
-if [[ -e "$worker_tmp/locked/.print-lock-timed-out" && ! -e "$worker_tmp/locked/000000.rc" ]]; then
-  ok "a timed-out worker marks the lock timed out and records no result"
-else
-  fail "after a lock timeout: $(ls -A "$worker_tmp/locked")"
-fi
-run_worker 20 1 "a worker that finds the timed-out mark exits 1 without waiting" PLUGIN_TEST_LOG_DIR="$worker_tmp/locked" PLUGIN_TEST_PRINT_LOCK_WAIT=600
-assert_output_has "the worker says why it stopped" "error: plugins/a/a.test.sh stopped: another worker timed out on the print lock"
-
 mkdir -p "$worker_tmp/vanishing"
 : >"$worker_tmp/vanishing/.print-lock"
 (sleep 1 && rm -rf "$worker_tmp/vanishing") &

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/javascript-format/git-hooks/entries.json plugins/javascript-format/git-hooks/adapters.sh
 # test-scope: plugins/javascript-format/lib/git-hooks/check-lib.sh plugins/javascript-format/lib/git-hooks/install.mjs
-# test-scope: plugins/javascript-format/lib/git-hooks/resolve-tool.sh
+# test-scope: plugins/javascript-format/lib/git-hooks/resolve-tool.sh plugins/javascript-format/lib/git-hooks/tool-format.sh plugins/javascript-format/lib/git-hooks/tool-lint.sh
 # test-scope: plugins/javascript-format/.claude-plugin/plugin.json
 # test-scope: plugins/javascript-format/git-hooks/lint.sh
 set -uo pipefail

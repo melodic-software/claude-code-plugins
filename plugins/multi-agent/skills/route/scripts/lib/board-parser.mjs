@@ -1,6 +1,6 @@
-import { DATE_RE, EFFORT_LADDER, SAFE_FIELD_RE } from "./common.mjs";
 import { stripHtmlCommentsAndBlocks } from "./html-strip.mjs";
 import { normalizeModels } from "./inputs.mjs";
+import { DATE_RE, EFFORT_LADDER, SAFE_FIELD_RE } from "./route-domain.mjs";
 
 const EFFORT_SET = new Set(EFFORT_LADDER);
 

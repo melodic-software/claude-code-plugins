@@ -176,7 +176,7 @@ extraction/
   build-course-json.js        # Teachable-specific: scaffold course.json from curriculum page
   classify-frames.js          # Frame classification (provider-agnostic, no adapter needed)
   generate-manifests.js       # Manifest generation (provider-agnostic, no adapter needed)
-  utils.js                    # Provider-agnostic utilities only
+  extraction-io.js            # Shared extraction I/O
 ```
 
 Adapters are thin composition layers. Delegate to shared `lib/players/` and `lib/auth/` modules for reusable tech-layer concerns, keeping only platform-specific DOM selectors, URL patterns, and orchestration logic.

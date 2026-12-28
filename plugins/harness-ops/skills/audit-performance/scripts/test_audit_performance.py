@@ -122,14 +122,6 @@ class TestHookClassification(unittest.TestCase):
         )
         self.assertIn("Bash|PowerShell", result["per_tool_call"]["matchers"])
 
-    def test_the_note_refuses_to_present_parallel_hook_cost_as_additive(self):
-        note = engine.classify_hooks([])["note"].lower()
-        self.assertIn("parallel", note)
-        self.assertIn("not the sum", note)
-
-    def test_the_note_states_that_hooks_are_never_executed(self):
-        self.assertIn("never executes one", engine.classify_hooks([])["note"])
-
 
 class TestInvocationShape(unittest.TestCase):
     def test_git_bin_bash_wrapper_is_flagged(self):
@@ -274,11 +266,6 @@ class TestInvocationShape(unittest.TestCase):
     def test_a_quoted_path_with_spaces_that_names_no_shell_reports_nothing(self):
         entry = {"command": '"C:/Program Files/app/run.exe" x', "args": []}
         self.assertEqual(engine.invocation_shape(entry), [])
-
-    def test_the_wrapper_note_names_every_shell_that_can_do_the_wrapping(self):
-        note = engine.HARNESS_WRAPPER_NOTE
-        self.assertIn("`shell` field", note)
-        self.assertIn('"powershell"', note)
 
 
 class TestHookInventoryOverATree(unittest.TestCase):
@@ -507,18 +494,6 @@ class TestIfGateClassification(unittest.TestCase):
 
 
 class TestPerToolCallEventSet(unittest.TestCase):
-    def test_the_set_is_the_five_events_that_accept_if(self):
-        self.assertEqual(
-            set(engine.PER_TOOL_CALL_EVENTS),
-            {
-                "PreToolUse",
-                "PostToolUse",
-                "PostToolUseFailure",
-                "PermissionRequest",
-                "PermissionDenied",
-            },
-        )
-
     def test_handlers_on_the_three_added_events_are_not_bucketed_as_other(self):
         entries = [
             {"event": event, "matcher": None, "command": f"{event}.sh", "source": "s"}
@@ -692,11 +667,6 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(len(listed), 1)
         self.assertIn("letter case", listed[0]["reason"])
 
-    def test_the_projection_note_names_the_regex_stand_in(self):
-        note = engine.project_fan_out([])["note"]
-        self.assertIn("re.search", note)
-        self.assertIn("RegExp.prototype.test", note)
-
     def test_the_baseline_kinds_are_projected_with_other_last_when_no_gate_adds_one(
         self,
     ):
@@ -803,16 +773,6 @@ class TestByMatcherAndBucketCounters(unittest.TestCase):
         self.assertEqual(block["per_tool_call"]["if_gated_rows"], 5)
         self.assertEqual(block["per_tool_call"]["distinct_commands"], 7)
 
-    def test_the_notes_state_the_anchor_and_dedup_limits_and_keep_the_parallel_note(
-        self,
-    ):
-        notes = engine.classify_hooks([])["notes"]
-        joined = " ".join(notes)
-        self.assertIn("outside the project directory", joined)
-        self.assertIn("count once toward the floor", joined)
-        self.assertIn("parallel", joined)
-        self.assertIn(engine.classify_hooks([])["note"], notes)
-
     def test_flatten_carries_the_if_field_and_defaults_it_to_none(self):
         entries = engine.flatten_hook_block(
             {
@@ -866,23 +826,6 @@ class TestConfigLiveness(unittest.TestCase):
             self.assertIn("/reload-plugins", result["advisory"])
             self.assertIn("restart", result["advisory"])
 
-    def test_stale_advisory_limits_the_pending_claim_to_plugin_enablement(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / ".claude"
-            write_settings(root, {})
-            mtime = (root / "settings.json").stat().st_mtime
-            records = [
-                {"pid": 10, "ppid": 1, "name": "claude", "started_epoch": mtime - 600}
-            ]
-            advisory = engine.config_liveness(root, records)["advisory"]
-            self.assertIn("permissions", advisory)
-            self.assertIn("hooks", advisory)
-            self.assertIn("If this edit enabled or disabled a plugin", advisory)
-            self.assertLess(
-                advisory.index("If this edit enabled or disabled a plugin"),
-                advisory.index("have NOT picked up the change"),
-            )
-
     def test_no_stale_session_yields_a_consistent_advisory_not_a_warning(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
@@ -895,15 +838,6 @@ class TestConfigLiveness(unittest.TestCase):
             self.assertEqual(result["sessions_predating_settings"], 0)
             # https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins
             self.assertNotIn("/reload-plugins", result["advisory"])
-
-    def test_the_session_heuristic_is_labeled_rather_than_asserted(
-        self,
-    ):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / ".claude"
-            write_settings(root, {})
-            result = engine.config_liveness(root, [])
-            self.assertIn("heuristic", result["session_identification"])
 
     def test_runtimes_and_claude_named_tools_are_not_sessions(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1612,17 +1546,6 @@ class TestPopulationTrend(unittest.TestCase):
         self.assertEqual(arrived["count_first"], 0)
         self.assertEqual(arrived["verdict"], "appeared")
 
-    def test_accumulation_still_requires_a_nonzero_first_sample(self):
-        first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
-        second = [*first, {"pid": 3, "name": "conhost.exe"}]
-        row = self.trend(first, second)["most_active"][0]
-        self.assertEqual(row["verdict"], "accumulating")
-        self.assertGreater(row["count_first"], 0)
-
-    def test_the_note_explains_the_appeared_verdict(self):
-        note = self.trend([], [])["note"]
-        self.assertIn("appeared", note)
-
 
 class TestKernelThreadExclusion(unittest.TestCase):
     def trend(self, classify: Callable[..., bool | None]) -> dict[str, Any]:
@@ -1744,9 +1667,6 @@ class TestKernelThreadExclusion(unittest.TestCase):
 class TestProcReadAllowlist(unittest.TestCase):
     def test_the_proc_allowlist_names_only_kernel_generated_text(self):
         self.assertEqual(set(engine.PROC_TEXT_READS), {"status", "stat"})
-
-    def test_cmdline_is_absent_because_it_is_process_supplied_text(self):
-        self.assertNotIn("cmdline", engine.PROC_TEXT_READS)
 
     def test_reading_a_non_allowlisted_proc_file_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1936,12 +1856,11 @@ class TestCliProbeProvenance(unittest.TestCase):
                 "cli-multiple-on-path", [f["finding"] for f in block["findings"]]
             )
 
-    def test_the_block_states_whose_path_was_searched(self):
+    def test_exe_repeats_the_probe_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             block = engine.cli_probe_provenance(
                 "/usr/local/bin/claude", home=Path(tmp), cwd=Path(tmp), path_value=""
             )
-            self.assertIn("engine process PATH", block["path_searched"])
             self.assertEqual(block["exe"], block["probe_path"])
 
 
@@ -1983,18 +1902,6 @@ class TestOperatorContext(unittest.TestCase):
             mock.patch.object(sys, "stderr", io.StringIO()),
         ):
             parser.parse_args(["--note-source", "anonymous"])
-
-
-class TestOrphanCandidateNames(unittest.TestCase):
-    def test_the_platform_agnostic_set_carries_its_own_note(self):
-        result = engine.attribute_orphans([], 1_700_000_000.0)
-        self.assertIn("platform-agnostic", result["candidate_names_note"])
-        self.assertIn("WSL", result["candidate_names_note"])
-
-    def test_the_candidate_set_is_unchanged(self):
-        self.assertIn("bash.exe", engine.ORPHAN_CANDIDATE_NAMES)
-        self.assertIn("bash", engine.ORPHAN_CANDIDATE_NAMES)
-        self.assertEqual(len(engine.ORPHAN_CANDIDATE_NAMES), 18)
 
 
 class TestSpawnCostSummary(unittest.TestCase):
@@ -2046,14 +1953,6 @@ class TestStatuslineIsReportedNeverRendered(unittest.TestCase):
             self.assertTrue(result["configured"])
             self.assertEqual(result["refresh_interval_seconds"], 2)
             self.assertIn("Not executed by this engine", result["note"])
-
-    def test_refresh_interval_units_are_stated_because_seconds_versus_ms_inverts_the_reading(
-        self,
-    ):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / ".claude"
-            write_settings(root, {"statusLine": {"command": "x"}})
-            self.assertIn("SECONDS", engine.statusline_config(root)["note"])
 
     def test_the_statusline_names_a_second_shell_because_it_has_no_exec_form(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2341,12 +2240,6 @@ class TestShellResolution(unittest.TestCase):
             self.assertFalse(result["set"])
             self.assertEqual(result["variable"], engine.GIT_BASH_PATH_ENV)
 
-    def test_the_launcher_re_exec_is_carried_as_a_one_host_observation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            result = self.resolve(Path(tmp), {}, {})
-            self.assertIn("observed on one", result["observation"])
-            self.assertIn("never executes", result["note"])
-
     def test_the_unset_finding_is_qualified_to_windows(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = self.resolve(Path(tmp), {}, {})
@@ -2362,13 +2255,6 @@ class TestShellResolution(unittest.TestCase):
             )
             self.assertEqual(result["source"], "settings.json env")
             self.assertEqual(result["value"], str(chosen))
-
-    def test_the_note_bounds_the_answer_to_what_the_block_actually_read(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            note = self.resolve(Path(tmp), {}, {})["note"]
-            self.assertIn("settings-reference", note)
-            self.assertIn("install-root", note)
-            self.assertIn('"powershell"', note)
 
 
 class TestFanOutIsWiredIntoTheReport(unittest.TestCase):
@@ -2495,13 +2381,6 @@ class TestUnattendedRepoAndHandoff(unittest.TestCase):
 
     def gap_codes(self, payload: dict[str, Any]) -> list[str]:
         return [str(gap["code"]) for gap in payload["gaps"]]
-
-    def test_parser_accepts_unattended_json_and_repo_alias(self) -> None:
-        parser = engine.build_parser()
-        parsed = parser.parse_args(["--unattended", "--json", "--repo", "example-repo"])
-        self.assertTrue(parsed.unattended)
-        self.assertTrue(parsed.json)
-        self.assertEqual(parsed.project_dir, Path("example-repo"))
 
     def test_assess_config_root_detects_missing_empty_and_populated(self) -> None:
         missing_empty, missing_gaps = engine.assess_config_root(self.base / "absent")

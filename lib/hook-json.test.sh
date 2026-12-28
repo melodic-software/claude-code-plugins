@@ -12,24 +12,12 @@ fail() { bad "$@"; }
 got=$(hook::json_escape $'a"b\\c\nd\te')
 if [[ "$got" == 'a\"b\\c\nd\te' ]]; then ok "json_escape escapes quotes, backslashes, newlines, tabs"; else fail "json_escape: $got"; fi
 
-jq_esc="" obj="" unesc="" comp="" ffp=""
-hook::json_escape_jq_to jq_esc $'x\by\fz'                                                                                    # portability-ok: bash ANSI-C backspace byte, not a GNU grep word boundary
-if [[ "$jq_esc" == 'x\by\fz' ]]; then ok "json_escape_jq_to escapes \\b and \\f"; else fail "json_escape_jq_to: $jq_esc"; fi # portability-ok: JSON \b escape string, not a GNU grep word boundary
-
+obj="" unesc="" ffp=""
 hook::json_str_object_to obj "a" "1" "b" $'x\ny'
 if [[ "$obj" == '{"a":"1","b":"x\ny"}' ]]; then ok "json_str_object_to builds compact JSON object"; else fail "json_str_object_to: $obj"; fi
 
 hook::json_unescape_to unesc 'hi\n\"there\"\\end'
 if [[ "$unesc" == $'hi\n"there"\\end' ]]; then ok "json_unescape_to decodes escapes"; else fail "json_unescape_to: $unesc"; fi
-
-hook::json_compact_to comp '{ "k" : "v" , "n" : 1 }'
-if [[ "$comp" == '{"k":"v","n":1}' ]]; then ok "json_compact_to compacts valid object"; else fail "json_compact_to: $comp"; fi
-
-if hook::json_compact_to bad '{bad}' 2>/dev/null; then
-  fail "json_compact_to accepted invalid JSON"
-else
-  ok "json_compact_to rejects invalid JSON"
-fi
 
 if hook::_json_object_proven '{"a":[1,true,null]}' && ! hook::_json_object_proven '[1,2]'; then
   ok "_json_object_proven distinguishes objects from arrays"

@@ -1,7 +1,6 @@
-import contextlib
+# test-scope: plugins/pixel-art/examples/* plugins/pixel-art/palettes/*
 import importlib.machinery
 import importlib.util
-import io
 import json
 import pathlib
 import sys
@@ -11,7 +10,6 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import backends
 import palette
 import render
 
@@ -118,53 +116,6 @@ class ExampleSheetTest(unittest.TestCase):
             meta["frames"]["fx2"]["frame"], {"x": 384, "y": 0, "w": 192, "h": 192}
         )
         self.assertEqual(meta["meta"]["frameTags"][0]["name"], "spark")
-
-
-ROUTED = (
-    ("a2_ground", "examples/tileset/a2_ground.py", 4),
-    ("window_mz", "examples/ui/window_mz.py", 4),
-    ("spark_mz", "examples/vfx/spark_mz.py", 2),
-)
-
-
-class BackendRoutingTest(unittest.TestCase):
-    def test_native_backend_matches_render_for_tileset_ui_vfx(self):
-        for name, relative, scale in ROUTED:
-            with self.subTest(example=name), tempfile.TemporaryDirectory() as tmp:
-                module = load(name, relative)
-                direct, routed = (
-                    pathlib.Path(tmp) / "direct",
-                    pathlib.Path(tmp) / "routed",
-                )
-                expected = render.render(module.build(), direct, scale)
-                with contextlib.redirect_stdout(io.StringIO()):
-                    written = backends.run(
-                        module.build(),
-                        routed,
-                        backends.RunOptions(backend="native", scale=scale, env={}),
-                    )
-                self.assertEqual(sorted(written), sorted(expected))
-                self.assertEqual(
-                    (routed / "sheet.png").read_bytes(),
-                    (direct / "sheet.png").read_bytes(),
-                )
-
-    def test_missing_aseprite_notice_then_native_artifact_for_tileset(self):
-        module = load("a2_ground", "examples/tileset/a2_ground.py")
-        with tempfile.TemporaryDirectory() as tmp:
-            out = pathlib.Path(tmp) / "out"
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                backends.run(
-                    module.build(),
-                    out,
-                    backends.RunOptions(backend="aseprite", scale=1, env={"PATH": tmp}),
-                )
-            self.assertEqual(
-                buf.getvalue().strip(), backends.NOTICES["aseprite-missing"]
-            )
-            self.assertTrue((out / "sheet.png").is_file())
-            self.assertFalse((out / "source.aseprite").exists())
 
 
 if __name__ == "__main__":

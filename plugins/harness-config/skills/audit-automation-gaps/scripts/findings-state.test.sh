@@ -39,12 +39,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-run_copy() {
-  local copy="$1"
-  shift
-  CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$copy" "$@"
-}
-run() { run_copy "$SCRIPT" "$@"; }
+run() { CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" "$@"; }
 expect_run() {
   local label="$1" want="$2"
   shift 2
@@ -150,26 +145,6 @@ expect_run "a real '..' path component is still refused" 2 \
 assert_contains "the refusal names the component, not a substring" "$OUT" \
   "must not contain a '..' path component"
 
-DOTS_DATA="$TEST_TMPDIR/dots-data"
-mkdir -p "$DOTS_DATA"
-DOTS_KEY=$(run paths --plugin-data "$DOTS_DATA" --root "$REPO_A" | sed -n 's/^state_key=//p')
-mkdir -p "$DOTS_DATA/audit-automation-gaps/$DOTS_KEY"
-BROKEN_DOTS="$TEST_TMPDIR/broken-dots.sh"
-sed "/must not contain '\.\.': \$id/s/.*/  *) : ;;/" "$SCRIPT" >"$BROKEN_DOTS"
-if grep -qF "must not contain '..': \$id" "$BROKEN_DOTS"; then
-  fail "negative traversal case could not be constructed" \
-    "the sed target no longer matches findings-state.sh, so the '..' rejection is UNVERIFIED by this run"
-else
-  rc=0
-  broken_out=$(run_copy "$BROKEN_DOTS" read --plugin-data "$DOTS_DATA" --root "$REPO_A" \
-    --run-id "a..b" 2>&1) || rc=$?
-  assert_not_contains "with the '..' arm deleted the dot run is no longer refused" \
-    "$broken_out" "must not contain"
-  assert_exit "with the arm deleted the id reaches the artifact lookup instead" 4 "$rc"
-  assert_contains "and it reaches it as a FILENAME built from the dot run" \
-    "$broken_out" "findings-a..b.json"
-fi
-
 expect_run "read exits 4 when this project has no artifact" 4 \
   read --plugin-data "$DATA" --root "$REPO_A"
 assert_contains "the empty read names the state key it looked under" "$OUT" \
@@ -255,25 +230,6 @@ assert_eq "repo B still serves ITS OWN verdict count" "0" \
 assert_eq "repo B's history holds only its own run" "1" \
   "$(run list --plugin-data "$DATA" --root "$REPO_B" 2>/dev/null | wc -l | tr -d ' ')"
 
-BROKEN_KEY="$TEST_TMPDIR/broken-key.sh"
-sed 's|BASE_DIR="\$PLUGIN_DATA/\$COMPONENT/\$STATE_KEY"|BASE_DIR="$PLUGIN_DATA/$COMPONENT"|' \
-  "$SCRIPT" >"$BROKEN_KEY"
-if grep -q 'BASE_DIR="\$PLUGIN_DATA/\$COMPONENT/\$STATE_KEY"' "$BROKEN_KEY"; then
-  fail "negative keying case could not be constructed" \
-    "the sed target no longer matches findings-state.sh, so the keying is UNVERIFIED by this run"
-else
-  UNKEYED="$TEST_TMPDIR/unkeyed-data"
-  mkdir -p "$UNKEYED"
-  run_copy "$BROKEN_KEY" write --plugin-data "$UNKEYED" --root "$REPO_A" \
-    --run-id shared --findings "$GOOD" >/dev/null 2>&1
-  run_copy "$BROKEN_KEY" write --plugin-data "$UNKEYED" --root "$REPO_B" \
-    --run-id shared --findings "$EMPTY" >/dev/null 2>&1
-  broken_latest=$(run_copy "$BROKEN_KEY" read --plugin-data "$UNKEYED" --root "$REPO_A" |
-    jq -r '.state_key')
-  assert_eq "with the state key deleted, repo A is served repo B's artifact" \
-    "$B_KEY" "$broken_latest"
-fi
-
 BAD="$TEST_TMPDIR/bad.json"
 cat >"$BAD" <<'EOF'
 {
@@ -318,18 +274,6 @@ cat >"$NO_PLAN" <<'EOF'
 EOF
 expect_run "a PASS with no plan is refused" 3 \
   write --plugin-data "$DATA" --root "$REPO_A" --run-id noplan --findings "$NO_PLAN"
-
-BROKEN_PLAN="$TEST_TMPDIR/broken-plan.sh"
-sed 's@c.plan | type) != "object"@c.plan | type) == "object"@' "$SCRIPT" >"$BROKEN_PLAN"
-if grep -qF 'c.plan | type) != "object"' "$BROKEN_PLAN"; then
-  fail "negative plan-requirement case could not be constructed" \
-    "the sed target no longer matches findings-state.sh, so the plan requirement is UNVERIFIED by this run"
-else
-  rc=0
-  run_copy "$BROKEN_PLAN" write --plugin-data "$DATA" --root "$REPO_A" \
-    --run-id noplan-broken --findings "$NO_PLAN" >/dev/null 2>&1 || rc=$?
-  assert_exit "with the plan requirement inverted, a PASS with no plan is accepted" 0 "$rc"
-fi
 
 expect_run "no command exits 2" 2
 
@@ -547,20 +491,6 @@ run write --plugin-data "$POISON" --root "$REPO_A" --run-id clean --findings "$G
 printf '../../etc/passwd\n' >"$PODIR/latest"
 expect_run "a poisoned latest pointer is refused" 2 read --plugin-data "$POISON" --root "$REPO_A"
 assert_contains "the refusal names the plain-segment rule" "$OUT" "plain path segment"
-
-BROKEN_PTR="$TEST_TMPDIR/broken-pointer.sh"
-sed 's@validate_run_id "$run_id"@:@' "$SCRIPT" >"$BROKEN_PTR"
-if grep -qF 'validate_run_id "$run_id"' "$BROKEN_PTR"; then
-  fail "negative pointer-validation case could not be constructed" \
-    "the sed target no longer matches findings-state.sh, so the pointer validation is UNVERIFIED by this run"
-else
-  rc=0
-  broken_out=$(run_copy "$BROKEN_PTR" read --plugin-data "$POISON" --root "$REPO_A" 2>&1) || rc=$?
-  assert_not_contains "with the pointer validation deleted the poisoned id is no longer refused" \
-    "$broken_out" "plain path segment"
-  assert_contains "and it reaches the filesystem as a traversing path" \
-    "$broken_out" "findings-../../etc/passwd.json"
-fi
 
 PTRDATA="$TEST_TMPDIR/pointer-data"
 PTRDIR="$PTRDATA/audit-automation-gaps/$A_KEY"

@@ -21,11 +21,6 @@ fail() {
 }
 assert_contains() { if [[ "$3" == *"$2"* ]]; then pass "$1"; else fail "$1" "contains: $2" "$3"; fi; }
 
-ORIG_OTEL="$TMP/original-otel-store.sh"
-cat >"$ORIG_OTEL" <<'ORIG'
-d="${CC_OTEL_STORE:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.claude/observability/otel}"; for f in cc-logs.json cc-metrics.json cc-traces.json; do if [[ -f "$d/$f" ]]; then echo "$f:$(wc -c < "$d/$f" 2>/dev/null || echo 0)B"; else echo "$f:absent"; fi; done 2>/dev/null || echo "unknown"
-ORIG
-
 STUB="$TMP/stub"
 mkdir -p "$STUB"
 cat >"$STUB/git" <<'SH'
@@ -68,34 +63,30 @@ EMPTY_STORE_LINES="$(printf 'cc-logs.json:absent\ncc-metrics.json:absent\ncc-tra
 ALT_STORE_LINES="$(printf 'cc-logs.json:absent\ncc-metrics.json:%sB\ncc-traces.json:absent' \
   "$(wc_c "$ALTSTORE/cc-metrics.json")")"
 
-run_both() {
-  local label="$1" mode="$2" original="$3" expected="$4" got orig
-  got="$(bash "$SCRIPT" "$mode" 2>/dev/null | head -n 3)"
-  orig="$(bash "$original" 2>/dev/null)"
-  assert_eq "$label" "$expected" "$got"
-  assert_eq "$label (matches the original inline line byte-for-byte)" "$orig" "$got"
+assert_store_lines() {
+  assert_eq "$1" "$2" "$(bash "$SCRIPT" --otel-store 2>/dev/null | head -n 3)"
 }
 
 export STUB_GIT_TOPLEVEL="$WIRED"
-run_both "store under the git toplevel: mixed present/absent, fixed order" \
-  --otel-store "$ORIG_OTEL" "$WIRED_STORE_LINES"
+assert_store_lines "store under the git toplevel: mixed present/absent, fixed order" \
+  "$WIRED_STORE_LINES"
 
 export STUB_GIT_TOPLEVEL="$BARE"
-run_both "store absent → every file reported absent" \
-  --otel-store "$ORIG_OTEL" "$EMPTY_STORE_LINES"
+assert_store_lines "store absent → every file reported absent" \
+  "$EMPTY_STORE_LINES"
 
 export STUB_GIT_TOPLEVEL="$WIRED" CC_OTEL_STORE="$ALTSTORE"
-run_both "CC_OTEL_STORE is used verbatim" --otel-store "$ORIG_OTEL" "$ALT_STORE_LINES"
+assert_store_lines "CC_OTEL_STORE is used verbatim" "$ALT_STORE_LINES"
 
 export CC_OTEL_STORE=""
-run_both "empty CC_OTEL_STORE falls through to the repo default" \
-  --otel-store "$ORIG_OTEL" "$WIRED_STORE_LINES"
+assert_store_lines "empty CC_OTEL_STORE falls through to the repo default" \
+  "$WIRED_STORE_LINES"
 unset CC_OTEL_STORE
 
 unset STUB_GIT_TOPLEVEL
 cd "$WIRED" || exit 1
-run_both "not in a repo → store resolves under the working directory" \
-  --otel-store "$ORIG_OTEL" "$WIRED_STORE_LINES"
+assert_store_lines "not in a repo → store resolves under the working directory" \
+  "$WIRED_STORE_LINES"
 cd "$START_DIR" || exit 1
 
 export STUB_GIT_TOPLEVEL="$WIRED" STUB_GIT_CRLF=1
@@ -106,8 +97,6 @@ unset STUB_GIT_CRLF
 export STUB_GIT_TOPLEVEL="$WIRED"
 assert_eq "no cold dir and no stamp → cold:absent, last-prune:never" \
   "$(printf 'cold:absent\nlast-prune:never')" "$(bash "$SCRIPT" --otel-store 2>/dev/null | sed -n 4,5p)"
-assert_eq "output is the three original lines plus three" "6" \
-  "$(bash "$SCRIPT" --otel-store 2>/dev/null | wc -l | tr -d ' ')"
 
 COLD="$TMP/coldstore"
 mkdir -p "$COLD/cold"

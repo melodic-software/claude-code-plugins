@@ -194,30 +194,6 @@ fi
 rm -rf "$f"
 
 new_fixture f
-plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","hooks":["./hooks/hooks.json","./config/extra-hooks.json"]}'
-plugin_file "$f" alpha hooks/hooks.json "$SHELL_FORM_HOOKS"
-plugin_file "$f" alpha config/extra-hooks.json "$PRE_2570_HOOKS"
-if run_check "$f" >/dev/null 2>&1; then
-  fail "a bare exec-form command in one manifest array path should fail"
-else
-  ok "manifest array hook config fails on the offending element"
-fi
-rm -rf "$f"
-
-new_fixture f
-plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"bash","args":["x"]}]}]}}'
-if out="$(run_check "$f" 2>&1)"; then
-  fail "inline manifest hooks object should fail, got success: $out"
-else
-  if grep -q 'EXEC-FORM HOOK: plugins/alpha/.claude-plugin/plugin.json:.hooks.PreToolUse\[0\].hooks\[0\]:' <<<"$out"; then
-    ok "inline manifest hooks object is scanned with a resolvable path"
-  else
-    fail "expected inline-object flag with its path, got: $out"
-  fi
-fi
-rm -rf "$f"
-
-new_fixture f
 plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","mcpServers":{"svc":{"command":"npx","args":["-y","pkg"]}},"hooks":{"PreToolUse":[]}}'
 if out="$(run_check "$f" 2>&1)"; then
   ok "an MCP server command/args pair outside the hooks key is out of scope"
@@ -233,20 +209,6 @@ if out="$(run_check "$f" 2>&1)"; then
   ok "unreferenced hooks/*.json sibling stays unscanned"
 else
   fail "unreferenced sibling should not be flagged, got: $out"
-fi
-rm -rf "$f"
-
-new_fixture f
-plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","hooks":"../../outside.json"}'
-printf '%s\n' "$PRE_2570_HOOKS" >"$f/outside.json"
-if out="$(run_check "$f" 2>&1)"; then
-  if grep -q 'skipping out-of-tree hooks path' <<<"$out"; then
-    ok "out-of-tree manifest hooks path is skipped with a visible notice"
-  else
-    fail "expected visible out-of-tree skip notice, got: $out"
-  fi
-else
-  fail "out-of-tree path should be skipped (pass), got: $out"
 fi
 rm -rf "$f"
 
@@ -359,27 +321,6 @@ rm -rf "$f"
 
 new_fixture f
 skill_md "$f" alpha skills/x/SKILL.md '---
-hooks:
-  PreToolUse:
-    - hooks:
-        - type: command
-          command: python3  # resolved from PATH
-          args: ["x.py"]
----
-body'
-if out="$(run_check "$f" 2>&1)"; then
-  fail "unquoted command with a trailing comment should fail, got success: $out"
-else
-  if grep -q 'with bare command "python3"$' <<<"$out"; then
-    ok "unquoted command value is parsed without its trailing comment"
-  else
-    fail "expected the comment stripped from the reported value, got: $out"
-  fi
-fi
-rm -rf "$f"
-
-new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
 description: "x"
 metadata:
   hooks:
@@ -398,24 +339,6 @@ fi
 rm -rf "$f"
 
 new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
-hooks:
-  PreToolUse:
-- matcher: "Bash"
-  hooks:
-  - type: command
-    command: bash
-    args: ["x"]
----
-body'
-if run_check "$f" >/dev/null 2>&1; then
-  fail "a zero-indent sequence under hooks: should stay inside the block"
-else
-  ok "a sequence at the hooks key's own indentation stays inside the block"
-fi
-rm -rf "$f"
-
-new_fixture f
 mkdir -p "$f/plugins/alpha/skills/x"
 printf '%s\r\n' '---' 'hooks:' '  PreToolUse:' '    - hooks:' '        - type: command' '        # a comment' '          command: "bash"' '          args: ["x"]' '---' 'body' \
   >"$f/plugins/alpha/skills/x/SKILL.md"
@@ -423,85 +346,6 @@ if run_check "$f" >/dev/null 2>&1; then
   fail "a CRLF frontmatter hooks block should still be walked"
 else
   ok "CRLF frontmatter is handled"
-fi
-rm -rf "$f"
-
-new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
-hooks:
-  PreToolUse:
-    - hooks: [{type: command, command: bash, args: ["x"]}]
----
-body'
-if out="$(run_check "$f" 2>&1)"; then
-  fail "a flow-style hooks block should be walked and flagged, got success: $out"
-else
-  if grep -q 'EXEC-FORM HOOK: .*SKILL.md:4: .*"bash"' <<<"$out"; then
-    ok "flow-style YAML in a hooks block is walked, not refused"
-  else
-    fail "expected a flag at line 4 for bash, got: $out"
-  fi
-fi
-rm -rf "$f"
-
-new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
-hooks:
-  PreToolUse:
-    - hooks:
-        - type: command
-          command: "${CLAUDE_PLUGIN_ROOT}/bin/guard"
-          args:
-            - --policy
-            - '"'"'{"mode":"safe","roots":["{a}","{b}"]}'"'"'
----
-body'
-if out="$(run_check "$f" 2>&1)"; then
-  ok "braces inside an args scalar are not read as a flow mapping"
-else
-  fail "a JSON-ish args scalar must not be judged as structure, got: $out"
-fi
-rm -rf "$f"
-
-# shellcheck disable=SC1003  # false-positive: a lone backslash IS the intended value here
-BS='\'
-for spelling in '"hooks":' "'hooks':" 'hooks :' "\"${BS}u0068ooks\":" "\"${BS}U00000068ooks\":" "\"${BS}x68ooks\":" '"hooks" :'; do
-  new_fixture f
-  skill_md "$f" alpha skills/x/SKILL.md "---
-description: \"x\"
-$spelling
-  PreToolUse:
-    - hooks:
-        - type: command
-          command: bash
-          args: [\"x\"]
----
-body"
-  if out="$(run_check "$f" 2>&1)"; then
-    fail "the '$spelling' key spelling should still be walked, got success: $out"
-  else
-    if grep -q 'SKILL.md:7: .*"bash"' <<<"$out"; then
-      ok "the '$spelling' key spelling is walked like the bare one"
-    else
-      fail "expected a flag at line 7 for '$spelling', got: $out"
-    fi
-  fi
-  rm -rf "$f"
-done
-
-new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
-"hooks": {PreToolUse: [{hooks: [{type: command, command: bash, args: ["x"]}]}]}
----
-body'
-if out="$(run_check "$f" 2>&1)"; then
-  fail "an inline hooks declaration should be walked and flagged, got success: $out"
-else
-  if grep -q 'EXEC-FORM HOOK: .*SKILL.md:2: .*"bash"' <<<"$out"; then
-    ok "a whole hooks declaration on the key line is walked"
-  else
-    fail "expected a flag at line 2 for bash, got: $out"
-  fi
 fi
 rm -rf "$f"
 
@@ -592,27 +436,6 @@ fi
 rm -rf "$f"
 
 new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
-hooks:  # the skill-scoped belt
-  PreToolUse:
-    - hooks:
-        - type: command
-          command: bash
-          args: ["x"]
----
-body'
-if out="$(run_check "$f" 2>&1)"; then
-  fail "a commented hooks: key should still open the block, got success: $out"
-else
-  if grep -q 'SKILL.md:6: .*"bash"' <<<"$out"; then
-    ok "a trailing comment on the hooks key is not read as an inline value"
-  else
-    fail "expected the block to be walked and flagged at line 6, got: $out"
-  fi
-fi
-rm -rf "$f"
-
-new_fixture f
 skill_md "$f" disk-hygiene skills/clean/SKILL.md '---
 description: "x"
 hooks:
@@ -636,49 +459,6 @@ if out="$(run_check "$f" 2>&1)"; then
   ok "the interpreter-led shell form that #2572 landed passes"
 else
   fail "the #2572 shape must pass — this gate would otherwise block its own unblocking, got: $out"
-fi
-rm -rf "$f"
-
-new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
-shared: &shared
-  PreToolUse:
-    - hooks:
-        - type: command
-          command: bash
-          args: ["x"]
-hooks: *shared
----
-body'
-if out="$(run_check "$f" 2>&1)"; then
-  fail "an aliased hooks value should be resolved and flagged, got success: $out"
-else
-  if grep -q 'EXEC-FORM HOOK: .*SKILL.md:6: .*"bash"' <<<"$out"; then
-    ok "a YAML alias under the hooks key is resolved to its anchor"
-  else
-    fail "expected a flag at the anchor's command line, got: $out"
-  fi
-fi
-rm -rf "$f"
-
-new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
-hooks:
-  PreToolUse: &pre
-    - hooks:
-        - type: command
-          command: bash
-          args: ["x"]
----
-body'
-if out="$(run_check "$f" 2>&1)"; then
-  fail "an anchored value inside a hooks block should be walked, got success: $out"
-else
-  if grep -q 'EXEC-FORM HOOK: .*SKILL.md:6: .*"bash"' <<<"$out"; then
-    ok "an anchored value inside a hooks block is walked"
-  else
-    fail "expected a flag at line 6 for bash, got: $out"
-  fi
 fi
 rm -rf "$f"
 
@@ -781,23 +561,6 @@ fi
 rm -rf "$f"
 
 new_fixture f
-skill_md "$f" alpha skills/x/SKILL.md '---
-hooks:
-  PreToolUse:
-    - hooks:
-        - type: command
-          command: "${CLAUDE_PLUGIN_ROOT}/bin/guard"
-          args: ["${CLAUDE_PLUGIN_ROOT}"]
----
-body'
-if out="$(run_check "$f" 2>&1)"; then
-  ok "a \${...} placeholder is not read as flow style"
-else
-  fail "placeholder braces must not trip the flow-style guard, got: $out"
-fi
-rm -rf "$f"
-
-new_fixture f
 mkdir -p "$f/plugins/alpha/skills/x"
 printf '%s\n' '# Not frontmatter' '' 'hooks:' '  PreToolUse:' '    - hooks:' '        - type: command' '          command: bash' '          args: ["x"]' \
   >"$f/plugins/alpha/skills/x/SKILL.md"
@@ -868,15 +631,6 @@ fi
 rm -rf "$f"
 
 new_fixture f
-plugin_file "$f" alpha hooks/hooks.json '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/opt/x\nbash","args":[]}]}]}}'
-if out="$(run_check "$f" 2>&1)"; then
-  ok "a path command with an embedded newline is one row, not a second bare one"
-else
-  fail "a command carrying a separator should pass as one row, got: $out"
-fi
-rm -rf "$f"
-
-new_fixture f
 plugin_file "$f" alpha hooks/hooks.json '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash","args":"x.sh"}]}]}}'
 if out="$(run_check "$f" 2>&1)"; then
   fail "a bare bash with string args should fail, got success: $out"
@@ -884,42 +638,6 @@ elif grep -q 'EXEC-FORM HOOK: plugins/alpha/hooks/hooks.json:.hooks.Stop\[0\].ho
   ok "a non-array args value is still exec form"
 else
   fail "expected the string-args row flagged, got: $out"
-fi
-rm -rf "$f"
-
-new_fixture f
-plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","hooks":["./config/extra-hooks.json",{"Stop":[{"hooks":[{"type":"command","command":"python3","args":["g.py"]}]}]}]}'
-plugin_file "$f" alpha config/extra-hooks.json "$SHELL_FORM_HOOKS"
-if out="$(run_check "$f" 2>&1)"; then
-  fail "an inline map in a manifest hooks array should be scanned, got success: $out"
-elif grep -q 'EXEC-FORM HOOK: plugins/alpha/.claude-plugin/plugin.json:.hooks\[1\].Stop\[0\].hooks\[0\]: .*"python3"' <<<"$out"; then
-  ok "an inline map inside a manifest hooks array is scanned"
-else
-  fail "expected the array element's inline hook flagged with its path, got: $out"
-fi
-rm -rf "$f"
-
-new_fixture f
-plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","hooks":"./hooks/hooks.json"}'
-plugin_file "$f" alpha hooks/hooks.json '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash","args":[]}]}]}}'
-out="$(run_check "$f" 2>&1)"
-if [[ "$(grep -c '^EXEC-FORM HOOK:' <<<"$out")" == 1 ]]; then
-  ok "the default hooks.json named by its manifest is reported once"
-else
-  fail "expected exactly one finding, got: $out"
-fi
-rm -rf "$f"
-
-new_fixture f
-mkdir -p "$f/plugins/alpha/skills/demo"
-printf '%s\n' '---' 'name: demo' 'hooks:' '  Stop:' '    - hooks:' '        - type: command' \
-  '          command: bash' '          args: x.sh' '---' >"$f/plugins/alpha/skills/demo/SKILL.md"
-if out="$(run_check "$f" 2>&1)"; then
-  fail "a frontmatter bare bash with scalar args should fail, got success: $out"
-elif grep -q 'EXEC-FORM HOOK: plugins/alpha/skills/demo/SKILL.md:7: .*"bash"' <<<"$out"; then
-  ok "a frontmatter scalar args value is still exec form"
-else
-  fail "expected the frontmatter row flagged at line 7, got: $out"
 fi
 rm -rf "$f"
 

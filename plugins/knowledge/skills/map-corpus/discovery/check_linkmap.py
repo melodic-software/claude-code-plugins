@@ -9,7 +9,7 @@ from typing import Any, NoReturn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from gate_common import Failures, is_int, load_json, run_gate
+from gate_io import Failures, is_int, load_json, run_gate
 from parse_discovery import RUNGS as DISCOVERY_RUNGS
 from parse_discovery import SCHEMA as DISCOVERY_SCHEMA
 from parse_discovery import normalize_url

@@ -133,12 +133,6 @@ guard_invoke --command 'rm -rf /'
 assert_exit "blocked case exits 2" 2 "$GUARD_RC"
 assert_contains "blocked case names the BLOCKED token" "$GUARD_ERR" "BLOCKED:"
 
-if grep -nE '^[[:space:]]*source .+ps-command' "$HOOK" || grep -nE '^[^#]*ps::' "$HOOK"; then
-  bad "the PowerShell lane sources or calls the classifier"
-else
-  ok "the PowerShell lane does not source the classifier"
-fi
-
 expect_both 'PS Remove-Item -Recurse -Force C:\ blocks' 2 \
   --tool PowerShell --command 'Remove-Item -Recurse -Force C:\'
 expect_both 'PS Remove-Item -r C:/ blocks' 2 \

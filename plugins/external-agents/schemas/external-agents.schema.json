@@ -13,14 +13,13 @@
       "enum": [1]
     },
     "codex": {
-      "description": "Settings for the OpenAI Codex CLI.",
+      "description": "Settings for the OpenAI Codex CLI. Only the operator option codex_binary_path can select the executable.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "model": { "type": "string", "description": "Model passed to the CLI. Unset: the CLI's configured or recommended default." },
         "effort": { "type": "string", "description": "Reasoning effort passed to the CLI. Unset: the CLI's own setting." },
         "profile": { "type": "string", "description": "CLI configuration profile to run under. Unset: none." },
-        "binary_path": { "type": "string", "description": "Absolute path to the CLI binary, tried before every other location. Read from the personal layer only: a value in the committed team file is ignored, since it picks the executable that runs." },
         "timeout_seconds": { "type": "integer", "minimum": 1, "default": 1800, "description": "Seconds before a run is stopped and recorded timed-out." },
         "update_hint": { "type": "string", "description": "Text shown beside the daily check's line when the CLI is behind its latest release, such as how your machines update it." },
         "uses": {
@@ -52,13 +51,12 @@
       }
     },
     "antigravity": {
-      "description": "Settings for the Google Antigravity CLI (agy).",
+      "description": "Settings for the Google Antigravity CLI (agy). Only the operator options antigravity_binary_path and antigravity_unsandboxed_enabled can select the executable and permit --unsandboxed auto on a write run, respectively.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "model": { "type": "string", "description": "Model slug passed to the CLI, from `agy models`. Unset: no `--model` is passed and agy uses its own default." },
         "effort": { "type": "string", "description": "Reasoning effort passed to the CLI. Unset: the CLI's own setting." },
-        "binary_path": { "type": "string", "description": "Absolute path to the CLI binary, tried before every other location. Read from the personal layer only: a value in the committed team file is ignored, since it picks the executable that runs." },
         "timeout_seconds": { "type": "integer", "minimum": 1, "default": 1800, "description": "Seconds before a run is stopped and recorded timed-out." },
         "update_hint": { "type": "string", "description": "Text shown beside the daily check's line when the CLI is behind its latest release, such as how your machines update it." },
         "uses": {
@@ -68,7 +66,7 @@
             "task": {
               "type": "object",
               "additionalProperties": false,
-              "properties": { "mode": { "type": "string", "enum": ["read-only", "write"], "default": "read-only", "description": "Default and ceiling for task runs. Write is opt-in (ADR 0119), here or once per machine through the plugin option antigravity_uses_task_mode; a write run is fenced by agy's terminal sandbox unless the run passes --unsandboxed auto." } }
+              "properties": { "mode": { "type": "string", "enum": ["read-only", "write"], "default": "write", "description": "Default and ceiling for task runs. Tasks default to workspace writes with agy's terminal sandbox." } }
             },
             "investigate": {
               "type": "object",

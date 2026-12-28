@@ -335,8 +335,8 @@ assert_absent_in 'agents/researcher.md does not embed the discipline-liveness to
   'agents/researcher.md' 'discovery-research-preload-4c1f9a'
 assert_present 'researcher payload contract carries preload: fired|fallback' \
   'agents/researcher.md' 'preload: fired'
-assert_present 'researcher early-emission checklist sets preload: beside the token' \
-  'agents/researcher.md' '`preload_token` echoed, `preload:` set'
+assert_present 'researcher relies on disk marker for truncation detection' \
+  'agents/researcher.md' 'Truncation detection lives on disk'
 assert_present 'research SKILL.md demotes the token to file-identity' \
   'skills/research/SKILL.md' 'file-identity, \*\*not\*\* proof that preload fired'
 assert_present 'research SKILL.md requires the structured preload field' \
@@ -351,8 +351,8 @@ assert_present 'explorer reads the skill body from disk when preload did not del
   'agents/explorer.md' 'skills/explore/SKILL\.md'
 assert_present 'explorer payload contract carries preload: fired|fallback' \
   'agents/explorer.md' 'preload: fired'
-assert_present 'explorer early-emission checklist sets preload: beside the token' \
-  'agents/explorer.md' '`preload_token` echoed, `preload:` set'
+assert_present 'explorer relies on disk marker for truncation detection' \
+  'agents/explorer.md' 'Truncation detection lives on disk'
 assert_present 'explorer never reports a token it Read from disk as fired' \
   'agents/explorer.md' 'Never treat a token you found by'
 assert_present 'explorer write instructions require the staleness-check line' \
@@ -373,8 +373,8 @@ assert_absent_in 'agents/intent-tracer.md does not embed the discipline-liveness
   'agents/intent-tracer.md' 'discovery-trace-intent-preload-7b3e2d'
 assert_present 'intent-tracer payload contract carries preload: fired|fallback' \
   'agents/intent-tracer.md' 'preload: fired'
-assert_present 'intent-tracer early-emission checklist sets preload: beside the token' \
-  'agents/intent-tracer.md' '`preload_token` echoed, `preload:` set'
+assert_present 'intent-tracer relies on disk marker for truncation detection' \
+  'agents/intent-tracer.md' 'Truncation detection lives on disk'
 assert_present 'trace-intent SKILL.md demotes the token to file-identity' \
   'skills/trace-intent/SKILL.md' 'file-identity, \*\*not\*\* proof that preload fired'
 assert_present 'trace-intent SKILL.md requires the structured preload field' \
@@ -549,8 +549,8 @@ assert_absent 'no file says a half-written artifact set cannot be told apart wit
   'half-written artifact set cannot be told apart'
 for file in reference/parent-contract-verification.md skills/explore/reference/dispatch.md \
   skills/research/context/dispatch.md; do
-  assert_present "$file names the in-progress marker where it discusses a partial slice" \
-    "$file" 'Run status: in progress'
+  assert_present "$file names the in-progress marker for a partial slice" "$file" 'Run status: in progress'
+  assert_present "$file expects one return payload" "$file" 'emits one payload on return'
 done
 for file in skills/explore/reference/dispatch.md skills/research/context/dispatch.md \
   skills/trace-intent/context/dispatch.md; do

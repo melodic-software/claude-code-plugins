@@ -64,7 +64,7 @@
     "judge_samples": {
       "type": "integer",
       "minimum": 1,
-      "description": "Blind judges per candidate, a top-level key and never accuracy.judge_samples; the shipped default is 3, and a value below 3 is raised to 3 for any finding that could become fix-eligible and for every restated-fact panel."
+      "description": "Top-level count of blind judges per candidate. Default 1 under standard, 3 under strict. Floor 3 for fix-eligible edits and relay-eligible restated-fact findings, including under light. Off skips judges."
     },
     "gates": {
       "type": "object",
@@ -98,7 +98,7 @@
         "nomination_passes": {
           "type": "integer",
           "minimum": 1,
-          "description": "Nomination dispatches per run; the shipped default is 2."
+          "description": "Nomination dispatches per run; the shipped default is 1 (set 2 for high-recall sweeps)."
         },
         "judge_lens_diversity": {
           "type": "boolean",

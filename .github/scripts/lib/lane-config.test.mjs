@@ -18,30 +18,18 @@ import {
 
 const SCRIPT = fileURLToPath(new URL("./lane-config.mjs", import.meta.url));
 
-test("the shipped .github/automation-lanes.json holds valid issueStatus, redMain, modelRoutes and lanes", () => {
+test("the shipped .github/automation-lanes.json holds valid issueStatus, modelRoutes and lanes", () => {
   const config = readLaneConfig(REPO);
   assert.match(config.agentIdentity, /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$/);
   const status = readIssueStatus(REPO);
   assert.equal(status["field-id"], 48484079);
   assert.equal(status.options["86380005"], "needs-human");
-  assert.deepEqual(config.redMain, { "confirm-wait-minutes": 55 });
-  assert.throws(() => readModelRoute(REPO, "verify-pr"), /has no modelRoutes\.verify-pr block/);
-  assert.deepEqual(readModelRoute(REPO, "apply-changelog"), {
-    profile: "apply-changelog",
-    model: "opus",
-    effort: "high",
-    "max-turns": "90",
-  });
   assert.deepEqual(readModelRoute(REPO, "verify-env-scrub"), {
     profile: "summary",
     model: "sonnet",
     effort: "medium",
     "max-turns": "6",
   });
-  assert.deepEqual(
-    Object.keys(config.modelRoutes).sort((a, b) => a.localeCompare(b)),
-    ["apply-changelog", "verify-env-scrub"],
-  );
   for (const lane of [
     "on-claude-code-release",
     "pr-run-plugin-evals",
@@ -49,7 +37,6 @@ test("the shipped .github/automation-lanes.json holds valid issueStatus, redMain
   ]) {
     assert.equal(readLaneBlock(REPO, lane).enabled, true, lane);
   }
-  assert.equal(readLaneBlock(REPO, "upstream-apply-changelog")["daily-cap"], 3);
 });
 
 test("readLaneConfig refuses symlinks resolving outside base-path", () => {

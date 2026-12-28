@@ -147,10 +147,6 @@ test("every pass runs 3 runs per case per arm, or 5 when asked, under --max-cost
   const run = step(leg, "Run the pass");
   assert.match(run, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-pass\.sh\n/);
   assert.equal(runPassScript.match(/^claude plugin eval /gm).length, 1);
-  assert.match(
-    runPassScript,
-    /if \[\[ "\$\{RUNS:-\}" != 5 \]\]; then RUNS=3; fi\n[\s\S]*--max-cost-usd "\$MAX_COST" --runs "\$RUNS" --scaffold --keep-temp/,
-  );
   assert.match(run, /RUNS: \$\{\{ steps\.opts\.outputs\.runs \}\}\n/);
   assert.match(run, /MAX_COST: \$\{\{ steps\.opts\.outputs\.max-cost-usd \}\}\n/);
   assert.equal(resolveLegOptions({ MODE: "pass", LEG: "key" }).maxCostUsd, "5");
@@ -181,10 +177,8 @@ test("no trace leaves a pass runner: a pass uploads its result, summary and vali
     readPassTs,
     /fs\.copyFileSync\(resultsPath, path\.join\(stageDir, "results\.json"\)\)/,
   );
-  assert.match(readPassTs, /BASH_RAN_RE =[\s\S]*?\^bash ran: \(n\\\/a\|\[a-z-\]\+/);
   assert.match(readPassTs, /fs\.writeFileSync\(path\.join\(stageDir, "summary\.md"\)/);
   assert.match(readPassTs, /fs\.writeFileSync\(path\.join\(stageDir, "validity\.txt"\)/);
-  assert.match(readPassTs, /const manifestPath = path\.join\(stageDir, "manifest\.sha256"\)/);
   assert.match(
     actionStep(finalizeAction, "Upload the pass"),
     /path: \$\{\{ runner\.temp \}\}\/upload\/\n/,

@@ -54,6 +54,14 @@ export const noOperatorSettings = {
   install: { pluginId: null, name: null, userSettings: null },
   managed: () => [],
 };
+const pluginId = "external-agents@test-market";
+export function operatorSettings(options, folder = mkdtempSync(join(scratch, "operator-"))) {
+  const userSettings = join(folder, "settings.json");
+  const text = JSON.stringify({ pluginConfigs: { [pluginId]: { options } } });
+  writeFileSync(userSettings, text);
+  return { install: { pluginId, name: "external-agents", userSettings }, managed: () => [] };
+}
+
 export const isolation = join(tests, "support", "no-operator-settings.mjs");
 export const cli = (args, options) =>
   spawnSync(
@@ -71,9 +79,8 @@ export const cliEnv = (dataDir = join(scratch, "external-agents-cli-data")) => (
   CLAUDE_PLUGIN_DATA: dataDir,
 });
 
-let count = 0;
 export function world(scenario = {}, { local, team } = {}) {
-  const root = join(scratch, `w${(count += 1)}`);
+  const root = mkdtempSync(join(scratch, "w-"));
   const cwd = join(root, "cwd");
   const dataDir = join(root, "data");
   const home = join(cwd, "docs", "conventions");
@@ -116,9 +123,17 @@ export const agyOpts = (w, extra) => ({
   model: "m1",
   ...extra,
 });
-export function fakeLauncher(w, name, product = "codex", fake = fakeCodex) {
+export const withoutInstalledCLIs = (w) => ({
+  ...w.opts.env,
+  HOME: w.dataDir,
+  LOCALAPPDATA: w.dataDir,
+  APPDATA: w.dataDir,
+  PATH: w.dataDir,
+  Path: w.dataDir,
+});
+
+export function fakeLauncher(dir, name, fake = fakeCodex) {
   const windows = process.platform === "win32";
-  const dir = join(dirname(w.cwd), "tools");
   mkdirSync(dir, { recursive: true });
   const path = join(dir, windows ? `${name}.cmd` : name);
   const [script] = fake.args;
@@ -129,7 +144,7 @@ export function fakeLauncher(w, name, product = "codex", fake = fakeCodex) {
       : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`,
   );
   chmodSync(path, 0o755);
-  return { path, yaml: `schema: 1\n${product}:\n  binary_path: "${path.replace(/\\/g, "/")}"\n` };
+  return path;
 }
 export const launched = (w, verb = "exec") => w.calls().filter((c) => c.argv[0] === verb);
 export const cliArgs = (job) => job.argv.slice(2);

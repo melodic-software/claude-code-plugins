@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { formatLessonLabel, lessonDirOf, parseDuration } from "../utils.js";
+import { formatLessonLabel, lessonDirOf, parseDuration } from "../extraction-io.js";
 
 export const PASS = "pass";
 export const WARN = "warn";

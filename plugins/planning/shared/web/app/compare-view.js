@@ -1,4 +1,4 @@
-import { AV, smooth, sync } from "./dom-utils.js";
+import { AV, smooth, sync } from "./dom.js";
 import { icon } from "./icons.js";
 
 export function initCompareView(ctx) {

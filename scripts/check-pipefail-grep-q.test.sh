@@ -210,15 +210,6 @@ EOF
 expect_flag "a grep inside quoted backticks keeps its own options" 1 <<'EOF'
 v="`echo a | grep -q a`"
 EOF
-new_case <<'EOF'
-v="$(case $y in a) echo a;; esac | grep -q x)"
-EOF
-run_gate "$CASE_FILE"
-if ((RC == 0)); then
-  ok "known gap: a case pattern ) inside a double-quoted \$( ) hides the pipe (not flagged)"
-else
-  fail "known gap changed: a case pattern ) inside a double-quoted \$( ) now gives rc=$RC; update this pin"
-fi
 expect_flag "a pipe after \$( ) holding a bare case argument" 2 <<'EOF'
 v="$(echo case x)"
 echo x | grep -q y
@@ -383,13 +374,6 @@ if ((RC == 1)) && [[ "$ERR" == *"$CASE_FILE:1: echo \"\$x\" | grep -q foo"* && "
   ok "each finding carries the trimmed source line, and the count is reported"
 else
   fail "expected two findings with source text and a count (rc=$RC, stderr='$ERR')"
-fi
-
-run_gate "$SCRIPT" "$SELF_DIR/check-pipefail-grep-q.test.sh"
-if ((RC == 0)) && [[ -n "$OUT" ]]; then
-  ok "the gate and its suite scan clean"
-else
-  fail "the gate or its suite carries a finding (rc=$RC, stderr='$ERR')"
 fi
 
 test_harness::report

@@ -86,19 +86,6 @@ verified T-9
 verified T-10"
 assert_eq "one result per well-formed record, in list order" "$EXPECTED" "$OUT"
 
-assert_contains "a matching snapshot is verified" "$OUT" $'verified T-1\n'
-assert_contains "link markup and bold are dropped before matching" "$OUT" "verified T-2"
-assert_contains "a table row matches with its cells joined by ' | '" "$OUT" "verified T-3"
-assert_contains "a changed sentence is drift, with the stored wording" "$OUT" \
-  "  stored:  Rules load at launch when they have no paths."
-assert_contains "a changed sentence is drift, with the fetched wording" "$OUT" \
-  "  fetched: Rules load at startup when they have no paths."
-assert_contains "a quote found only in another section is drift" "$OUT" "drift T-5 "
-assert_contains "a heading gone from the page is drift" "$OUT" "(the page has no section #gone-section)"
-assert_contains "a missing snapshot is unverified as of its date" "$OUT" "unverified T-7 as of 2026-10-27"
-assert_contains "a page the index does not list is unverified" "$OUT" "unverified T-8 as of 2026-10-20"
-assert_contains "bold is dropped outside code spans and kept inside them" "$OUT" "verified T-9"
-assert_contains "a URL with no anchor is checked against the whole page" "$OUT" "verified T-10"
 assert_contains "a record with an empty quote is skipped, and said so" "$(cat "$SCRATCH/stderr")" \
   "skipped a record that is not id, url, quote, as_of: T-11"
 

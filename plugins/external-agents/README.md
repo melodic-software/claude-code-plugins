@@ -17,12 +17,12 @@ none of its text or code is copied).
   reads its install path, its scripts or its cache files.
 - **`/external-agents:codex`**: hands a task, an investigation or a review to Codex
   as a background job, and reads back, resumes or cancels its jobs.
-- **`/external-agents:antigravity`**: the same for Google's Antigravity CLI (`agy`). agy runs
-  read-only unless you opt in to writes with `antigravity.uses.task.mode: write`. A write run is
-  fenced by agy's terminal sandbox (`--mode accept-edits`); `--unsandboxed auto` opts one run into
-  agy's auto mode instead.
-- **Extra writable directories:** a write run of either CLI takes a repeatable
-  `--add-dir <absolute dir>`; without it the run writes only inside its workspace.
+- **`/external-agents:antigravity`**: the same for Google's Antigravity CLI (`agy`). Both CLIs
+  default to sandboxed workspace writes for tasks and read-only for investigations. Reviews always
+  run read-only. Use `--mode read-only` to narrow one task.
+- **Extra writable directories** can be added to a write run with a repeatable
+  `--add-dir <absolute dir>`. For agy, [leaving the terminal sandbox](#antigravity-auto-mode)
+  requires a separate operator grant.
 - No hooks, no agents and no `commands/` folder: nothing runs until you or a council run asks.
 
 claude.ai organization plugin sync skips this plugin, because it ships a top-level `bin/`
@@ -103,6 +103,15 @@ precedence are in the
 [config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md). An unset model, effort or
 profile leaves the CLI's own configuration in charge.
 
+The runner ignores `binary_path` in both `external-agents.yaml` and `external-agents.local.yaml`,
+even if the file is untracked or gitignored. A sandboxed task can write either file, and the
+next command starts the executable on the host before the CLI can sandbox anything.
+To choose an executable, set `antigravity_binary_path` or `codex_binary_path` to the absolute
+path of a trusted `agy` or `codex` installation in the operator options below. Keep these
+options in **user or managed settings outside the workspace**, in a regular, untracked file
+without symbolic or hard links. With no accepted override, the runner searches the provider's
+installation locations and `PATH`.
+
 The task and investigate modes can also be set once per machine, for every repository, through the
 plugin options below, for example in `pluginConfigs` in your user `settings.json`:
 
@@ -110,17 +119,43 @@ plugin options below, for example in `pluginConfigs` in your user `settings.json
 {
   "pluginConfigs": {
     "external-agents@melodic-software": {
-      "options": { "antigravity_uses_task_mode": "write" }
+      "options": { "antigravity_uses_task_mode": "read-only" }
     }
   }
 }
 ```
 
-The command reads them from your user and managed settings itself, since a command run through the
-Bash tool gets no `CLAUDE_PLUGIN_OPTION_*` variables. They sit below a repository's team and
-personal files, so a repository file still overrides them. Your user settings file is found only
-for an install in the plugin cache; a `--plugin-dir` copy sees managed settings only. The options'
-`options` picker needs Claude Code v2.1.271 or later; an earlier release cannot load the plugin.
+The command reads user and managed settings directly. Bash receives no
+`CLAUDE_PLUGIN_OPTION_*` variables. Managed settings override user settings. Team and personal
+YAML override these **modes**. Only a plugin cache install locates your user settings file.
+A `--plugin-dir` copy reads managed settings only. The options picker requires
+Claude Code v2.1.271 or later. An earlier release cannot load the plugin.
+
+For both CLIs, the runner refuses writes if the workspace or any `--add-dir`
+path overlaps the operator's Claude Code configuration directory or a managed
+settings directory. This includes parent directories, subdirectories and
+symbolic links to them, even before a grant exists.
+
+If the runner cannot list `managed-settings.d` or read and parse operator settings, it refuses
+write runs for both CLIs with exit `2` before launch. An invalid mode such as
+`"antigravity_uses_task_mode": "yes"` blocks writes for that use even if repository YAML
+requests `write`.
+
+Malformed team or personal YAML also blocks writes for both CLIs with exit `2` before launch.
+An invalid mode in either file, such as `mode: readonly`, blocks writes only for the affected
+CLI and use. Fix the configuration or use `--mode read-only` to continue without writes.
+
+### Antigravity auto mode
+
+To permit `--unsandboxed auto` on write runs, set `"antigravity_unsandboxed_enabled": true` in
+the plugin's `options` above in untracked user or managed settings outside the workspace. This
+applies across repositories. Neither team YAML nor a gitignored `.local.yaml` can grant or
+revoke it. The same regular-file and no-links rules apply as for executable paths.
+
+Even with permission, each run or resume uses the terminal sandbox unless you pass the flag.
+Auto mode can allow commands to reach host files and the network beyond the listed directories.
+Without permission or on a read-only run, the runner refuses the flag with exit `2` before
+starting agy.
 
 ## Job files
 
@@ -148,8 +183,11 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `antigravity_uses_task_mode` | string | `"read-only"` | read-only (default): /external-agents:antigravity task runs cannot edit files. write: task runs may write, fenced by agy's terminal sandbox, in every repository. A repository's docs/conventions/external-agents.yaml or .local.yaml antigravity.uses.task.mode wins over this option. |
-| `antigravity_uses_investigate_mode` | string | `"read-only"` | Default and ceiling for agy investigate runs on this machine, in every repository. read-only (default) or write; agy's terminal sandbox fences a write run's shell commands unless the run passes --unsandboxed auto. A repository's team or personal external-agents.yaml overrides it. |
+| `antigravity_binary_path` | string | *(none)* | Absolute path to agy. Only untracked user or managed settings outside the workspace can select the executable. Leave unset for automatic discovery. |
+| `antigravity_uses_task_mode` | string | `"write"` | Default and ceiling for agy tasks in every repository. Tasks default to write with the terminal sandbox. Choose read-only to prevent edits. Team and personal repository files override this mode. |
+| `antigravity_uses_investigate_mode` | string | `"read-only"` | Default and ceiling for agy investigations in every repository. Investigations default to read-only. Choose write to allow edits with the terminal sandbox. Team and personal repository files override this mode. |
+| `antigravity_unsandboxed_enabled` | boolean | `false` | Permit --unsandboxed auto on agy write runs in any repository. Commands may reach host files and the network outside the sandbox. Off by default. Only untracked user or managed settings outside the workspace can grant this permission. |
+| `codex_binary_path` | string | *(none)* | Absolute path to codex. Only untracked user or managed settings outside the workspace can select the executable. Leave unset for automatic discovery. |
 | `codex_uses_task_mode` | string | `"write"` | Default and ceiling for Codex task runs on this machine, in every repository. write (default) or read-only. A repository's team or personal external-agents.yaml overrides it. |
 | `codex_uses_investigate_mode` | string | `"read-only"` | Default and ceiling for Codex investigate runs on this machine, in every repository. read-only (default) or write. A repository's team or personal external-agents.yaml overrides it. |
 

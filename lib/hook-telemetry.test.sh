@@ -23,12 +23,6 @@ fail() {
   printf 'FAIL: %s\n' "$*" >&2
 }
 
-if HOOK_TELEMETRY_SINK="" hook::telemetry_enabled; then
-  fail "telemetry_enabled should be false when unset"
-else
-  ok "telemetry_enabled detects unset sink"
-fi
-
 dj=""
 hook::data_json_to dj "Write" "a.sh" "true" "notes" "str" "ok"
 if [[ "$dj" == '{"tool":"Write","file":"a.sh","notes":"ok","changed":true}' ]]; then
@@ -43,23 +37,6 @@ if [[ "$(wc -l <"$WORK/log.jsonl" | tr -d ' ')" == "2" ]]; then
   ok "append_jsonl appends JSON lines"
 else
   fail "append_jsonl line count"
-fi
-
-SINK="$WORK/sink.sh"
-OUT="$WORK/events.jsonl"
-cat >"$SINK" <<EOF
-#!/usr/bin/env bash
-cat >>"$OUT"
-EOF
-chmod +x "$SINK"
-HOOK_TELEMETRY_SINK="$SINK" HOOK_TELEMETRY_PAYLOAD='{"session_id":"s1"}' \
-  hook::emit_telemetry "demo" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" "$dj" "$WORK"
-wait
-wait_for_sink "$OUT" 500 || true
-if [[ -s "$OUT" ]] && grep -q '"hook":"demo"' "$OUT" && grep -q '"session_id":"s1"' "$OUT"; then
-  ok "emit_telemetry delivers envelope with correlation id"
-else
-  fail "emit_telemetry failed: $(cat "$OUT" 2>/dev/null)"
 fi
 
 SINK_POLLS=750

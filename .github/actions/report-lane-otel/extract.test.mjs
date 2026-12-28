@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/scripts/lib/claude-execution-log.mjs .github/scripts/lib/claude-execution-log.fixtures.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl scripts/plugin-bundles/package.json
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/scripts/lib/claude-execution-log.mjs .github/scripts/lib/claude-execution-log.fixtures.mjs .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -254,8 +254,6 @@ test("drops secret-like credential values, prefers log-file usage, and classifie
 });
 
 test("composite action publishes directly through publish-stage-telemetry with core-engine automation and 7-day retention", () => {
-  assert.doesNotMatch(ACTION, /report-lane-[o]utcome/);
-  assert.doesNotMatch(ACTION, /factory-[o]tel/);
   assert.match(
     ACTION,
     /uses: melodic-software\/ci-workflows\/\.github\/actions\/publish-stage-telemetry@main\n/,
@@ -267,9 +265,6 @@ test("composite action publishes directly through publish-stage-telemetry with c
   assert.match(ACTION, /"core-engine":"automation"/);
   assert.match(ACTION, /"capability":\{0\}/);
   assert.match(ACTION, /"retention-days":"7"/);
-  assert.match(ACTION, /"cache-creation-tokens":\{16\}/);
-  assert.match(ACTION, /"stop-reason":\{7\}/);
-  assert.match(ACTION, /"fallback-reason":\{6\}/);
   assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.lane-id\)/);
   assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.cache-creation-tokens\)/);
   assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.stop-reason\)/);
@@ -377,19 +372,4 @@ test("both apply-changelog workflows wire report-lane-otel on every leg under al
       }
     }
   }
-  const caller = readFileSync(new URL("upstream-apply-changelog.yml", WORKFLOWS_DIR), "utf8");
-  assert.equal(
-    (caller.match(/uses: \$\/\.github\/workflows\/_upstream-apply-changelog-leg\.yml\b/g) ?? [])
-      .length,
-    3,
-  );
-  const releaseCaller = readFileSync(new URL("on-claude-code-release.yml", WORKFLOWS_DIR), "utf8");
-  assert.equal(
-    (
-      releaseCaller.match(
-        /uses: \$\/\.github\/workflows\/_upstream-apply-changelog-scrub\.yml\b/g,
-      ) ?? []
-    ).length,
-    3,
-  );
 });

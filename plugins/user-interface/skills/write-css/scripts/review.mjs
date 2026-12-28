@@ -1,24 +1,8 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-let _PLUGIN_ROOT;
-const _pluginPath = (rel) => _join((_PLUGIN_ROOT ??= _findPluginRoot(import.meta.url)), rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-
 import { existsSync, readFileSync, statSync } from "node:fs";
 
 let globSync, check, checkFile, parseYaml;
+let pluginUrl;
 
 const USAGE = "Usage: node review.mjs [--config FILE|JSON] <path|glob> [<path|glob> …]";
 
@@ -64,7 +48,7 @@ function durationCeiling(values) {
   const passed = values?.animation?.duration_ms?.large;
   const ceiling =
     passed ??
-    parseYaml(readFileSync(_pluginUrl("reference/defaults.yaml"), "utf8"))?.animation?.duration_ms
+    parseYaml(readFileSync(pluginUrl("reference/defaults.yaml"), "utf8"))?.animation?.duration_ms
       ?.large;
   if (typeof ceiling !== "number" || !(ceiling > 0))
     throw new UsageError(`animation.duration_ms.large must be a number above 0, got ${ceiling}.`);
@@ -177,8 +161,9 @@ try {
   ({ globSync } = await import("node:fs"));
   if (typeof globSync !== "function")
     throw new Error("fs.globSync is missing; this Node is too old.");
+  ({ pluginUrl } = await import("./plugin-root.mjs"));
   ({ check, checkFile } = await import("../vendor/check-css.mjs"));
-  ({ parse: parseYaml } = await import(_pluginUrl("scripts/lib/yaml-subset.mjs").href));
+  ({ parse: parseYaml } = await import(pluginUrl("scripts/lib/yaml-subset.mjs").href));
   process.exitCode = main(process.argv.slice(2));
 } catch (error) {
   console.error(

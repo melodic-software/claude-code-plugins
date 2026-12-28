@@ -233,6 +233,8 @@ need_graphql=0
 need_fixture_isolation_full=0
 need_import_cycles=0
 need_claude_config_dir=0
+need_glossary_policy=0
+need_banned_suffixes=0
 declare -A need_generated=()
 
 for p in "${existing_files[@]}"; do
@@ -309,6 +311,14 @@ for p in "${all_paths[@]}"; do
   fi
   case "$p" in
     docs/* | *.md) need_docs_naming=1 ;;
+    *) ;;
+  esac
+  case "$p" in
+    GLOSSARY*.md | */GLOSSARY*.md | .github/glossary-policy.json | docs/conventions/domain-driven-design.yaml) need_glossary_policy=1 ;;
+    *) ;;
+  esac
+  case "$p" in
+    scripts/check-banned-suffixes.mjs | scripts/banned-suffix-baseline.txt | *.mjs | *.cjs | *.js | *.ts | *.py | *.sh | *.bash | *.ps1 | *.go) need_banned_suffixes=1 ;;
     *) ;;
   esac
   case "$p" in
@@ -574,6 +584,12 @@ fi
 if ((need_claude_config_dir)) && [[ -f "$ROOT/scripts/check-claude-config-dir.py" ]]; then
   register_check "claude-config-dir" "python3 scripts/check-claude-config-dir.py"
 fi
+if ((need_glossary_policy)) && has_standard "components/glossary-policy/check-glossaries.mjs"; then
+  register_check "glossary-policy" "node <standards>/components/glossary-policy/check-glossaries.mjs --root ."
+fi
+if ((need_banned_suffixes)) && [[ -f "$ROOT/scripts/check-banned-suffixes.mjs" ]]; then
+  register_check "banned-suffixes" "node scripts/check-banned-suffixes.mjs --root . --check"
+fi
 
 if ((list_only)); then
   for name in "${check_names[@]}"; do
@@ -599,31 +615,6 @@ run_ruff() {
   else
     return 127
   fi
-}
-
-run_cant_fail_scan() {
-  local head_sha dirty p scan_out scan_rc worst=0
-  head_sha="$(git rev-parse HEAD 2>/dev/null || true)"
-  dirty="$(git status --porcelain -- "${test_files[@]}" 2>/dev/null || true)"
-  local scanner="$ROOT/plugins/testing/skills/audit/scripts/cant-fail-scan.sh"
-  if [[ ! -f "$scanner" || (-n "$mb" && "$head_sha" != "$mb" && -z "$dirty") ]]; then
-    bash "$ROOT/scripts/check-cant-fail-scan.sh" "$mb"
-    return $?
-  fi
-  for p in "${test_files[@]}"; do
-    scan_rc=0
-    scan_out="$(bash "$scanner" --check --file "$ROOT/$p" 2>&1)" || scan_rc=$?
-    if ((scan_rc == 2)) && grep -q '^  adapter: none (' <<<"$scan_out"; then
-      continue
-    fi
-    if ((scan_rc == 0)); then
-      printf 'clean: %s\n' "$p"
-    else
-      printf '%s\n' "$scan_out"
-      if ((scan_rc == 1 && worst != 2)); then worst=1; else worst=2; fi
-    fi
-  done
-  return "$worst"
 }
 
 resolve_plugin_script() {
@@ -726,7 +717,7 @@ run_one() {
       lychee --offline --no-progress ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" || rc=$?
       ;;
     cant-fail-scan)
-      run_cant_fail_scan || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" ${test_files[@]+"${test_files[@]}"} || rc=$?
       ;;
     policy-ratchets)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${existing_files[@]}" || rc=$?
@@ -751,7 +742,7 @@ run_one() {
     selection-audit)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${selection_audit_suites[@]}" || rc=$?
       ;;
-    claude-config-dir | max-file-lines | dead-code-diff | purged-em-dashes | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
+    claude-config-dir | glossary-policy | banned-suffixes | max-file-lines | dead-code-diff | purged-em-dashes | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" || rc=$?
       ;;
     shfmt)

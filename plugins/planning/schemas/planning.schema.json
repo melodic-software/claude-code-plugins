@@ -95,7 +95,7 @@
       "enum": ["on", "off"]
     },
     "plan_stress_test": {
-      "description": "Per mode of the draft, which stress-tests /planning:plan runs. auto: plan-reviewer when the blast radius is MEDIUM or higher, a stress-test trigger matches, or the user asks for a review, and /planning:devils-advocate in addition only when the blast radius is HIGH or CRITICAL or the user asks for a stress-test; a LOW plan with no trigger runs neither. reviewer: plan-reviewer only. devils-advocate: /planning:devils-advocate only. both: both, whatever the blast radius. Only /planning:plan reads this key: a direct /planning:devils-advocate request ignores it and runs the mode its own arguments select.",
+      "description": "Per mode of the draft, which stress-tests /planning:plan runs. auto: mutually exclusive by blast radius: runs plan-reviewer alone for MEDIUM, a triggered LOW plan, or a plan review request (skipped if plan-panel already synthesized with at least 1 judge), and /planning:devils-advocate alone (absorbing plan-reviewer's Review axes) for HIGH or CRITICAL or a stress-test request; a LOW plan with no trigger runs neither; verification: strict runs both. reviewer: plan-reviewer only. devils-advocate: /planning:devils-advocate only. both: both, whatever the blast radius. Only /planning:plan reads this key: a direct /planning:devils-advocate request ignores it and runs the mode its own arguments select.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

@@ -1,32 +1,17 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
-const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(
-  _pluginUrl("lib/plugin-options.mjs").href
-);
-const { buildView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
-const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
+import { getPluginRoot, pluginUrl } from "./plugin-root.mjs";
+
+const PLUGIN_ROOT = getPluginRoot();
+
+const { escapeHtml } = await import(pluginUrl("lib/html-escape.mjs").href);
+const { readBrandingOption } = await import(pluginUrl("lib/plugin-options.mjs").href);
+const { buildView, ViewBuildError } = await import(pluginUrl("lib/view-builder.mjs").href);
+const { findRoot, resolveBranding } = await import(pluginUrl("lib/view-settings.mjs").href);
 
 const BRAND_CSS = [
   ".rv-brand { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: auto; }",
@@ -34,31 +19,6 @@ const BRAND_CSS = [
   ".rv-brand-mark { display: inline-block; width: 1.5rem; height: 1.5rem; background-size: contain; background-repeat: no-repeat; background-position: center; }",
   ".rv-brand-label { font-family: var(--sans); font-weight: 600; font-size: 0.95rem; color: var(--fg); }",
 ].join("\n");
-
-function readBrandingOption(explicitOption) {
-  if (
-    typeof explicitOption === "string" &&
-    explicitOption !== "" &&
-    !/^\$\{user_config\./.test(explicitOption)
-  ) {
-    return explicitOption;
-  }
-  if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
-    return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
-  }
-  try {
-    return (
-      readOperatorOptions(resolveInstall(_PLUGIN_ROOT), managedSettingsFiles(), ["branding"])
-        .branding?.value ?? null
-    );
-  } catch (err) {
-    if (err instanceof OptionsError) {
-      process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
-      return null;
-    }
-    throw err;
-  }
-}
 
 function applyBranding(template, tokensCss, branding) {
   const tokens = tokensCss
@@ -243,9 +203,9 @@ function main(argv) {
   try {
     const remediations = args["--remediations"].split(",").filter(Boolean);
     const { data, rows } = toCheckupData(latest, remediations, args["--report"]);
-    const tokensCss = readFileSync(_pluginUrl("reference/html-tokens.css"), "utf8");
+    const tokensCss = readFileSync(pluginUrl("reference/html-tokens.css"), "utf8");
     const branding = resolveBranding({
-      userConfig: readBrandingOption(args["--branding-option"] ?? null),
+      userConfig: readBrandingOption(PLUGIN_ROOT, args["--branding-option"] ?? null),
       projectRoot: findRoot(),
     });
     for (const notice of branding.notices) {

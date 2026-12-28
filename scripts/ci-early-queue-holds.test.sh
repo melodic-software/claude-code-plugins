@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/scripts/pr-require-checks/check-early-queue-holds.sh scripts/fixtures/ci-automation-verdict/merge-queue-entries.json scripts/plugin-bundles/package.json
+# test-scope: .github/scripts/pr-merge/hold-path-classes.json .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/scripts/pr-require-checks/check-early-queue-holds.sh scripts/fixtures/ci-automation-verdict/merge-queue-entries.json scripts/plugin-bundles/package.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,7 +39,11 @@ fi
 
 RULES="$TMP_ROOT/rules"
 mkdir -p "$RULES"
-cp "$ROOT/.github/scripts/pr-merge/merge-holds.mjs" "$ROOT/.github/scripts/pr-merge/hold-path-classes.json" "$ROOT/.github/actions/log-api-budget/api-budget.bash" "$RULES/"
+cp "$ROOT/.github/actions/log-api-budget/api-budget.bash" "$RULES/"
+while IFS= read -r file; do
+  mkdir -p "$RULES/$(dirname "$file")"
+  cp "$ROOT/.github/scripts/pr-merge/$file" "$RULES/$file"
+done < <(jq -r '.[]' "$ROOT/.github/scripts/pr-merge/rule-bundle.json")
 
 mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/gh" <<'EOF'

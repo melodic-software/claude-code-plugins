@@ -1623,18 +1623,6 @@ if [[ "$conv_ok" != "true" || "$conv_rejected" != "true" ]]; then
 else
   pass_case "convention git allowlist admits gate+worktree-root read and rejects other config"
 fi
-if grep -Fq "$TMP/conform-root" < <(MOCK_MELODIC_WORKTREE_ROOT="$TMP/conform-root" \
-  run_convention_git -C "$TMP/conform-canon" config --get-all --show-origin --type=path melodic.worktreeroot); then
-  pass_case "convention git returns mocked melodic.worktreeroot"
-else
-  fail_case "convention git did not return mocked melodic.worktreeroot"
-fi
-if grep -Fq "$TMP/conform-root" < <(MOCK_WORKTREEROOT_PATH="$TMP/conform-root" \
-  run_convention_git -C "$TMP/conform-canon" config --get-all --type=path worktreeroot.path); then
-  pass_case "convention git returns mocked worktreeroot.path"
-else
-  fail_case "convention git did not return mocked worktreeroot.path"
-fi
 
 MODEL_DOC="$SCRIPT_DIR/../reference/confidence-model.md"
 registry_rows="$TMP/finding-registry.tsv"

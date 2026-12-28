@@ -62,6 +62,32 @@ fi
 
 (
   cd "$TMP/repo" || exit 1
+  : >"$TMP/out"
+  rm -f "$TMP/args.txt"
+  GITHUB_EVENT_NAME="pull_request" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT" --scope-only --schedule-only
+)
+rc=$?
+if [[ "$rc" -eq 0 && ! -e "$TMP/args.txt" && "$(cat "$TMP/out")" == "applies=false" ]]; then
+  ok "--scope-only --schedule-only sets applies=false on pull_request without probing"
+else
+  bad "--scope-only --schedule-only sets applies=false on pull_request without probing" "rc=$rc out=$(cat "$TMP/out")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  : >"$TMP/out"
+  rm -f "$TMP/args.txt"
+  GITHUB_EVENT_NAME="schedule" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT" --scope-only --schedule-only
+)
+rc=$?
+if [[ "$rc" -eq 0 && ! -e "$TMP/args.txt" && "$(cat "$TMP/out")" == "applies=true" ]]; then
+  ok "--scope-only --schedule-only sets applies=true on schedule"
+else
+  bad "--scope-only --schedule-only sets applies=true on schedule" "rc=$rc out=$(cat "$TMP/out")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
   RUNNER_OS="Linux" GITHUB_EVENT_NAME="pull_request" bash "$SCRIPT" >/dev/null
 )
 rc=$?

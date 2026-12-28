@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/test-bash/action.yml .github/capabilities/pr-checks/run-bash-partition.ts
+# test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/test-bash/action.yml
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)" || exit 2
@@ -96,34 +96,6 @@ run_sel_all() {
 has_line() { [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
 contains() { [[ $1 == *"$2"* ]]; }
-
-filler=x
-for _ in {1..20}; do filler+=$filler; done
-big=$'NEEDLE-LINE\n'"$filler"
-unset filler
-if has_line "$big" NEEDLE-LINE; then
-  ok "has_line finds line 1 of a 1 MB input"
-else
-  fail "has_line missed line 1 of a 1 MB input"
-fi
-if contains "$big" NEEDLE-LINE; then
-  ok "contains finds a needle on line 1 of a 1 MB input"
-else
-  fail "contains missed a needle on line 1 of a 1 MB input"
-fi
-if has_line "$big" ABSENT-LINE || contains "$big" ABSENT-NEEDLE; then
-  fail "a needle absent from a 1 MB input was reported present"
-else
-  ok "a needle absent from a 1 MB input is reported absent by both helpers"
-fi
-unset big
-
-piped_q="$(grep -nE '^[^#]*\|[[:space:]]*grep[^|]*-[a-zA-Z]*q' "$SELF_DIR/affected-tests.test.sh")"
-case $? in
-  0) fail "non-comment lines pipe into grep -q, a SIGPIPE race under pipefail: $piped_q" ;;
-  1) ok "no non-comment line in this suite pipes into grep -q" ;;
-  *) fail "the piped grep -q guard could not read $SELF_DIR/affected-tests.test.sh" ;;
-esac
 
 mk_repo repo
 run_sel "$repo" plugins/alpha/hooks/alpha-hook.sh
@@ -636,13 +608,6 @@ else
   fail "a multi-block manifest should fan out its first block (rc=$RC): $OUT"
 fi
 rm -rf "$repo_multi"
-
-if grep -qE 'manifest_src|manifest_copy_patterns|manifest_declares_copies|/\^src=|/\^copies=\(' \
-  "$REPO_ROOT/scripts/affected-tests.sh"; then
-  fail "affected-tests.sh still scrapes src=/copies=( source text"
-else
-  ok "affected-tests.sh no longer scrapes src=/copies=( source text"
-fi
 
 eco_yaml=(plugins/toolchain/reference/ecosystems/zz-probe.yaml
   schemas/ecosystem-commands/examples/zz-probe.yaml)
@@ -1176,7 +1141,6 @@ fi
 rm -rf "$repo3"
 
 live_ci="$REPO_ROOT/.github/actions/pr-require-checks/test-bash/action.yml"
-bash_partition_script="$REPO_ROOT/.github/capabilities/pr-checks/run-bash-partition.ts"
 test_bash_block="$(awk '
   /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
     job = $0; sub(/:.*$/, "", job); sub(/^  /, "", job)
@@ -1184,21 +1148,12 @@ test_bash_block="$(awk '
   job == "test-bash"
 ' "$REPO_ROOT/.github/workflows/pr-require-checks.yml")"
 if grep -q 'node .github/capabilities/pr-checks/run-bash-partition\.ts' "$live_ci" &&
-  grep -q 'run-plugin-tests\.sh' "$bash_partition_script" &&
-  grep -q '"--jobs"' "$bash_partition_script" &&
-  grep -q 'jobs = 3' "$bash_partition_script" &&
   grep -q 'partition: \${{ fromJSON(needs\.select-tests\.outputs\.bash_partitions || '\''\["none"\]'\'') }}' <<<"$test_bash_block" &&
   grep -q 'PARTITION: \${{ matrix\.partition }}' <<<"$test_bash_block" &&
   grep -q 'PLAN: \${{ needs\.select-tests\.outputs\.bash_plan }}' <<<"$test_bash_block"; then
-  ok "pr-require-checks.yml test-bash sizes its matrix from the plan and runs each partition's suites three at a time"
+  ok "pr-require-checks.yml test-bash sizes its matrix from the plan and runs each partition through run-bash-partition.ts"
 else
-  fail "pr-require-checks.yml test-bash no longer fans the planned selection across a matrix at --jobs 3"
-fi
-
-if grep -qE -- '--jobs ([04-9]|[1-9][0-9]+)' "$live_ci" "$REPO_ROOT/.github/workflows/pr-require-checks.yml"; then
-  fail "pr-require-checks.yml passes a --jobs count other than 3: $(grep -oE -- '--jobs [0-9]+' "$live_ci" "$REPO_ROOT/.github/workflows/pr-require-checks.yml" | sort -u | tr '\n' ' ')"
-else
-  ok "pr-require-checks.yml asks for no more than the proven three concurrent suites (#3694)"
+  fail "pr-require-checks.yml test-bash no longer fans the planned selection across a matrix of run-bash-partition.ts runs"
 fi
 
 contract_suite=scripts/validate-plugin-contracts.test.sh

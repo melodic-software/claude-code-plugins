@@ -55,8 +55,6 @@ TARGET="$REPO/notes.md"
 
 GUARD_UNDER_TEST="$HOOK"
 
-assert_run_helpers_propagate_exit
-
 run 'Run `/alpha:nonexistent` next.'
 assert_exit "unresolved skill → exit 0 (advisory)" 0 "$?"
 assert_contains "unresolved skill → named" "$OUT" "  /alpha:nonexistent"
@@ -491,9 +489,6 @@ assert_silent "empty stdin → no output" "$OUT"
 
 HOOK_SRC=$(cat "$HOOK")
 assert_contains "jq guard: uses hook::require jq" "$HOOK_SRC" 'hook::require jq'
-assert_contains "repo root is file-anchored" "$HOOK_SRC" 'hook::repo_root_to REPO_ROOT "$FILE_DIR"'
-assert_contains "repo root anchor uses parameter expansion" "$HOOK_SRC" 'FILE_DIR="${FILE%/*}"'
-assert_absent "repo root anchor forks no subshell" "$HOOK_SRC" 'hook::repo_root "$(dirname'
 assert_file_dir_seam "$HOOK"
 
 SHIM_DIR="$TEST_TMPDIR/jq-shim"

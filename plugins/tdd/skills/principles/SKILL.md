@@ -41,7 +41,7 @@ Load the most relevant file first. Load a second only if the first doesn't fully
 - "Should I mock this?" → Only if it's an unmanaged dependency (message bus, SMTP). Use real instances for managed deps (database)
 - "Fake It or Obvious Implementation?" → If confident, Obvious. If surprised by red, back off to Fake It
 - "Is this test too big?" → If it needs >3 changes to work, write a smaller Child Test first
-- "Test before or after?" → Before. Always. "You won't test after"
+- "Test before or after?" → Before for new behavior and bug fixes (proves the red failure catches the defect); after only for characterization pins on legacy code lacking a test harness.
 - "Output, state, or communication test?" → Output-based first. State-based second. Communication-based only for inter-system with visible side effects
 - "Is this code testable?" → Check the 2x2 matrix. High complexity + many collaborators = split it (Humble Object)
 - "Should I introduce an interface?" → Only for unmanaged deps you need to mock. Concrete classes for managed deps. Never for in-process deps

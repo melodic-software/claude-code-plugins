@@ -1,4 +1,4 @@
-import { AV, COLOR_NAMES, COMFORT } from "./dom-utils.js";
+import { AV, COLOR_NAMES, COMFORT } from "./dom.js";
 
 export function initPeopleCard(ctx) {
   const {

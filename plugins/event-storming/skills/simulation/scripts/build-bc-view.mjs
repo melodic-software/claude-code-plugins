@@ -1,63 +1,23 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { escapeHtml, stampPage, validateRenderedPage } = await import(
-  _pluginUrl("lib/html-escape.mjs").href
-);
-const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(
-  _pluginUrl("lib/plugin-options.mjs").href
-);
-const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
+import { getPluginRoot, pluginUrl } from "./plugin-root.mjs";
 
-const TOKENS_URL = _pluginUrl("reference/html-tokens.css");
+const PLUGIN_ROOT = getPluginRoot();
+
+const { escapeHtml, stampPage, validateRenderedPage } = await import(
+  pluginUrl("lib/html-escape.mjs").href
+);
+const { readBrandingOption } = await import(pluginUrl("lib/plugin-options.mjs").href);
+const { findRoot, resolveBranding } = await import(pluginUrl("lib/view-settings.mjs").href);
+
+const TOKENS_URL = pluginUrl("reference/html-tokens.css");
 const REPORT_BRAND_CSS = [
   ".rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }",
   ".rv-brand-mark { margin: 0; display: inline-block; width: 1.5rem; height: 1.5rem; background-size: contain; background-repeat: no-repeat; background-position: center; }",
   ".rv-brand-label { margin: 0; font-family: var(--sans); font-weight: 600; font-size: 0.95rem; color: var(--fg); }",
 ].join("\n");
-
-function readBrandingOption(explicitOption) {
-  if (
-    typeof explicitOption === "string" &&
-    explicitOption !== "" &&
-    !/^\$\{user_config\./.test(explicitOption)
-  ) {
-    return explicitOption;
-  }
-  if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
-    return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
-  }
-  try {
-    return (
-      readOperatorOptions(resolveInstall(_PLUGIN_ROOT), managedSettingsFiles(), ["branding"])
-        .branding?.value ?? null
-    );
-  } catch (err) {
-    if (err instanceof OptionsError) {
-      process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
-      return null;
-    }
-    throw err;
-  }
-}
 
 function reportBranding({ brandingOption = null } = {}) {
   const tokens = readFileSync(TOKENS_URL, "utf8")
@@ -65,7 +25,7 @@ function reportBranding({ brandingOption = null } = {}) {
     .replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "")
     .trim();
   const branding = resolveBranding({
-    userConfig: readBrandingOption(brandingOption),
+    userConfig: readBrandingOption(PLUGIN_ROOT, brandingOption),
     projectRoot: findRoot(),
   });
   for (const notice of branding.notices) {

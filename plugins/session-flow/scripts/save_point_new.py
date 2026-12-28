@@ -46,7 +46,7 @@ from save_point_schema import (
     UUID_RE,
 )
 from save_point_skeleton_3 import build_skeleton_3
-from save_point_skeleton_common import (
+from save_point_skeleton_io import (
     SkeletonSpec,
     _account_line,
     build_skeleton,

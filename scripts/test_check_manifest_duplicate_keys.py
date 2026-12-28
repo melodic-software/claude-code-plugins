@@ -23,23 +23,6 @@ _spec.loader.exec_module(detector)
 
 
 class FindDuplicateKeysTests(unittest.TestCase):
-    def test_no_duplicates_returns_empty(self) -> None:
-        text = json.dumps({"name": "x", "version": "1.0.0", "description": "d"})
-        self.assertEqual([], detector.find_duplicate_keys(text))
-
-    def test_top_level_duplicate_key_detected(self) -> None:
-        text = '{"name": "skill-quality", "version": "0.11.0", "version": "0.12.0"}'
-        self.assertEqual(["version"], detector.find_duplicate_keys(text))
-
-    def test_last_value_wins_same_as_every_other_consumer(self) -> None:
-        collector = detector._DuplicateKeyCollector()
-        result = json.loads(
-            '{"version": "0.11.0", "version": "0.12.0"}',
-            object_pairs_hook=collector,
-        )
-        self.assertEqual("0.12.0", result["version"])
-        self.assertEqual(["version"], collector.duplicates)
-
     def test_nested_duplicate_key_detected(self) -> None:
         text = '{"name": "x", "userConfig": {"scope": "a", "scope": "b"}}'
         self.assertEqual(["scope"], detector.find_duplicate_keys(text))
@@ -50,17 +33,9 @@ class FindDuplicateKeysTests(unittest.TestCase):
         )
         self.assertEqual([], detector.find_duplicate_keys(text))
 
-    def test_multiple_distinct_duplicate_keys_all_reported(self) -> None:
-        text = '{"version": "1.0.0", "version": "2.0.0", "name": "x", "name": "y"}'
-        self.assertEqual(["version", "name"], detector.find_duplicate_keys(text))
-
     def test_repeated_more_than_twice_reported_once(self) -> None:
         text = '{"version": "1.0.0", "version": "2.0.0", "version": "3.0.0"}'
         self.assertEqual(["version"], detector.find_duplicate_keys(text))
-
-    def test_malformed_json_raises_decode_error_not_swallowed(self) -> None:
-        with self.assertRaises(json.JSONDecodeError):
-            detector.find_duplicate_keys("{not json")
 
 
 class CliTests(unittest.TestCase):

@@ -1,4 +1,4 @@
-// test-scope: config/work-items.yaml scripts/plugin-bundles/package.json
+// test-scope: .github/scripts/pr-merge/hold-path-classes.json config/work-items.yaml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -383,14 +383,8 @@ async function ci(files, { reviews = [], body = "Closes #40", options, github = 
     }
   }
   const lines = [];
-  const log = console.log;
-  console.log = (line) => lines.push(line);
-  try {
-    const code = await main(argv, { env: { GITHUB_REPOSITORY: REPO, BASE_SHA: BASE, ...env }, github });
-    return { code, out: lines.join("\n") };
-  } finally {
-    console.log = log;
-  }
+  const code = await main(argv, { env: { GITHUB_REPOSITORY: REPO, BASE_SHA: BASE, ...env }, github, log: (line) => lines.push(line) });
+  return { code, out: lines.join("\n") };
 }
 const approve = { user: { login: "owner-person", id: 5, type: "User" }, state: "APPROVED", commit_id: HEAD, submitted_at: "2026-10-23T11:00:00Z" };
 

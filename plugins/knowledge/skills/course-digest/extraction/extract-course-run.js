@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { formatTranscriptMd, lessonDirOf, parseDuration, writeJson } from "./utils.js";
+import { formatTranscriptMd, lessonDirOf, parseDuration, writeJson } from "./extraction-io.js";
 
 function saveLessonResources(lessonDir, res) {
   if (res.codeSnippets?.length > 0) {

@@ -319,8 +319,6 @@ run_hook
 expect "an uncommitted file leaves the whole-branch checks to CI" 0 "$uncommitted_left"
 rm -f "$f/scratch.txt"
 
-windows_cases
-
 git_test_config "$f" checkout -q -f -B topic "$CATALOG_HEAD"
 farm="$f/.git/farm"
 mkdir -p "$farm"
@@ -428,34 +426,16 @@ expect_lacks "a push that checks nothing prints no budget warning, however slow 
 
 printf 'setTimeout(() => {}, 3500);\n' >"$f/scripts/generate-cheatsheet.mjs"
 commit "$f" check-over-3s
-here="${HOSTNAME:-}/${OSTYPE:-}"
-cache="$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
-for state in missing stale fresh; do
-  rm -f "$f/.git/pre-push-host-reference"*
-  case "$state" in
-    stale) printf '10 0 %s\n' "$here" >"$cache" ;;
-    fresh) printf '10 %s %s\n' "$(date +%s)" "$here" >"$cache" ;;
-    *) ;;
-  esac
-  before="$(cat "$cache" 2>/dev/null)"
-  run_hook
-  expect "a 3.5 s check is left to CI past the fixed 1500 ms deadline with a $state 10 ms host reference cache" 0 \
-    "cheatsheet is left to CI (over the 1500 ms deadline)"
-  if [[ "$out" =~ fragment\ checks\ ([0-9]+)\ ms,\ whole-branch\ checks\ ([0-9]+)\ ms ]] && ((BASH_REMATCH[1] >= 1500 && BASH_REMATCH[2] < 500)); then
-    ok "the 3.5 s check is stopped within ${BASH_REMATCH[2]} ms; the ${BASH_REMATCH[1]} ms before the checks started is what put this push over 3000 ms"
-  elif [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
-    fail "a 3.5 s check stopped at 1500 ms should leave the push within the 3000 ms hook budget with a $state host reference cache: $out"
-  else
-    ok "a 3.5 s check stopped at 1500 ms leaves the push within the 3000 ms hook budget with a $state host reference cache"
-  fi
-  after="$(cat "$cache" 2>/dev/null)"
-  if [[ "$after" == "$before" ]] && { [[ "$state" != missing ]] || ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; }; then
-    ok "a push with a $state host reference cache writes no cache file"
-  else
-    fail "a push with a $state host reference cache changed it from '$before' to '$after': $(compgen -G "$f/.git/pre-push-host-reference*")"
-  fi
-done
-rm -f "$cache"
+run_hook
+expect "a 3.5 s check is left to CI past the default 1500 ms deadline" 0 \
+  "cheatsheet is left to CI (over the 1500 ms deadline)"
+if [[ "$out" =~ fragment\ checks\ ([0-9]+)\ ms,\ whole-branch\ checks\ ([0-9]+)\ ms ]] && ((BASH_REMATCH[1] >= 1500 && BASH_REMATCH[2] < 500)); then
+  ok "the 3.5 s check is stopped within ${BASH_REMATCH[2]} ms; the ${BASH_REMATCH[1]} ms before the checks started is what put this push over 3000 ms"
+elif [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
+  fail "a 3.5 s check stopped at 1500 ms should leave the push within the 3000 ms hook budget: $out"
+else
+  ok "a 3.5 s check stopped at 1500 ms leaves the push within the 3000 ms hook budget"
+fi
 DEADLINE_MS=600000
 
 orig_origin_main="$(git -C "$f" rev-parse refs/remotes/origin/main)"

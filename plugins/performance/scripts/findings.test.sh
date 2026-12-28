@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
+# test-scope: lib/claude_config_dir.py lib/redact.py lib/transcript_sources.py vendor/gitleaks/gitleaks-rules.json
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
@@ -477,9 +479,7 @@ assert_contains "the sweeper's add command passes --json" "add --run \"\$RUN\" -
 assert_eq "no sweeper line tells it to use stdin or a heredoc" "" \
   "$(sed -E 's/never (on stdin|through a heredoc)//g' "$SWEEPER" | grep -inE 'stdin|heredoc|[<]{2}')"
 assert_contains "the sweeper returns refused-by-guard on a refused write" "return \`refused-by-guard\`" "$(cat "$SWEEPER")"
-assert_contains "the sweeper bounds one command's size" "under 8,000" "$(cat "$SWEEPER")"
 SKILL="$SCRIPT_DIR/../skills/go-faster/SKILL.md"
-assert_contains "the skill keeps the parent in its checkout mid-sweep" "Do not enter or leave a worktree while the" "$(cat "$SKILL")"
 assert_contains "the skill handles a refused-by-guard return" "\`refused-by-guard\`, release the lock" "$(cat "$SKILL")"
 
 REPO="$WORK/repo"

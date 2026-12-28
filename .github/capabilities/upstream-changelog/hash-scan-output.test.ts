@@ -6,19 +6,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { hashScanOutput, main } from "./hash-scan-output.ts";
+import { main } from "./hash-scan-output.ts";
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
-
-test("hashScanOutput hashes plan.json", (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "uac-hash-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-
-  writeFileSync(path.join(dir, "plan.json"), '{"release":"2.1.346"}\n');
-  assert.deepEqual(hashScanOutput(dir), {
-    plan: sha256('{"release":"2.1.346"}\n'),
-  });
-});
 
 test("main writes the plan digest to GITHUB_OUTPUT", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "uac-hash-main-"));

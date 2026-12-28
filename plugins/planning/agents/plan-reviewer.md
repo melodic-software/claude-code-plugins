@@ -2,7 +2,7 @@
 name: plan-reviewer
 description: "Fresh-context plan stress-test for /planning:plan Step 3. Returns a findings table only; does not edit files. Written for /planning:plan."
 tools: "Read, Grep, Glob, Bash"
-model: opus
+model: inherit # reason: inherits the session tier instead of capping frontier sessions at opus
 effort: medium
 maxTurns: 80
 ---

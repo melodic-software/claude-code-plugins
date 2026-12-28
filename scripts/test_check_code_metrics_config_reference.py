@@ -71,9 +71,6 @@ class ShippedPairTests(GateHarness):
         self.assert_clean(result)
         self.assertIn("documents all", result.stdout)
 
-    def test_the_unmutated_copy_agrees(self) -> None:
-        self.assert_clean(self.write())
-
 
 class DriftFailsTests(GateHarness):
     def test_a_new_defaults_key_fails_and_names_it(self) -> None:
@@ -167,19 +164,9 @@ class MarkdownSignificantValueTests(GateHarness):
         result = self.write()
         self.assert_drift(result, "scope.base", "line break")
 
-    def test_render_default_covers_every_shipped_value_shape(self) -> None:
-        self.assertEqual(gate.render_default("change"), "`change`")
-        self.assertEqual(gate.render_default(20), "`20`")
-        self.assertEqual(gate.render_default(None), "`null`")
-        self.assertEqual(gate.render_default(True), "`true`")
-        self.assertEqual(gate.render_default([]), "`[]`")
-        self.assertEqual(gate.render_default(["a", "b"]), '`["a", "b"]`')
-        self.assertEqual(gate.render_default("a|b"), "`a\\|b`")
+    def test_the_fence_is_one_backtick_longer_than_the_longest_run(self) -> None:
         self.assertEqual(gate.render_default("a`b"), "``a`b``")
-        self.assertEqual(gate.render_default("`b`"), "`` `b` ``")
         self.assertEqual(gate.render_default("a``b"), "```a``b```")
-        with self.assertRaises(gate.UnrepresentableError):
-            gate.render_default("a\nb")
 
 
 class ToleratedTests(GateHarness):

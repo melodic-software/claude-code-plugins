@@ -129,10 +129,6 @@ for (const plugin of PER_TYPE) {
 }
 
 for (const plugin of PLUGINS) {
-  test(`${plugin}: no PostToolBatch row remains`, () => {
-    assert.equal(rows(plugin).PostToolBatch, undefined);
-  });
-
   test(`${plugin}: modeled on plugins/guardrails/README.md's if probe, a Write or Edit of a file in its set starts one process and every other call none`, () => {
     for (const call of CALLS) {
       const path = call.tool_input.file_path;

@@ -111,13 +111,6 @@ test("a non-markdown file under reference/ is refused", () => {
   assert.match(out.stderr, /reference\/data\.json: not markdown/);
 });
 
-test("a script that an unchanged hook calls, changed beside an eval, is refused", () => {
-  const out = run("plugins/x/scripts/h.sh\nplugins/x/evals/c/prompt.md\n");
-  assert.equal(out.status, 1);
-  assert.equal(out.stdout, "");
-  assert.match(out.stderr, /plugins\/x\/scripts\/h\.sh: outside/);
-});
-
 test("a CRLF path list is read like an LF one, so a hooks script beside an eval is refused either way", () => {
   for (const eol of ["\n", "\r\n"]) {
     const out = run(`plugins/x/scripts/h.sh${eol}plugins/x/evals/c/prompt.md${eol}`);

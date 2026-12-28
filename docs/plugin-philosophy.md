@@ -1283,15 +1283,15 @@ concurrency caps keep their defaults ([#22000](https://github.com/melodic-softwa
   reason the Step 3 site names no generic fallback: the plugin ships the agent, so there is
   nothing to presence-gate. Effort: it pins `effort: medium`, not the `high` that a
   consequential-verdict lane pins, because its pin bounds cost; the brevity line and `maxTurns`
-  bound it further. Model: it pins `model: opus`; under the fleet's pinned default session, `opus`
-  is the tier the plan was written at, so it meets the [Capability tiers](#capability-tiers) rule that a
-  judgment verdict is never on a weaker model than the work it checks.
+  bound it further. Model: it inherits the session's model, the tier the plan was written at, so it
+  meets the [Capability tiers](#capability-tiers) rule that a judgment verdict is never on a weaker
+  model than the work it checks.
 - **Pointer:** the frontmatter of `plugins/planning/agents/plan-reviewer.md` (`model`,
   `effort`, `maxTurns`) and `/planning:plan` Step 3 (its create route);
   [#4256](https://github.com/melodic-software/claude-code-plugins/issues/4256), which measured a
   nested plan review at 31.6 minutes and 277k tokens at session effort; the closing comment on
   [#4849](https://github.com/melodic-software/claude-code-plugins/pull/4849), which kept
-  `opus`; when weighing a per-call level against the pin, fetch
+  `opus` until the definition moved to `inherit`; when weighing a per-call level against the pin, fetch
   [subagents: choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level)
   live.
 - **Recheck trigger:** a second dispatch site or direct use appears (the exception then ends), the
@@ -1305,18 +1305,19 @@ concurrency caps keep their defaults ([#22000](https://github.com/melodic-softwa
   unmet; the enforced tool restriction carries it. An upload is a file no one has reviewed, and the
   `Read`-only tools list limits what a planted instruction can do if the reader obeys it: the agent
   cannot write, run commands, fetch, or spawn agents. Inline instructions can only ask a generic
-  subagent not to use a tool, so only a definition's `tools` list enforces the restriction. The site passes no `model` or `effort`, so the pins hold,
-  and names no generic fallback: the plugin ships the agent, so there is nothing to presence-gate.
-  Model: `opus` keeps the reader at least as strong as the text trying to steer it. Effort:
+  subagent not to use a tool, so only a definition's `tools` list enforces the restriction. The site names no generic fallback: the plugin ships the agent, so there is nothing to presence-gate.
+  Model: the reader runs on `opus` or stronger, so it holds up against text trying to steer it; the
+  definition inherits and the site passes `model: opus` when the session runs below that (see
+  [Model floors](../lib/references/model-floors.md)). Effort: the site passes none, so the pin holds;
   `medium` bounds one file's read, and `maxTurns` bounds it further.
 - **Pointer:** the frontmatter of `plugins/planning/agents/upload-reader.md` (`tools: "Read"`,
-  `model: opus`, `effort: medium`, `maxTurns: 6`) and the Trust section of
+  `model: inherit`, `effort: medium`, `maxTurns: 12`) and the Trust section of
   `/planning:interview` (its shared lane); for how a `tools` list withholds
   tools, fetch
   [create custom subagents: available tools](https://code.claude.com/docs/en/sub-agents#available-tools)
   live.
 - **Recheck trigger:** a second dispatch site or direct use appears (the exception then ends), the
-  shared-lane dispatch starts passing `model` or `effort`, that section changes how a `tools` list
+  shared-lane dispatch drops its `model` floor or starts passing `effort`, that section changes how a `tools` list
   withholds tools, or the agent's `tools`, `model` or `effort` changes.
 
 ### Capability tiers
@@ -1577,7 +1578,7 @@ same depth on two models):
 
 **Pinned agents.** Every named agent in this repository that sets its own `model` pins its effort, so
 a session tuned down for cost does not silently cheapen a worker. Most `model: inherit` agents pin
-neither; the two that pin an effort are in the per-pin rows below. Each of the others leaves the
+neither; the ones that pin an effort are in the per-pin rows below. Each of the others leaves the
 model to its dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leaves the
 level to that dispatch or the session. Every other agent pins the level its lane rule above gives it. In
 `plugins/implementation`, `phase-verifier` pins `medium` (measured exception to the `high` review
@@ -1630,15 +1631,13 @@ mechanical work follows the `medium` row.
 | `discovery` `research-verifier` | `opus` | `high` | `high` | Verdict on a research artifact |
 | `discovery` `researcher` | `opus` | `high` | `high` | Research that feeds decisions |
 | `instruction-placement` `placement-reviewer` | `inherit` | `medium` | `medium` | Placement verdict held to `medium` by the measured exception in [effort-calibration.md](../lib/references/effort-calibration.md) (holds the `>= medium` verifier floor; see `/instruction-placement:realign` for per-call overrides on older Opus models) |
-| `performance` `go-faster-sweeper` | `opus` | `medium` | `medium` | Checks each named area of the development process and records findings |
-| `planning` `plan-reviewer` | `opus` | `medium` | `medium` | A review lane held to `medium` by its [recorded exception](#named-agent-bar), not by the review rule |
-| `planning` `upload-reader` | `opus` | `medium` | `medium` | Reads and summarizes one uploaded file it is handed |
-| `plugin-quality` `auditor` | `opus` | `high` | `high` | Audit verdict |
+| `performance` `go-faster-sweeper` | `inherit` | `medium` | `medium` | Checks each named area of the development process and records findings |
+| `planning` `plan-reviewer` | `inherit` | `medium` | `medium` | A review lane held to `medium` by its [recorded exception](#named-agent-bar), not by the review rule |
+| `planning` `upload-reader` | `inherit` | `medium` | `medium` | Reads and summarizes one uploaded file it is handed |
+| `plugin-quality` `auditor` | `inherit` | `high` | `high` | Audit verdict |
 | `review` `architecture-guardian` | `opus` | `high` | `high` | Review verdict |
-| `review` `brief-reviewer` | `opus` | `high` | `high` | Review verdict on the brief it is handed |
 | `review` `ci-log-auditor` | `opus` | `high` | `high` | Audit verdict on a CI run |
 | `review` `code-reviewer` | `opus` | `high` | `high` | Review verdict |
-| `review` `doc-drift-detector` | `opus` | `high` | `high` | Drift verdict |
 | `review` `security-reviewer` | `opus` | `high` | `high` | Security verdict |
 | `songwriting` `object-writer` | `opus` | `medium` | `medium` | Creative generation, which no row names; the `medium` choice is our judgment |
 | `user-experience` `evaluator` | `opus` | `high` | `high` | Verdict on a UX artifact |

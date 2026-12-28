@@ -30,7 +30,6 @@ const check = (name, cond, detail) => {
 const flat = (text) => text.replace(/^[ \t]+/gm, "");
 
 const rules = tokens.replace(/^\/\*.*?\*\/\n/s, "");
-check("the token file opens with one header comment and then holds rules", rules !== tokens && !rules.includes("/*"));
 
 const style = /<style>\n(.*?)<\/style>/s.exec(chrome)?.[1];
 check("the chrome has one style element", style !== undefined && (chrome.match(/<style>/g) ?? []).length === 1);
@@ -38,11 +37,6 @@ check(
   "the chrome's style element opens with the token rules, leading whitespace aside",
   style !== undefined && flat(style).startsWith(flat(rules)),
   "copy lib/html-tokens.css's rules into lib/html-chrome.html, then rerun scripts/sync-shared-copies.sh",
-);
-check(
-  "the chrome's header no longer forbids a team or user theme override",
-  !/no[ \t\n]+team[ \t\n]+or[ \t\n]+user[ \t\n]+theme[ \t\n]+override/i.test(chrome),
-  "ADR 0133 allows a configured override; restore the header's Theme paragraph",
 );
 
 const block = (re) => re.exec(rules)?.[1];

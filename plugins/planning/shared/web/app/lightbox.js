@@ -1,5 +1,5 @@
 import { gifToggle } from "./crypto.js";
-import { assetUrl, markRect } from "./dom-utils.js";
+import { assetUrl, markRect } from "./dom.js";
 
 export function initLightbox(ctx) {
   const {

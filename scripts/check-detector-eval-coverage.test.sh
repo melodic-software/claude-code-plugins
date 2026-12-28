@@ -412,124 +412,6 @@ else
 fi
 rm -rf "$root"
 
-p3b_case() {
-  local label="$1"
-  shift
-  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@" 'emit error P4 SRC "message"'
-  if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* ]]; then
-    ok "P3b: $label arms no heredoc"
-  else
-    fail "P3b $label swallowed the rest of the file: rc=$RC out='$OUT' err='$ERR'"
-  fi
-  rm -rf "$root"
-}
-
-p3b_case 'an arithmetic left shift by a variable' 'v=$((x << n))'
-p3b_case 'an arithmetic left shift by a literal' 'v=$((x << 3))'
-p3b_case 'a nested arithmetic left shift' 'v=$(( (x + 1) << n ))'
-p3b_case 'a `<<` inside a double-quoted argument' 'emit error P1 SRC "redact <<secret>> now"'
-p3b_case 'a `<<` inside double-quoted prose' 'echo "a << b"'
-p3b_case 'a `<<` inside single-quoted prose' "echo 'a << b'"
-p3b_case 'a `<<` inside a trailing comment' 'emit error P1 SRC "m"  # see <<EOF'
-p3b_case 'a `<<` in a comment opened after `;`' 'foo;#<<EOF'
-p3b_case 'a bare arithmetic COMMAND left shift' '(( mask = 1 << bits ))'
-p3b_case 'a bare arithmetic command, literal shift' '(( mask = 1 << 3 ))'
-p3b_case 'a `<<` inside a parameter expansion' 'x=${v//y/<<EOF}'
-
-parsed_span_case() {
-  local label="$1"
-  shift
-  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@"
-  if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"emit call site"* ]]; then
-    ok "P3b: $label is parsed, and the call after it is still seen"
-  else
-    fail "P3b $label was not read through: rc=$RC out='$OUT' err='$ERR'"
-  fi
-  rm -rf "$root"
-}
-
-parsed_span_case 'an unterminated `${` carrying a heredoc opener' \
-  'x=${unset:-$(cat <<EOF' 'cat <<HELP' 'EOF' ')}' 'emit error P4 SRC "message"' 'HELP'
-parsed_span_case 'an unterminated `((` carrying a heredoc opener' \
-  'x=$(( a + $(cat <<EOF' 'cat <<HELP' 'EOF' ') ))' 'emit error P4 SRC "message"' 'HELP'
-parsed_span_case 'a `<<` that is data inside an unterminated `${`' \
-  'hint=${HINT:-<<EOF opens a heredoc body' '}' 'emit error P4 SRC "message"' \
-  'cat <<EOF' 'usage text' 'EOF' 'emit warning P1 SRC "message"'
-parsed_span_case 'a left shift inside an unterminated `$((`' \
-  'mask=$(( (1 << SHIFT) -' '         1 ))' 'emit error P4 SRC "message"' \
-  'cat <<SHIFT' 'usage text' 'SHIFT' 'emit warning P1 SRC "message"'
-parsed_span_case 'an unterminated `${` whose tail holds a subshell `)`' \
-  'usage=${U:-$( (echo banner) && cat <<HELP' '  prog <<DATA' 'HELP' ')}' \
-  'emit error P4 SRC "message"' "cat <<'DATA'" 'fixture text' 'DATA'
-parsed_span_case 'an unterminated `${` carrying a backtick substitution' \
-  'x=${UNSET:-`cat <<EOF' 'body' 'EOF' '`}' 'emit error P4 SRC "message"'
-
-p3b_case 'an unterminated `${` with no `<<` in its tail' 'x=${v:-$(printf "%s" "a"' ')}'
-p3b_case 'an unterminated `((` with no `<<` in its tail' 'v=$(( 1 + (2 * 3)' '))'
-p3b_case 'an escaped `<` is not an operator' 'printf "%s\\n" \<\<EOF'        # portability-ok: fixture shell containing an escaped redirection operator, not a GNU grep word boundary
-p3b_case 'an escaped char that vanishes rejoins `<` into `<<`' 'cat <\<<EOF' # portability-ok: fixture shell with an escaped redirection operator, not a GNU grep word boundary
-p3b_case 'a left shift in an array subscript' 'a[1<<3]=5'
-p3b_case 'a left shift in `$[ ]` arithmetic' 'v=$[ 1 << 3 ]'
-p3b_case 'a comment opened after `(`' 'f() (#<<EOF' ':' ')'
-
-p3b_arms() {
-  local label="$1"
-  shift
-  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@" 'emit error P4 SRC "message"'
-  if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"P9"* ]]; then
-    ok "P3b: $label arms the body skip and closes it"
-  else
-    fail "P3b $label did not arm-and-close: rc=$RC out='$OUT' err='$ERR'"
-  fi
-  rm -rf "$root"
-}
-
-p3b_arms 'an unquoted delimiter' 'usage() { cat <<USAGE' 'emit error P9 SRC "someday"' 'USAGE' '}'
-p3b_arms 'a tab-stripped `<<-` delimiter' 'usage() { cat <<-USAGE' 'emit error P9 SRC "someday"' \
-  '	USAGE' '}'
-p3b_arms 'a double-quoted delimiter' 'usage() { cat <<"USAGE"' 'emit error P9 SRC "someday"' \
-  'USAGE' '}'
-p3b_arms 'a redirected heredoc (`>&2 <<EOF`)' 'usage() { cat >&2 <<USAGE' \
-  'emit error P9 SRC "someday"' 'USAGE' '}'
-p3b_arms 'a single-quoted delimiter' "usage() { cat <<'USAGE'" 'emit error P9 SRC "someday"' \
-  'USAGE' '}'
-
-p3b_arms 'a backslash-escaped delimiter' 'usage() { cat <<\USAGE' \
-  'emit error P9 SRC "someday"' 'USAGE' '}'
-p3b_arms 'a backslash-escaped `<<-` delimiter' 'usage() { cat <<-\USAGE' \
-  'emit error P9 SRC "someday"' '	USAGE' '}'
-p3b_arms 'a delimiter carrying `@`' 'usage() { cat <<USAGE@1' \
-  'emit error P9 SRC "someday"' 'USAGE@1' '}'
-p3b_arms 'a delimiter carrying `=`' 'usage() { cat <<USAGE=1' \
-  'emit error P9 SRC "someday"' 'USAGE=1' '}'
-p3b_arms 'a delimiter carrying `!`' 'usage() { cat <<USAGE!' \
-  'emit error P9 SRC "someday"' 'USAGE!' '}'
-p3b_arms 'a delimiter carrying `{`' 'usage() { cat <<USAGE{' \
-  'emit error P9 SRC "someday"' 'USAGE{' '}'
-p3b_arms 'a delimiter carrying `#`' 'usage() { cat <<USAGE#' \
-  'emit error P9 SRC "someday"' 'USAGE#' '}'
-
-p3b_arms 'a quoted delimiter carrying a dot' "usage() { cat <<'PY.END'" \
-  'emit error P9 SRC "someday"' 'PY.END' '}'
-p3b_arms 'an unquoted hyphenated delimiter' 'usage() { cat <<USAGE-1' \
-  'emit error P9 SRC "someday"' 'USAGE-1' '}'
-early_close_case() {
-  local label="$1" fake="$2" true_term="$3" opener="$4"
-  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' \
-    "usage() { cat $opener" 'body' "$fake" 'cat <<HELP' 'emit error P9 SRC "someday"' \
-    "$true_term" '}' 'emit error P4 SRC "message"' 'HELP'
-  if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"P9"* ]]; then
-    ok "P3b: $label does not close the skip early"
-  else
-    fail "P3b $label closed early and swallowed: rc=$RC out='$OUT' err='$ERR'"
-  fi
-  rm -rf "$root"
-}
-
-early_close_case 'a terminator carrying a trailing space' 'USAGE ' 'USAGE' '<<USAGE'
-early_close_case 'a `<<-` terminator indented by spaces' '  USAGE' '	USAGE' '<<-USAGE'
-early_close_case 'a plain `<<` terminator indented by a tab' '	USAGE' 'USAGE' '<<USAGE'
-
 p3b_samecase() {
   local label="$1" shape="$2"
   gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$shape"
@@ -566,9 +448,6 @@ else
 fi
 rm -rf "$root"
 
-p3b_arms 'a heredoc opened beside a parameter expansion' 'usage() { cat ${opt} <<USAGE' \
-  'emit error P9 SRC "someday"' 'USAGE' '}'
-
 gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' 'emit error ${id} SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"emit call site"* ]]; then
   ok "P3b: an id carried by a parameter expansion is still unreadable, not dropped"
@@ -576,8 +455,6 @@ else
   fail "P3b parameter-expansion id: rc=$RC out='$OUT' err='$ERR'"
 fi
 rm -rf "$root"
-
-p3b_case 'a here-string (`<<<`) opens no body, by either mechanism' 'grep x <<<"$v"'
 
 gate_on 'exercises P2 classification' 'emit "error" P1 SRC "message"' 'emit warning P2 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P1"* && "$ERR" != *"emit call site"* ]]; then

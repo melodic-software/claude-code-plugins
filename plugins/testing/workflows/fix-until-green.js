@@ -29,7 +29,7 @@ if (!COMMAND) {
 const clampInt = (v, lo, hi, dflt) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : dflt)
 const MAX_ROUNDS = clampInt(input.maxRounds, 1, 5, 3)
 const MAX_CONCURRENT = clampInt(input.maxConcurrent, 1, 16, 2)
-const FINAL_VERIFY = !Object.is(input.finalVerify, false)
+const FINAL_VERIFY = Object.is(input.finalVerify, true)
 const FAILURE_CAP = 40
 const GROUP_CAP = 8
 const norm = p => p.trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '')

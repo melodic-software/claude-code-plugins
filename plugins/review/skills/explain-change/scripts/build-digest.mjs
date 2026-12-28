@@ -14,12 +14,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PLUGIN_ROOT, pluginPath, pluginUrl } from "./plugin-root.mjs";
+import { getPluginRoot, pluginPath, pluginUrl } from "./plugin-root.mjs";
 
 const { escapeHtml } = await import(pluginUrl("lib/html-escape.mjs").href);
-const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(
-  pluginUrl("lib/plugin-options.mjs").href
-);
+const { readBrandingOption } = await import(pluginUrl("lib/plugin-options.mjs").href);
 const { within } = await import(pluginUrl("lib/review-digest.mjs").href);
 const { buildView, pruneViews, resolveViewDir, validateView } = await import(
   pluginUrl("lib/view-builder.mjs").href
@@ -36,31 +34,6 @@ const BRAND_CSS = [
   ".rv-brand-label { font-family: var(--sans); font-weight: 600; font-size: 0.95rem; color: var(--fg); }",
 ].join("\n");
 
-function readBrandingOption(explicitOption) {
-  if (
-    typeof explicitOption === "string" &&
-    explicitOption !== "" &&
-    !/^\$\{user_config\./.test(explicitOption)
-  ) {
-    return explicitOption;
-  }
-  if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
-    return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
-  }
-  try {
-    return (
-      readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"])
-        .branding?.value ?? null
-    );
-  } catch (err) {
-    if (err instanceof OptionsError) {
-      process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
-      return null;
-    }
-    throw err;
-  }
-}
-
 function applyBranding(template, teamRef, brandingOption = null) {
   const tokens = readFileSync(TOKENS_PATH, "utf8")
     .replace(/\r\n?/g, "\n")
@@ -68,7 +41,7 @@ function applyBranding(template, teamRef, brandingOption = null) {
     .trim();
   const safeRef = typeof teamRef === "string" ? teamRef : "";
   const branding = resolveBranding({
-    userConfig: readBrandingOption(brandingOption),
+    userConfig: readBrandingOption(getPluginRoot(), brandingOption),
     projectRoot: findRoot(),
     teamRef: safeRef,
   });

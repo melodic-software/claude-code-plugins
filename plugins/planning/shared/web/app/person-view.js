@@ -1,4 +1,4 @@
-import { answerLine, KIND_REQ, plural } from "./dom-utils.js";
+import { answerLine, KIND_REQ, plural } from "./dom.js";
 
 export function initPersonView(ctx) {
   const { Core, E, ui, btn, ibtn, dialogEl, disp, isMe, since, nameOf, pickedText, fail } = ctx;

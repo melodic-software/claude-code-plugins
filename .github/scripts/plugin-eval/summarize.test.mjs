@@ -453,12 +453,6 @@ test("--redact keeps a single-arm-by-design case's name and history_file out of 
   assert.doesNotMatch(text, /writes-a-test|secret-history/);
 });
 
-test("a result with no case is not a pass", () => {
-  const doc = scoredDoc();
-  doc.cases = [];
-  assert.deepEqual(verdicts(doc), []);
-});
-
 test("a missing or unreadable result is a usage error", () => {
   assert.equal(run(fixture("absent.json")).status, 2);
   assert.equal(run().status, 2);

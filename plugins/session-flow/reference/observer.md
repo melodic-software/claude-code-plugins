@@ -36,8 +36,8 @@ Companion reference ([`observer-analysis.md`](observer-analysis.md)):
 
 ## Live checks
 
-**When.** On the main thread only (never a subagent's steps), on every `observer_step_every`th
-(default 6) model step of a turn (`observer_step_check`, on by default); when
+**When.** On the main thread only (never a subagent's steps), when `observer_step_check` is on (off
+by default), on every `observer_step_every`th (default 6) model step of a turn; when
 `observer_turn_end_check` is on, once at the end of each turn that ran tools and was not
 interrupted; when `observer_change_check` is on, at the step after one whose tool calls match
 `observer_change_tools` (default `Edit,Write,NotebookEdit`); and when `observer_gate_check` is on,

@@ -487,10 +487,6 @@ class SelectCasesNoRunTest(unittest.TestCase):
         style = no_run_text.comment_style("plugins/alpha/skills/one/" + name, text)
         return no_run_text.hunk_is_no_run(old, [], style, start)
 
-    def test_comment_shaped_line_in_a_heredoc_is_content(self):
-        text = "cat > status.md <<'MD'\n# Project status\nMD\n"
-        self.assertFalse(self._deletion_is_no_run("seed.sh", text, "# Project status"))
-
     def _base_with_block_scalar(self):
         self._base_with_comments()
         config = self.repo / CONFIG

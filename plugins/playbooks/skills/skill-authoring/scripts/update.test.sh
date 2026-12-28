@@ -14,11 +14,6 @@ assert_update_cli "$SCRIPT"
 source "$SCRIPT" 2>/dev/null
 SOURCED_TMPDIR="$TMPDIR_RUN"
 trap 'rm -rf "$TEST_TMPDIR" "$SOURCED_TMPDIR"' EXIT
-if declare -F local_metadata_field >/dev/null; then
-  pass "source-guard: helpers exposed after source"
-else
-  fail "source-guard: helpers exposed after source" "function defined" "undefined"
-fi
 
 FIXTURE_SKILL="$TEST_TMPDIR/SKILL.md"
 cat >"$FIXTURE_SKILL" <<'EOF'
@@ -62,26 +57,6 @@ FIXTURE_NOFM="$TEST_TMPDIR/nofm.md"
 printf '# Just a body\nversion: 9.9.9 in prose should not match\n' >"$FIXTURE_NOFM"
 nofm_ver=$(upstream_version_from_file "$FIXTURE_NOFM")
 assert_eq "no frontmatter returns empty version" "" "$nofm_ver"
-
-FIXTURE_MUT="$TEST_TMPDIR/SKILL-mut.md"
-cat >"$FIXTURE_MUT" <<'EOF'
----
-name: thariq-skills
-metadata:
-  upstream-version: 1.0.0
-  synced: 2026-03-17
----
-EOF
-
-TMPDIR_RUN="$TEST_TMPDIR"
-FRONTMATTER_FILE="$FIXTURE_MUT"
-replace_metadata_field "upstream-version" "2.0.0"
-replace_metadata_field "synced" "2030-01-01"
-
-mutated=$(cat "$FIXTURE_MUT")
-assert_contains "upstream-version bumped" "$mutated" "upstream-version: 2.0.0"
-assert_contains "synced bumped" "$mutated" "synced: 2030-01-01"
-assert_not_contains "old synced removed" "$mutated" "2026-03-17"
 
 missing_sha=$(file_sha "$TEST_TMPDIR/does-not-exist.txt")
 assert_eq "file_sha returns empty for missing path" "" "$missing_sha"

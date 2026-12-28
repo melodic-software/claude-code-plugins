@@ -80,9 +80,9 @@ esac
 [[ "$INSTANCE" != '${user_config.'* ]] || INSTANCE=""
 [[ "$APP_SLUG" != '${user_config.'* ]] || APP_SLUG=""
 
-# shellcheck source=../lib/gh.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../lib/gh.sh"
-gh_present || {
+# shellcheck source=../lib/github-adapter.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/github-adapter.sh"
+wi_gh_present || {
   err "gh not found (required)"
   exit 8
 }
@@ -188,7 +188,7 @@ if [[ -n "$APP_SLUG" && ! "$APP_SLUG" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
   exit 15
 fi
 WRITER=""
-if who="$(gh api user --jq '.login + " " + .type' 2>/dev/null)" && [[ "$who" == *" User" ]]; then
+if who="$(wi_gh_viewer_identity 2>/dev/null)" && [[ "$who" == *" User" ]]; then
   WRITER="${who% User}"
 elif [[ -n "$APP_SLUG" ]]; then
   WRITER="${APP_SLUG}[bot]"
@@ -203,7 +203,7 @@ fi
 
 lookup() {
   local pages ids
-  pages="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments?per_page=100" 2>/dev/null)" || return 1
+  pages="$(wi_gh_list_issue_comments "$REPO" "$ISSUE" 2>/dev/null)" || return 1
   ids="$(jq -r --arg s "$SENT" --arg w "$WRITER" \
     '.[] | select(((.body // "") | startswith($s)) and (.user.login == $w)) | .id' <<<"$pages" 2>/dev/null)" || return 1
   printf '%s\n' "$ids"
@@ -215,7 +215,7 @@ if ! LIST="$(lookup)"; then
 fi
 
 if [[ -z "${LIST//[[:space:]]/}" ]]; then
-  POSTED_AS="$(gh api --method POST "repos/$REPO/issues/$ISSUE/comments" -F body=@"$BODY_FILE" --jq '.user.login' 2>/dev/null)" || POSTED_AS=""
+  POSTED_AS="$(wi_gh_create_issue_comment "$REPO" "$ISSUE" "$BODY_FILE" --jq '.user.login' 2>/dev/null)" || POSTED_AS=""
   if [[ -n "$POSTED_AS" && "$POSTED_AS" != "$WRITER" ]]; then
     err "the comment was posted as '$POSTED_AS', not the resolved write identity '$WRITER'; fix --app-slug before the next cycle - treat the lane as UNREPORTED"
     exit 15
@@ -231,14 +231,14 @@ if [[ -z "$CANON" ]]; then
   exit 12
 fi
 
-if ! gh api --method PATCH "repos/$REPO/issues/comments/$CANON" -F body=@"$BODY_FILE" >/dev/null 2>&1; then
+if ! wi_gh_update_issue_comment "$REPO" "$CANON" --body-file "$BODY_FILE" >/dev/null 2>&1; then
   err "the PATCH of comment $CANON failed - treat the lane as UNREPORTED and carry that forward to the next cycle; the comment holds an earlier body, not this cycle's write"
   exit 13
 fi
 
 verify() {
   local back want
-  back="$(gh api "repos/$REPO/issues/comments/$1" 2>/dev/null | jq -r '.body // empty' 2>/dev/null | tr -d '\r')" || return 1
+  back="$(wi_gh_get_issue_comment_body "$REPO" "$1" 2>/dev/null)" || return 1
   want="$(tr -d '\r' <"$BODY_FILE")"
   [[ "$back" == "$want" ]]
 }
@@ -249,8 +249,8 @@ if ! verify "$CANON"; then
 fi
 
 for dup in "${IDS[@]:1}"; do
-  gh api --method PATCH "repos/$REPO/issues/comments/$dup" \
-    -f body="Superseded duplicate - canonical telemetry comment: $CANON" >/dev/null 2>&1 || true
+  wi_gh_update_issue_comment "$REPO" "$dup" \
+    --body "Superseded duplicate - canonical telemetry comment: $CANON" >/dev/null 2>&1 || true
 done
 
 printf 'telemetry: upserted comment %s (marker=%s) on %s#%s\n' "$CANON" "$MARKER" "$REPO" "$ISSUE"

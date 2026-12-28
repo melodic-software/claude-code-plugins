@@ -221,6 +221,18 @@ else
   fail "--pre-commit-mode report should exit 0 with notice and accurate summary on over-budget pre-commit (rc=$rc): $out"
 fi
 
+starts="$TMP/report-only-starts"
+printf '%s\n' '#!/bin/sh' "echo start >>'$starts'" "sleep $((1 * x))" >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh"
+sed -i.bak '/exclude_tags/,$d' "$r/lefthook.yml"
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 3 --sizes 120 --budget-ms $((500 * x)) --ref-ms 1000 --pre-commit-mode report 2>&1)"
+rc=$?
+mv "$r/lefthook.yml.bak" "$r/lefthook.yml"
+if ((rc == 0)) && [[ "$(grep -c start "$starts")" == 1 && "$out" == *"NOTICE: pre-commit took "* && "$out" != *"timed again"* ]]; then
+  ok "--pre-commit-mode report runs an over-budget entry once and does not time the total again"
+else
+  fail "a report-only entry should run once with no second timing (rc=$rc, starts=$(grep -c start "$starts")): $out"
+fi
+
 out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms 1 --ref-ms 1000 --pre-commit-mode report 2>&1)"
 rc=$?
 if ((rc == 1)) && [[ "$out" == *"FAIL: pre-push took "* ]]; then

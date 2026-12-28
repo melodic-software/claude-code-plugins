@@ -1,4 +1,4 @@
-import { KIND_REQ, newTab, RSTAT, RSTAT_SELF, setKids, sync } from "./dom-utils.js";
+import { KIND_REQ, newTab, RSTAT, RSTAT_SELF, setKids, sync } from "./dom.js";
 
 export function initAskPanel(ctx) {
   const {

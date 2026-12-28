@@ -22,16 +22,18 @@ permissions: {}
 
 jobs:
   audit-test-selection:
-    name: Audit Test Selection
+    name: Audit Test Selection (${{ matrix.subshard }})
     if: github.event_name != 'workflow_run'
-    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     permissions:
       contents: read
-    outputs:
-      explicit-suites: ${{ steps.trace.outputs.explicit-suites }}
+    strategy:
+      fail-fast: false
+      matrix:
+        subshard: [0, 1, 2, 3]
     concurrency:
-      group: selection-audit-trace
+      group: selection-audit-trace-${{ matrix.subshard }}
       cancel-in-progress: false
     env:
       npm_config_audit: "false"
@@ -41,53 +43,67 @@ jobs:
       - name: Load the API budget library
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out
+        if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
         uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: |
-            .github/requirements-ci.txt
-            plugins/animation/requirements.txt
-      - name: Install pinned ShellCheck
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          install-only: 'true'
-      - name: Install pinned shfmt
-        uses: melodic-software/ci-workflows/.github/actions/shfmt@main
-        with:
-          install-only: 'true'
-      - name: Install pinned gitleaks
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
-        with:
-          install-only: 'true'
-      - name: Install Claude Code
-        timeout-minutes: 5
-        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
+      - parallel:
+          - name: Set up Node
+            if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
+            uses: actions/setup-node@v7
+            with:
+              node-version-file: .node-version
+              cache: npm
+              cache-dependency-path: package-lock.json
+          - name: Set up Python
+            if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
+            uses: actions/setup-python@v7
+            with:
+              python-version-file: .python-version
+              cache: pip
+              cache-dependency-path: |
+                .github/requirements-ci.txt
+                plugins/animation/requirements.txt
+          - name: Install pinned ShellCheck
+            if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
+            uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+            with:
+              install-only: 'true'
+          - name: Install pinned shfmt
+            if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
+            uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+            with:
+              install-only: 'true'
+          - name: Install pinned gitleaks
+            if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
+            uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+            with:
+              install-only: 'true'
+          - name: Install Claude Code
+            if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
+            timeout-minutes: 5
+            uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
+          - name: Install DuckDB CLI
+            if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
+            run: GITHUB_PATH='' bash .github/scripts/lib/install-pinned-duckdb.sh "$RUNNER_TEMP/duckdb" "$HOME/.cache/ci-tools"
       - name: Install locked test toolchains
+        if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
         timeout-minutes: 5
         run: node .github/capabilities/selection-audit/run-selection-audit.ts install-toolchains
-      - name: Install DuckDB CLI
-        run: GITHUB_PATH='' bash .github/scripts/lib/install-pinned-duckdb.sh "$RUNNER_TEMP/duckdb" "$HOME/.cache/ci-tools"
       - name: Test the selection audit
+        if: ${{ matrix.subshard == 0 }}
         run: |
           bash scripts/selection-audit.test.sh
           bash scripts/selection-audit-rollup.test.sh
       - name: Trace suites and report selection gaps
         id: trace
+        if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
         env:
           SHARD_INPUT: ${{ inputs.shard }}
           SUITES_INPUT: ${{ inputs.suites }}
+          SUBSHARD: ${{ matrix.subshard }}
+          SUBSHARD_TOTAL: '4'
           ANIMATION_REQUIRE_DEPS: '1'
           CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
           PLUGIN_TEST_REQUIRE_NODE: '1'
@@ -96,10 +112,10 @@ jobs:
           export PATH="$GITHUB_WORKSPACE/node_modules/.bin:$HOME/.local/bin:$RUNNER_TEMP/duckdb:$PATH"
           bash scripts/selection-audit-ci.sh
       - name: Upload the trace report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '')) }}
         uses: actions/upload-artifact@v7
         with:
-          name: selection-audit-${{ github.run_id }}
+          name: selection-audit-${{ github.run_id }}-${{ matrix.subshard }}
           path: |
             ${{ runner.temp }}/selection-audit/*.md
             ${{ runner.temp }}/selection-audit/*.tsv
@@ -113,9 +129,10 @@ jobs:
     if: >-
       ${{ !cancelled() && github.event_name != 'workflow_run'
       && needs.audit-test-selection.result == 'success'
-      && needs.audit-test-selection.outputs.explicit-suites == 'false' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+      && inputs.suites == '' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
+    cache-mode: none
     permissions:
       contents: read
       issues: write
@@ -131,11 +148,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Download the trace report
+      - name: Download the trace reports
         uses: actions/download-artifact@v8
         with:
-          name: selection-audit-${{ github.run_id }}
-          path: ${{ runner.temp }}/selection-audit
+          pattern: selection-audit-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/selection-audit-parts
+      - name: Merge sharded trace reports
+        env:
+          EXPLICIT_SHARD: ${{ inputs.shard }}
+        run: bash scripts/selection-audit-merge.sh "$RUNNER_TEMP/selection-audit-parts" "$RUNNER_TEMP/selection-audit"
       - name: Update the selection-gaps rollup issue
         env:
           GH_TOKEN: ${{ github.token }}

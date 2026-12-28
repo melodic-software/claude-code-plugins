@@ -59,14 +59,14 @@ done
   err "--issue must be a positive integer"
   exit 2
 }
-# shellcheck source=../lib/gh.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../lib/gh.sh"
-gh_present || {
+# shellcheck source=../lib/github-adapter.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/github-adapter.sh"
+wi_gh_present || {
   err "gh is not on PATH"
   exit 8
 }
 
-if ! authors="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments?per_page=100" \
+if ! authors="$(wi_gh_list_issue_comments "$REPO" "$ISSUE" \
   --jq ".[] | select((.body // \"\") | contains(\"$HOLD_LINE\")) | (.user.login // \"\")")"; then
   err "comment read failed for $REPO#$ISSUE"
   exit 11
@@ -81,7 +81,7 @@ while IFS= read -r login; do
     read_failed=1
     continue
   fi
-  if ! perm="$(gh api "repos/$REPO/collaborators/$login/permission" --jq '.permission // ""' 2>/dev/null)"; then
+  if ! perm="$(wi_gh_collaborator_permission "$REPO" "$login" 2>/dev/null)"; then
     err "permission read failed for $login"
     read_failed=1
     continue

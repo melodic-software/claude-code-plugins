@@ -16,4 +16,5 @@ plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge.p
 plugins/evals/skills/plugin-eval/scripts/test_run_validity.py
 plugins/evals/long-tasks/tests/test_long_tasks.py
 plugins/session-flow/scripts/tests/test_save_point.py
+plugins/playwright/skills/demo-video/scripts/test_demo_video.py
 plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.py

@@ -736,3 +736,8 @@ lib/json-escape.sh plugins/harness-ops/skills/observability/otel/json-escape.sh
 lib/json-escape.sh plugins/instruction-placement/scripts/lib/json-escape.sh
 lib/json-escape.sh plugins/performance/lib/json-escape.sh
 lib/json-escape.sh plugins/work-items/lib/json-escape.sh
+lib/report-harness-problem.sh plugins/autonomy/lib/report-harness-problem.sh
+lib/report-harness-problem.sh plugins/fleet/lib/report-harness-problem.sh
+lib/report-harness-problem.sh plugins/harness-ops/lib/report-harness-problem.sh
+lib/report-harness-problem.sh plugins/plugin-diagnostics/lib/report-harness-problem.sh
+lib/report-harness-problem.sh plugins/work-items/lib/report-harness-problem.sh

@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/release/write-dependabot-fragments-pr.sh .github/workflows/release-generate-dependabot-changelog-fragments.yml .github/scripts/release/fixtures/merge-queue-prs.json
+# test-scope: .github/scripts/release/write-dependabot-fragments-pr.sh .github/scripts/release/fixtures/merge-queue-prs.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/release/write-dependabot-fragments-pr.sh"
 FIXTURES="$ROOT/.github/scripts/release/fixtures"
-WORKFLOW="$ROOT/.github/workflows/release-generate-dependabot-changelog-fragments.yml"
 
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
-
-if grep -qF 'run: bash .github/scripts/release/write-dependabot-fragments-pr.sh' "$WORKFLOW"; then
-  ok "workflow invokes write-dependabot-fragments-pr.sh"
-else
-  fail "workflow does not invoke write-dependabot-fragments-pr.sh"
-fi
 
 WORK="$TMP_ROOT/work"
 BIN="$TMP_ROOT/bin"

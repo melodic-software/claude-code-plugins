@@ -4,20 +4,23 @@ import {
   existsSync,
   openSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, isAbsolute, join, sep, win32 } from "node:path";
 
-import { resolveBinary, unavailableMessage } from "./binary.mjs";
+import { binaryCandidates, binarySetting, resolveBinary, unavailableMessage } from "./binary.mjs";
 import { blockedBy, closeBreaker, openBreaker, readBreaker } from "./breaker.mjs";
 import {
   binaryNames,
+  binaryWriteProblem,
   conventionHome,
   loadConfig,
   operatorUserConfig,
   pluginRoot,
+  workspaceDirectories,
 } from "./config.mjs";
 import { jobFolder, listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "./jobs.mjs";
 import { classify } from "./outcome.mjs";
@@ -134,6 +137,21 @@ function context(opts) {
   };
 }
 
+function repositoryWriteProblem(layers, product, use) {
+  const useKey = `${product}.uses.${use}`;
+  const modeKey = `${useKey}.mode`;
+  for (const layer of layers) {
+    if (layer.name !== "team" && layer.name !== "local") continue;
+    if (layer.state === "invalid")
+      return `invalid ${layer.name} configuration. Fix the file or use --mode read-only`;
+    if (
+      layer.error_keys.some((key) => modeKey.startsWith(`${key}.`) || key?.startsWith(`${useKey}.`))
+    )
+      return `invalid ${layer.name} setting for ${modeKey}. Choose read-only or write`;
+  }
+  return null;
+}
+
 export function setup(opts) {
   const ctx = context(opts);
   let record;
@@ -144,17 +162,30 @@ export function setup(opts) {
   }
   const projectRoot = git(ctx.cwd, ["rev-parse", "--show-toplevel"])?.trim() || ctx.cwd;
   const bound = conventionHome(projectRoot);
-  const user =
-    opts.userConfig === undefined
-      ? operatorUserConfig(opts.operatorSettings)
-      : { userConfig: opts.userConfig, problem: null };
+  const workspace = workspaceDirectories(ctx.cwd, projectRoot);
+  const user = operatorUserConfig({
+    ...opts.operatorSettings,
+    workspace,
+    addDirs: opts.addDirs,
+    candidates: opts.addDirs?.length ? binaryCandidates(record, ctx.env) : [],
+    product: record.product,
+    use: opts.use,
+  });
   const config = loadConfig({ projectRoot, home: bound.home, userConfig: user.userConfig });
-  if (bound.problem) config.errors.push(`convention home: ${bound.problem}; reading ${bound.home}`);
+  const homeProblem = bound.problem === null ? null : `convention home: ${bound.problem}`;
+  if (homeProblem) config.errors.push(`${homeProblem}; reading ${bound.home}`);
   if (user.problem) config.errors.push(`userConfig: ${user.problem}`);
   return {
     ctx,
     record,
+    workspace,
     config,
+    binaryPath: user.binaryPath,
+    unsandboxed: user.unsandboxed,
+    writeProblem:
+      user.writeProblem ??
+      homeProblem ??
+      repositoryWriteProblem(config.layers, record.product, opts.use),
     settings: config.values[record.product] ?? {},
     notices: config.errors.map((e) => `config: ${e}`),
     announced: [],
@@ -171,19 +202,21 @@ function modeFor(record, settings, use, requested, notices) {
   return requested === "read-only" ? "read-only" : ceiling;
 }
 
-function checkAddDirs(dirs) {
-  for (const dir of dirs) {
-    if (!isAbsolute(dir)) throw refuse(`--add-dir ${JSON.stringify(dir)} is not an absolute path`);
-    if (!existsSync(dir) || !statSync(dir).isDirectory())
-      throw refuse(`--add-dir ${JSON.stringify(dir)} is not an existing directory`);
-  }
+function resolveAddDir(dir) {
+  if (!isAbsolute(dir)) throw refuse(`--add-dir ${JSON.stringify(dir)} is not an absolute path`);
+  try {
+    const path = realpathSync.native(dir);
+    if (statSync(path).isDirectory()) return path;
+  } catch {}
+  throw refuse(`--add-dir ${JSON.stringify(dir)} is not an existing directory`);
 }
 
-function fenceFor(record, { mode, command, use, requested, addDirs = [], unsandboxed }) {
+function fenceFor({ record, unsandboxed: grant }, opts, { mode, command }) {
+  const { mode: requested, use, addDirs = [], unsandboxed } = opts;
   const spec = record.modes[mode];
   const asked = [
     addDirs.length ? "--add-dir" : null,
-    unsandboxed !== undefined ? "--unsandboxed" : null,
+    unsandboxed === undefined ? null : "--unsandboxed",
   ].filter(Boolean);
   if (mode !== "write" && asked.length) {
     const ceiling =
@@ -197,13 +230,17 @@ function fenceFor(record, { mode, command, use, requested, addDirs = [], unsandb
     );
   if (mode !== "write") return { spec, fence: null };
   if (unsandboxed === undefined) return { spec, fence: "sandbox" };
-  const variant = spec.unsandboxed?.[unsandboxed];
-  if (!variant) {
+  if (!Object.hasOwn(spec.unsandboxed ?? {}, unsandboxed)) {
     const names = Object.keys(spec.unsandboxed ?? {});
     throw refuse(
       `${record.product} has no --unsandboxed ${JSON.stringify(unsandboxed)}${names.length ? `; it takes ${names.join(", ")}` : ""}`,
     );
   }
+  if (!grant.enabled) {
+    const reason = grant.reason ? `. Grant rejected (${grant.reason})` : "";
+    throw refuse(`--unsandboxed requires ${grant.option} in user or managed settings${reason}`);
+  }
+  const variant = spec.unsandboxed[unsandboxed];
   const { unsandboxed: _variants, fallback_warning: _sandboxed, ...shared } = spec;
   return { spec: { ...shared, ...variant }, fence: `unsandboxed ${unsandboxed}` };
 }
@@ -232,7 +269,7 @@ function buildArgs(record, binary, p) {
 }
 
 export function guardValues(record, binary, values, promptInArgv) {
-  const fix = `set ${record.product}.binary_path in <home>/external-agents.local.yaml to the real executable`;
+  const fix = `set ${binarySetting(record.product)} to the real executable`;
   if (binary.shell && shellUnsafe(binary.path))
     throw refuse(`${JSON.stringify(binary.path)} cannot be started safely through cmd.exe; ${fix}`);
   for (const [name, value] of Object.entries(values)) {
@@ -256,15 +293,14 @@ export function guardValues(record, binary, values, promptInArgv) {
   }
 }
 
-export function pickBinary(ctx, record, settings) {
+export function pickBinary({ ctx, record, binaryPath: chosen }) {
   if (ctx.binary) return { binary: ctx.binary, missing: null };
-  const chosen = settings.binary_path;
   const fileName =
     chosen &&
     (process.platform === "win32" ? win32.basename(chosen).toLowerCase() : basename(chosen));
   if (chosen && !binaryNames(record.binary.name).includes(fileName)) {
     throw refuse(
-      `${record.product}.binary_path ${JSON.stringify(chosen)} is not named ${record.binary.name}, so it is not run`,
+      `${record.product}_binary_path ${JSON.stringify(chosen)} is not named ${record.binary.name}, so it is not run`,
     );
   }
   const found = resolveBinary(record, { binaryPath: chosen, env: ctx.env });
@@ -283,7 +319,27 @@ function trip(ctx, record, config, { failureClass, reason, resetAt = null }) {
   });
 }
 
-async function launch({ ctx, record, config, settings, notices }, plan) {
+function announce(state, notice) {
+  state.notices.push(notice);
+  state.announced.push(notice);
+  state.ctx.warn(`notice: ${notice}\n`);
+}
+
+function checkWritePaths(state, executable, addDirs) {
+  const { workspace, record } = state;
+  const problem = binaryWriteProblem(workspace, addDirs, executable);
+  if (problem) throw refuse(problem);
+  for (const prefix of record.review?.config_paths ?? []) {
+    if (workspace.some((dir) => existsSync(join(dir, prefix))))
+      announce(
+        state,
+        `the workspace contains ${prefix} for repo-local ${record.product} configuration (hooks and MCP servers)`,
+      );
+  }
+}
+
+async function launch(state, plan) {
+  const { ctx, record, config, settings, notices } = state;
   const product = record.product;
   const open = blockedBy(ctx.dataDir, product, ctx.now());
   if (open) {
@@ -293,7 +349,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
     );
   }
   const breakerOnTrial = readBreaker(ctx.dataDir, product);
-  const { binary, missing } = pickBinary(ctx, record, settings);
+  const { binary, missing } = pickBinary(state);
   if (!binary) {
     trip(ctx, record, config, {
       failureClass: "binary-missing",
@@ -315,6 +371,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
     promptInArgv && plan.prompt !== null,
   );
 
+  if (plan.mode === "write") checkWritePaths(state, binary.path, plan.addDirs);
   const login =
     record.login_status && query(binary, record.login_status.args, { env: ctx.env, cwd: ctx.cwd });
   if (login && login.code === null)
@@ -400,7 +457,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
     if (bad !== undefined) {
       rmSync(folder, { recursive: true, force: true });
       throw refuse(
-        `${JSON.stringify(bad)} cannot be passed safely to ${binary.path}, which runs through cmd.exe; set ${product}.binary_path in <home>/external-agents.local.yaml to the real executable`,
+        `${JSON.stringify(bad)} cannot be passed safely to ${binary.path}, which runs through cmd.exe; set ${binarySetting(product)} to the real executable`,
       );
     }
   }
@@ -592,9 +649,8 @@ export async function run(opts) {
     if (opts.mode !== undefined && !MODES.includes(opts.mode))
       throw refuse(`--mode takes ${MODES.join(" or ")}`);
     if (!opts.prompt?.trim()) throw refuse("no prompt was given");
-    const addDirs = opts.addDirs ?? [];
-    checkAddDirs(addDirs);
-    state = setup(opts);
+    const addDirs = (opts.addDirs ?? []).map(resolveAddDir);
+    state = setup({ ...opts, addDirs });
     const { ctx, record } = state;
     let thread = null;
     if (opts.resume !== undefined || opts.last) {
@@ -613,14 +669,8 @@ export async function run(opts) {
     }
     const mode = modeFor(record, state.settings, opts.use, opts.mode, state.notices);
     const command = thread ? "resume" : "run";
-    const { spec, fence } = fenceFor(record, {
-      mode,
-      command,
-      use: opts.use,
-      requested: opts.mode,
-      addDirs,
-      unsandboxed: opts.unsandboxed,
-    });
+    const { spec, fence } = fenceFor(state, opts, { mode, command });
+    if (mode === "write" && state.writeProblem) throw refuse(state.writeProblem);
     const { job, message } = await launch(state, {
       use: opts.use,
       mode,
@@ -680,9 +730,7 @@ export async function review(opts) {
       const hits = changed.filter((path) => path.startsWith(prefix)).length;
       if (!hits) continue;
       const notice = `the reviewed change touches ${prefix} (${plural(hits, "file")}): ${record.product} configuration there (hooks and MCP servers) runs outside the read-only sandbox`;
-      state.notices.push(notice);
-      state.announced.push(notice);
-      ctx.warn(`notice: ${notice}\n`);
+      announce(state, notice);
     }
     const native = record.review.kind === "native";
     const brief = opts.brief?.trim() ? opts.brief : null;

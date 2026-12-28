@@ -15,7 +15,7 @@ import { shallowCloneGitHubRepo } from "@melodic/repo-analysis/clone";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 
-import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
+import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./extraction-io.js";
 
 let args;
 let log;

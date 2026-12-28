@@ -31,6 +31,13 @@ const expand = (template, env) => {
 
 const found = (path, source, tried) => ({ path, source, tried, shell: /\.(cmd|bat)$/i.test(path) });
 
+export function binaryCandidates(record, env, platform = process.platform) {
+  return (record.binary.candidates?.[platform] ?? [])
+    .map((template) => expand(template, env))
+    .filter(Boolean)
+    .map((path) => (platform === "win32" ? win32.normalize(path) : path));
+}
+
 export function resolveBinary(
   record,
   { binaryPath, platform = process.platform, env = process.env } = {},
@@ -44,12 +51,9 @@ export function resolveBinary(
   }
   const windows = platform === "win32";
   const joinPath = windows ? win32.join : join;
-  for (const template of record.binary.candidates?.[platform] ?? []) {
-    const path = expand(template, env);
-    if (!path) continue;
-    const normalized = windows ? win32.normalize(path) : path;
-    tried.push(normalized);
-    if (isRunnable(normalized, windows)) return found(normalized, "candidate", tried);
+  for (const path of binaryCandidates(record, env, platform)) {
+    tried.push(path);
+    if (isRunnable(path, windows)) return found(path, "candidate", tried);
   }
   const exts = windows ? (env.PATHEXT || ".EXE;.CMD;.BAT").split(";").filter(Boolean) : [""];
   const isAbsoluteDir = (windows ? win32 : posix).isAbsolute;
@@ -66,9 +70,11 @@ export function resolveBinary(
   return { path: null, source: null, tried, shell: false };
 }
 
+export const binarySetting = (product) => `${product}_binary_path in user or managed settings`;
+
 export const notFoundReason = (record, result) =>
-  `${record.binary.name} not found (tried ${result.tried.join(", ")}); install it, or set ${record.product}.binary_path`;
+  `${record.binary.name} not found (tried ${result.tried.join(", ")}); install it, or set ${binarySetting(record.product)}`;
 
 export const unavailableMessage = (record, result) =>
   `${record.product}: unavailable: ${record.binary.name} not found (tried ${result.tried.join(", ")}). ` +
-  `Install it, or set ${record.product}.binary_path, then run: external-agents update ${record.product}`;
+  `Install it, or set ${binarySetting(record.product)}, then run: external-agents update ${record.product}`;

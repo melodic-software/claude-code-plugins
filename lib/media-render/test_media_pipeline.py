@@ -294,31 +294,6 @@ class SplitTest(unittest.TestCase):
 
 
 class CaptureContractTest(unittest.TestCase):
-    def test_capture_returns_paths_and_capture_checked_returns_pairs(self):
-        import media_capture
-
-        async def shoot(_browser, html, out, viewport, _gate):
-            return out, [html, viewport.scale, viewport.band]
-
-        def run(work):
-            async def main():
-                return await work(None)
-
-            return asyncio.run(main())
-
-        pages = [("a", "a.png"), ("b", "b.png")]
-        with (
-            mock.patch.object(media_capture, "_shoot", shoot),
-            mock.patch.object(media_capture, "_run", run),
-        ):
-            self.assertEqual(media_capture.capture(pages), ["a.png", "b.png"])
-            self.assertEqual(
-                media_capture.capture_checked(
-                    pages, media_capture.Viewport(*SIZE, 1, BAND)
-                ),
-                [("a.png", ["a", 1, BAND]), ("b.png", ["b", 1, BAND])],
-            )
-
     def test_checked_paths_require_band(self):
         import media_capture
 

@@ -14,7 +14,7 @@ export const ZONE_DEFAULTS: Readonly<ZoneDefaults> = Object.freeze({
   moderate_max_used_percentage: 75,
   token_bands: Object.freeze({
     "200000": Object.freeze({ light_max_tokens: 100_000, moderate_max_tokens: 150_000 }),
-    "1000000": Object.freeze({ light_max_tokens: 128_000, moderate_max_tokens: 500_000 }),
+    "1000000": Object.freeze({ light_max_tokens: 300_000, moderate_max_tokens: 500_000 }),
   }),
   staleness_seconds: 600,
   staleness_max_seconds: 86_400,

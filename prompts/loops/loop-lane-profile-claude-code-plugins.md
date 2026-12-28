@@ -23,6 +23,12 @@ Filled instance as of 2026-12-21:
 | `{{STOP}}` | `--drain` |
 | `{{MERGE}}` | `--merge human-only` (see [Merge lane](#merge-lane)) |
 | `{{SHARD}}` | one of three predicates, see [Attended queue](#attended-queue-desktop-host) |
+| `{{STARTED_AT}}` | the launch time, from `date -u +%Y-%m-%dT%H:%M:%SZ` |
+| `{{DEADLINE_AT}}` | `unbounded` |
+| `{{BUDGET_MINUTES}}` | `unbounded` |
+| `{{MAX_TURNS}}` | `unbounded` |
+
+For a bounded run, set `{{DEADLINE_AT}}` to the launch time plus `{{BUDGET_MINUTES}}`, and `{{MAX_TURNS}}` only to a ceiling the launch command enforces.
 
 ## Reference spokes
 
@@ -35,11 +41,11 @@ Run one worker lane and one merge lane on separate non-attended machines; fill e
 
 ### Worker lane
 
-Launch from a repo checkout with [1. Worker lane](loop-lane-prompts.md#1-worker-lane), filling `{{REPO}}`.
+Launch from a repo checkout with [1. Worker lane](loop-lane-prompts.md#1-worker-lane), filling `{{REPO}}`, `{{STARTED_AT}}`, `{{DEADLINE_AT}}`, `{{BUDGET_MINUTES}}` and `{{MAX_TURNS}}`.
 
 ### Merge lane
 
-Fill [2. Merge lane](loop-lane-prompts.md#2-merge-lane) with `{{REPO}}`, `{{TIER}}`, `{{STOP}}` and `{{MERGE}}` (renders line 1 as `/loop /source-control:babysit-loop melodic-software/claude-code-plugins autopilot --drain --merge human-only`).
+Fill [2. Merge lane](loop-lane-prompts.md#2-merge-lane) with `{{REPO}}`, `{{TIER}}`, `{{STOP}}`, `{{MERGE}}`, `{{STARTED_AT}}`, `{{DEADLINE_AT}}`, `{{BUDGET_MINUTES}}` and `{{MAX_TURNS}}` (renders line 1 as `/loop /source-control:babysit-loop melodic-software/claude-code-plugins autopilot --drain --merge human-only`).
 
 Keep `--merge human-only` until telemetry meets the babysit-loop promotion-evidence predicate ([`profile-claude-code-plugins-rungs.md`](profile-claude-code-plugins-rungs.md#merge-override)).
 

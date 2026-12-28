@@ -104,7 +104,7 @@ pr_read_put() {
 }
 
 pr_read_forget() {
-  [[ -z "${RUNNER_TEMP:-}" ]] || rm -rf "$RUNNER_TEMP/pr-reads"
+  [[ -z "${RUNNER_TEMP:-}" ]] || rm -rf "${RUNNER_TEMP:?}/pr-reads"
 }
 
 trusted_list() {

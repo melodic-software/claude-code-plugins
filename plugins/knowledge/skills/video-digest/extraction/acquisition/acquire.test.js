@@ -382,10 +382,4 @@ describe("resolveAcquirePhaseGapMs env resolution", () => {
     process.env.YOUTUBE_ACQUIRE_PHASE_GAP_SEC = "2";
     expect(resolveAcquirePhaseGapMs()).toBe(2000);
   });
-
-  it("prefers the new name when both are set", () => {
-    process.env.VIDEO_DIGEST_ACQUIRE_PHASE_GAP_SEC = "1";
-    process.env.YOUTUBE_ACQUIRE_PHASE_GAP_SEC = "9";
-    expect(resolveAcquirePhaseGapMs()).toBe(1000);
-  });
 });

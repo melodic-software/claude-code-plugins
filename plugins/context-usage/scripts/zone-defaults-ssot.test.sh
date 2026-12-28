@@ -14,7 +14,7 @@ fail() {
 }
 
 PATTERNS=(
-  -e '(^|[^0-9_])(128|500|100|150)_?000([^0-9_]|$)'
+  -e '(^|[^0-9_])(128|300|500|100|150)_?000([^0-9_]|$)'
   -e 'DEFAULT_BANDS'
   -e 'DEFAULT_TOKEN_BANDS'
   -e 'DEFAULT_LIGHT_MAX'
