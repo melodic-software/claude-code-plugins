@@ -712,6 +712,26 @@ describe("git-subdir pins", () => {
     }
   });
 
+  for (const [label, script, cause] of [
+    ["cannot start", undefined, /git could not inspect the checked directory: ENOENT;/],
+    ["is killed", "kill -KILL $$", /: git terminated by signal SIGKILL;/],
+  ]) {
+    it(`names the cause when git ${label}, not a missing repository`, () => {
+      const bin = mkdtempSync(join(scratch, "bin-"));
+      if (script) writeFileSync(join(bin, "git"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+      const root = pinnedIn(treeOf({}), release.published);
+      const { PATH } = process.env;
+      process.env.PATH = bin;
+      try {
+        const failures = marketplaceFailures(root, { allowRemoteFetch: false });
+        assertOneFailure(failures, cause);
+        assert.doesNotMatch(failures[0], /not the top of/);
+      } finally {
+        process.env.PATH = PATH;
+      }
+    });
+  }
+
   it("runs no git for a marketplace without pins", () => {
     const root = treeOf({}, { [MARKETPLACE]: { plugins: [{ name: "ui", source: "plugins/ui" }] } });
     const { PATH } = process.env;
@@ -874,7 +894,10 @@ describe("git-subdir pins in a checkout without dist history", () => {
     });
 
     it(`fails an unreviewed commit with ${label}`, async () => {
-      assertOneViolation(await check(checkout(), release.unreviewed), /not reachable from dist/);
+      const result = await check(checkout(), release.unreviewed);
+      assertOneViolation(result, /not reachable from dist/);
+      assert.doesNotMatch(result.stderr, /cannot be checked|fetching .* failed/);
+      assert.equal(fetches, 1);
     });
 
     it(`fails with ${label} under MOD_GATE_OFFLINE=1`, async () => {
@@ -918,17 +941,19 @@ describe("git-subdir pins in a checkout without dist history", () => {
 
 describe("check-mod-declarations.mjs", () => {
   const run = (...args) => runOffline(cli, ...args);
-  const hasDist = ["refs/remotes/origin/dist", "refs/heads/dist"].some(
-    (ref) =>
-      spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: repositoryRoot })
-        .status === 0,
-  );
+  const revParse = (...args) =>
+    spawnSync("git", ["-C", repositoryRoot, "rev-parse", ...args], { encoding: "utf8" });
+  const hasDist =
+    revParse("--is-shallow-repository").stdout?.trim() === "false" &&
+    ["refs/remotes/origin/dist", "refs/heads/dist"].some(
+      (ref) => revParse("--verify", "--quiet", ref).status === 0,
+    );
 
   it("finds no declaration failure in this repository", () => {
     assert.deepEqual(declarationFailures(readPluginTree(repositoryRoot), livePolicy), []);
   });
 
-  it("passes this repository", { skip: !hasDist && "this checkout has no dist ref" }, () => {
+  it("passes this repository", { skip: !hasDist && "no complete dist history here" }, () => {
     assertClean(run(repositoryRoot, policyFile));
   });
 

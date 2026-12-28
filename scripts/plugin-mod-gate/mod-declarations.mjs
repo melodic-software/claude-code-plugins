@@ -25,7 +25,8 @@ const UNSHALLOW_RELEASE = `\`git fetch --unshallow origin ${RELEASE_REFSPEC}\``;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const OFFLINE_VARIABLE = "MOD_GATE_OFFLINE";
 const GIT_TIMEOUT_MS = 20_000;
-const FETCH_RETRY_DELAY_MS = 250;
+const FETCH_RETRY_MIN_DELAY_MS = 150;
+const FETCH_RETRY_JITTER_MS = 200;
 const GIT_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const GIT_SAFE_CONFIG = ["core.hooksPath=/dev/null", "core.fsmonitor=false"];
 const FETCH_SAFE_CONFIG = ["protocol.ext.allow=never", "protocol.file.allow=never"];
@@ -184,7 +185,7 @@ const whereOf = (nameOrIndex) => `${MARKETPLACE_MANIFEST}: entry ${JSON.stringif
 function runGit({ dir, flags }, args, { config = [], input = "" } = {}) {
   const inherited = Object.entries(process.env).filter(([name]) => !REPOSITORY_VARIABLES.has(name));
   const settings = [...GIT_SAFE_CONFIG, ...config].flatMap((setting) => ["-c", setting]);
-  const { status, stdout, stderr, error } = spawnSync("git", [...settings, ...flags, ...args], {
+  const result = spawnSync("git", [...settings, ...flags, ...args], {
     cwd: dir,
     encoding: "utf8",
     input,
@@ -197,13 +198,22 @@ function runGit({ dir, flags }, args, { config = [], input = "" } = {}) {
       GIT_TERMINAL_PROMPT: "0",
     },
   });
-  const ok = status === 0 && !error;
-  return { ok, status, stdout: stdout?.trimEnd() ?? "", stderr: stderr?.trim() ?? "", error };
+  const { status, signal, error } = result;
+  return {
+    ok: status === 0 && !error,
+    status,
+    signal,
+    stdout: result.stdout?.trimEnd() ?? "",
+    stderr: result.stderr?.trim() ?? "",
+    error,
+  };
 }
 
-function failureCause({ status, stderr, error }) {
+function failureCause({ status, signal, stderr, error }) {
+  if (error) return error.code;
+  if (signal) return `git terminated by signal ${signal}`;
   const [diagnostic] = stderr.split(/\p{Cc}/u);
-  return (error?.code ?? (diagnostic || `git ended with status ${status}`))
+  return (diagnostic || `git ended with status ${status}`)
     .replace(/'?[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<url>")
     .replace(/\b(?:gh[a-z]|github_pat)_\w+/g, "<token>");
 }
@@ -212,8 +222,17 @@ function checkoutAt(root) {
   const dir = realpathSync(root);
   const checkout = { dir, flags: ["-c", "safe.bareRepository=explicit"] };
   const facts = runGit(checkout, ["rev-parse", "--show-toplevel", "--is-shallow-repository"]);
+  if (facts.status === null)
+    return {
+      problem: `git could not inspect the checked directory: ${failureCause(facts)}; make git runnable there and rerun the check`,
+    };
   const [top, shallow] = facts.ok ? facts.stdout.split("\n") : [];
-  return top && resolve(top) === dir ? { ...checkout, isShallow: shallow === "true" } : null;
+  if (top && resolve(top) === dir)
+    return { checkout: { ...checkout, isShallow: shallow === "true" } };
+  const cause = facts.ok ? "" : ` (${failureCause(facts)})`;
+  return {
+    problem: `the checked directory is not the top of a readable git repository${cause}; run the check in a clone of ${REPOSITORY_URL} after ${FETCH_RELEASE}`,
+  };
 }
 
 function releaseTip(repository) {
@@ -245,7 +264,7 @@ function borrowsObjectsOf(lender, borrower) {
 
 function releaseCheckout(checkout) {
   if (releaseTip(checkout) || originUrl(checkout)) return checkout;
-  const validator = checkoutAt(VALIDATOR_ROOT);
+  const { checkout: validator } = checkoutAt(VALIDATOR_ROOT);
   return validator && borrowsObjectsOf(validator, checkout) ? validator : checkout;
 }
 
@@ -291,7 +310,8 @@ function fetchRelease(repository) {
   const attempt = () => runGit(repository, args, { config: FETCH_SAFE_CONFIG });
   const first = attempt();
   if (first.ok) return first;
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, FETCH_RETRY_DELAY_MS);
+  const delay = FETCH_RETRY_MIN_DELAY_MS + Math.floor(Math.random() * FETCH_RETRY_JITTER_MS);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay);
   return attempt();
 }
 
@@ -311,11 +331,8 @@ function unpublishedOnRemote(pins) {
 function pinFailures(root, pins, { allowRemoteFetch = true } = {}) {
   if (!pins.length) return [];
   const unresolved = `${MARKETPLACE_MANIFEST}: the git-subdir \`sha\` pins cannot be checked against ${RELEASE_REF}:`;
-  const checked = checkoutAt(root);
-  if (!checked)
-    return [
-      `${unresolved} the checked directory is not the top of a readable git repository; run the check in a clone of ${REPOSITORY_URL} after ${FETCH_RELEASE}`,
-    ];
+  const { checkout: checked, problem } = checkoutAt(root);
+  if (problem) return [`${unresolved} ${problem}`];
   const checkout = releaseCheckout(checked);
   const hint = checkout.isShallow
     ? `; the local ${RELEASE_REF} history is shallow, so ${UNSHALLOW_RELEASE} may supply the commit`
