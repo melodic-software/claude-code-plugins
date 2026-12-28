@@ -22,8 +22,6 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       github.event.sender.type != 'Bot' &&
       (github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')
     cache-mode: none
@@ -34,6 +32,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       options-json: '{"app-label":"needs-exploration,needs-research"}'
+      run-when-disabled: false
 
   explore:
     name: Explore
