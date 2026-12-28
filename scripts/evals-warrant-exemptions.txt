@@ -1,8 +1,10 @@
 # Recorded evals-warrant skip verdicts for scripts/check-changed-skills.sh
 # and plugins/skill-quality/scripts/check-skill.sh --require-evals.
 #
-# Policy: docs/migration-playbook.md § "Evals: warrant policy and consumer-verify
-# recipe". A skip is a reviewed, diffable line, not an implicit absence. The
+# Policy: every skill with a contract that needs judgment, setup skills included,
+# warrants `claude plugin eval` cases at plugins/<plugin>/evals/<case>/case.yaml
+# that tag the skill's directory. Per-skill evals/evals.json files are legacy: add
+# none, and give a case added to an existing one a kebab-case `id`. A skip is a reviewed, diffable line, not an implicit absence. The
 # gate honors these rows; anything unlisted still FAILs when its SKILL.md is
 # new or modified.
 #

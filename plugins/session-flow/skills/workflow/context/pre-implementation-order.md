@@ -1,9 +1,8 @@
 # Pre-implementation order
 
 This file is the one home for route choice before implementation: which planning pass runs
-next. Other skills and docs point here rather than restating it. The sources behind
-`docs/finding-your-unknowns.md` in the marketplace repository compose their pre-implementation
-demos into one ordered flow, and this ladder adds the design, PRD, and decompose passes. The
+next. Other skills and docs point here rather than restating it. Pre-implementation passes
+compose into one ordered flow, adding the design, PRD, and decompose passes. The
 marketplace ships a skill per pass; the composition itself is judgment, not a gate. New work whose
 diff will not be quick to review and cheap to retry starts at the interview; the passes listed
 before it run only when their unknown is present, and when each runs around the interview is

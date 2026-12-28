@@ -1,0 +1,26 @@
+usage: scripts/affected-tests.sh [options] [path...]
+Select the test suites that cover the changed files (the diff vs the base ref, or the paths given).
+  --run                      run the selected suites, sequentially
+  --jobs N                   with --run, N shell suites at a time
+  --budget S                 with --run, time against an S-second budget (PLUGIN_TEST_SHARE_WARN_ONLY=1 warns)
+  --write-not-run FILE       with --run, write each selected suite it did not run to FILE
+  --base REF                 diff base (default: origin/main)
+  --explain                  report why each suite was selected (stderr)
+  --allow-unmapped           downgrade an unmapped file to a warning
+  --unmapped-corpus          select an unmapped file's whole language corpus
+  --shard I/N                keep only leg I of N of the selection
+  --print-fanout P           print the copy set derived for shared source P
+  --each-from LIST --each-out DIR
+                             answer each <key>:<path> line of LIST as its own one-file diff
+  --replay RANGE [--against REF]
+                             select every first-parent commit of RANGE; with --against, diff against REF's selector
+  --with-always              accepted, changes nothing
+Selection rules:
+  R1 self; R2 co-located (*.test.{sh,js,mjs,ts}, *.Tests.ps1, test_*.py, conftest.py, __init__.py);
+  R3 same-language dependents; R4 cross-language load/exec (max 1 transition; data files spend 0);
+  R5/R6 sync-*.sh manifests and copies; R7 plugins/autonomy/reference/ -> contract validator;
+  R8 declared scope in leading header comments: `# test-scope: <glob>...` (or `// test-scope:` in JS/TS);
+  R9 .test.sh wrapper for sibling JS/TS suites; R10 package.json dependency/subpath importers (needs jq).
+Exit: 0 selected or nothing to do; 1 an unmapped file or a failing suite; 2 usage or a broken
+derivation; 3 --run also selected suites outside shell it did not run; 4 --unmapped-corpus met an
+unmapped file.

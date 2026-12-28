@@ -18,9 +18,13 @@ Browse and manage plugins with `/plugin`. To refresh after updates, run
 `/plugin marketplace update melodic-software`.
 
 An install from GitHub is a copy keyed on the plugin's `version`, so a change reaches it only when a
-release raises that version. A marketplace added from a local clone loads each plugin in place, so
-edits apply at the next session or `/reload-plugins`. See "Same-version commit drift" in
-[`docs/migration-playbook.md`](docs/migration-playbook.md#same-version-commit-drift-copied-installs).
+release raises that version. Every catalog entry here uses a `git-subdir` source pinned to a `dist`
+commit, so even a marketplace added from a local clone installs a copy of that commit. To force a
+fresh copy without waiting for a release, run `claude plugin uninstall <name>@<marketplace>
+--keep-data`, then `install` and `enable` (`--keep-data` preserves `${CLAUDE_PLUGIN_DATA}` but
+uninstall drops stored `pluginConfigs`). For local iteration on a clone, load the working tree
+directly with `claude --plugin-dir ./plugins/<name>` (or `./plugins` for all plugins) and pick up
+edits with `/reload-plugins`.
 
 A plugin whose catalog entry sets `defaultEnabled: false` installs disabled. Enable it with
 `/plugin enable <plugin-name>`.
@@ -48,6 +52,20 @@ managed settings. This block declares the marketplace source and allowlists it:
 The rules for this block are in
 [Recommend plugins for your org](https://code.claude.com/docs/en/plugins/relevance).
 
+### Cloud sessions (safety and cost)
+
+This repository keeps cloud sessions and routines off for work and state because accounts rotate and
+a cloud environment belongs to one claude.ai account (owner decision 2026-11-12). Where cloud
+environments are used:
+
+- Put no credentials in cloud-environment variables (the session can read them; use network secrets
+  on plans that offer them).
+- Default environments use **Full** network access; an account handling sensitive material uses
+  **Custom** with the default package-manager allowlist plus `dot.net`, `aka.ms`,
+  `builds.dotnet.microsoft.com`, and `download.visualstudio.microsoft.com`.
+- Add a claude.ai connector only on a vendor plan with a fixed cost and no automatic overage or
+  top-up (Perplexity bills the chosen API organization, not a consumer subscription).
+
 ## Find a plugin or skill
 
 - [Skill cheat sheet](docs/skill-cheat-sheet.md): from what you are doing to the skill that does it.
@@ -73,7 +91,7 @@ to add them.
 
 | Path | Holds |
 |---|---|
-| [`docs/migration-playbook.md`](docs/migration-playbook.md) | Design charter, extensibility model, the per-plugin migration gate, and the local development loop |
+| [`docs/plugin-philosophy.md`](docs/plugin-philosophy.md) | Design policy, naming, component stances, extensibility, setup contract, and convention registry. A new plugin passes the [security review](docs/adr/0158-review-every-new-trust-surface-of-a-plugin.md). Iterate locally with `claude --plugin-dir ./plugins/<name>` (or `./plugins`), `/reload-plugins`, and `claude plugin validate` |
 | [`scripts/README.md`](scripts/README.md) | Validating a change before you push: affected tests, local forms of CI gates, the check-script contract |
 | [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) (the organization's), [`REVIEW.md`](REVIEW.md) (what this repository adds, read by CI reviews) and [`docs/review/`](docs/review/README.md) | Review criteria |
 | [`docs/official-docs.md`](docs/official-docs.md) | Where to find the official Claude Code docs, and how to cite them |

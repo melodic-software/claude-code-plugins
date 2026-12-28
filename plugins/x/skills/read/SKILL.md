@@ -309,7 +309,5 @@ request body is attacker-steerable, which is why the gate is a precondition rath
 recommendation.
 
 Every one of these services is a third party outside this plugin's control. Each one sees every URL
-or id it is sent. Assume indefinite logging: the plugin's acceptance review found no published
-retention policy for either ladder vendor (the marketplace's
-`docs/plugin-acceptance-security-reviews.md`, section "Review record: `x`"). A
+or id it is sent. Assume indefinite logging: neither ladder vendor publishes a retention policy. A
 consumer who does not accept that egress disables the plugin.

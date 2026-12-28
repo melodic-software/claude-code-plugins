@@ -383,8 +383,7 @@ once setup has discovered which file carries the region.
 
 **Dual-read deprecation window.** A migrated skill that finds the retired dedicated file present
 treats it as WARN **and** reads it as authority (at minimum as inference evidence) until the
-consumer cleans it through the retirement mechanism (`docs/migration-playbook.md`
-§ Retired conventions). This covers a consumer who updated the plugin without re-running setup,
+consumer cleans it through the [retirement mechanism](retired-conventions.md). This covers a consumer who updated the plugin without re-running setup,
 and is the one sanctioned dual-read: declared per surface by its retirement record, WARN-visible on
 every run, never silent. The window closes for a consumer when that record's cleanup runs, and for
 the fleet when the record is demoted to report-only under the mechanism's demotion rule. The
@@ -442,6 +441,12 @@ team layer as user-global. `permission-state.sh` (harness-config `audit-permissi
 adopt it either: at a home or non-repo root it falls back to the start directory and labels the
 basis (`start directory (repository root is the home directory)`) instead of reporting the layer as
 not applicable, because the local settings file it reports is read from the start directory in that case.
+
+Runtime values resolve in order: declared config first; if absent, infer from repository evidence
+and persist only after operator confirmation; if uninferable, ask and offer to persist; otherwise
+use a safe generic default. Multi-plugin tracked config uses a concern-named folder
+(`.claude/<concern>/`) rather than a plugin name, and audience-variant config places named profile
+subfolders beside the default profile at the folder root.
 
 ### Per-layer verification verdicts
 

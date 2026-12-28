@@ -2,15 +2,17 @@
 
 The six locally answerable unknowns the 2026-09-19 spike closed, each as a rerunnable procedure with
 that day's result as the baseline, then E7 and E8 from the 2026-10-02 run at 2.1.288 and E9 from
-2026-10-03, followed by the probes that stayed open. This is the "full run" half of [go-no-go.md](go-no-go.md); criteria
-are recorded there, not here.
+2026-10-03, followed by the probes that stayed open.
 
-Two dependencies run the other way: criterion 3 cannot pass without E2 or E8, and E5 is the standing
+Two notes: E2 or E8 checks the #92533 worktree isolation fix, and E5 is the standing
 reason a third-party mod is a security decision rather than only a behavior one.
 
-Every setup below assumes `$P`, the temp directory built in
-[go-no-go.md](go-no-go.md#build-the-test-mod), and the two path rules recorded there. `<P>` in a
-TypeScript listing stands for that directory, written as a literal by substitution.
+Every setup below assumes `$P`, created in an OS temp directory as
+`P=$(cd "$(mktemp -d "$TEMP/mods-recheck-XXXXXX")" && pwd -W)` (PowerShell: `$Pfwd = $P -replace '\\', '/'`).
+Two path rules apply on Windows: use `$TEMP`/`$env:TEMP` (never bare `mktemp -d`, which yields an
+MSYS `/tmp` path the Bun worker cannot open), and bake forward slashes into every TypeScript string
+literal so `\A`, `\L`, and `\T` are not eaten as escapes. `<P>` in a TypeScript listing stands for
+that directory, written as a literal by substitution.
 
 Standing caveat, true of the original run and of any rerun: a machine with its own classic hooks and
 plugins is **not** a clean room. Each experiment is therefore a paired arm-versus-control on the same
@@ -179,9 +181,7 @@ The reproduction is: arm 1 count greater than 0 **and** arm 2 count equal to 0. 
 filed on macOS at 2.1.263 with one independent Windows comment at 2.1.272; this run is a **second**
 Windows reproduction, at 2.1.278.
 
-Rerun 2026-12-01 at 2.1.334 on Windows: **does not reproduce**; both arms return 0 and both
-subagents return the worktree path. The record is in
-[go-no-go.md](go-no-go.md#criterion-3-run-2026-12-01-holds).
+Rerun 2026-12-01 at 2.1.334 on Windows (after #92533 closed as completed, fixed in 2.1.288): **does not reproduce**; arm 1 loaded `e2-probe@inline` (`tool.call` settled in 696.1 ms), both arms returned `blocked shell exec after cwd-override loss` count `0`, and both subagents returned the worktree path (file-search half and E8's `$.session.cwd()` report remain untested).
 
 Two limits:
 

@@ -764,8 +764,8 @@ validation answer set). Fleet audits check those surfaces against this section.
 
 **The rule.** Every interactive HTML artifact our skills emit ends with a control that
 copies the state the user built out as text they can paste into the session or commit. For
-the author's version of this rule, see S2, section "Custom editing interfaces"
-([source list](../../docs/finding-your-unknowns.md#sources-and-citation-shape)). The doctrine
+the author's version of this rule, see "Using Claude Code: The unreasonable effectiveness of HTML"
+(<https://claude.dev/blog/using-claude-code-the-unreasonable-effectiveness-of-html/>, section "Custom editing interfaces"). The doctrine
 recurs three times independently in the corpus; without the control, the state a user
 builds in a throwaway editor stays in the browser, so the session never sees it.
 
