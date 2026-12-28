@@ -135,6 +135,15 @@ mcp_push_json() {
   filter+=']}}'
   jq -n "${jq_args[@]}" "$filter"
 }
+# shellcheck disable=SC2034 # false-positive: read by the run-guards suites
+COMPOUND_PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"git status && echo ok"}}'
+BENIGN_ROW=(--lib lib/powershell/ps-command.sh block-no-verify.sh block-dangerous-git.sh
+  block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh
+  block-exported-msys-pathconv.sh)
+benign_row_xtrace() {
+  PS4='+PID=$BASHPID ' bash -x "$1" "${BENIGN_ROW[@]}" <<<"$2" 2>&1 >/dev/null || true
+}
+xtrace_pid_count() { grep -o 'PID=[0-9]*' <<<"$1" | sort -u | wc -l | tr -d ' '; }
 scoped() { jq --arg t "mcp__plugin_github_github__$1" '.tool_name = $t'; }
 alias_chain() {
   local n="$1" terminal="$2" mode="${3:-same}" cmd="git" i

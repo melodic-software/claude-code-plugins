@@ -60,7 +60,9 @@ class _LoadRunner:
             "CF-Connecting-IP": f"198.51.100.{i}",
         }
         for _ in range(POLLS_EACH):
-            call(self.port, "GET", "/api/state", headers=me)
+            code, _, out = call(self.port, "GET", "/api/state", headers=me)
+            if code != 200:
+                self.failures.append(("poll", code, out))
         code, _, out = call(
             self.port,
             "POST",

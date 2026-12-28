@@ -141,6 +141,20 @@ restore_seconds
 is "$(key bash_partitions | jq 'length')" 2 && is "$(suites bash | wc -l | tr -d ' ')" 11
 check "the plan takes the shortest critical path of any partition count, though the budget's count ends later" $?
 
+browser=()
+for s in a b c d; do
+  browser+=("plugins/planning/shared/tests/ui-$s.test.sh")
+  mk "${browser[-1]}" "true"
+  printf '%s 40\n' "${browser[-1]}" >>"$repo/scripts/suite-seconds.txt"
+done
+printf '%s\n' "${browser[@]}" >"$repo/scripts/run-plugin-tests-serial.txt"
+plan -- "${browser[@]}" plugins/animation/anim.test.sh plugins/harness-ops/skills/inventory/inv.test.sh
+rm -rf "${repo:?}/plugins/planning"
+: >"$repo/scripts/run-plugin-tests-serial.txt"
+restore_seconds
+is "$(key bash_plan | jq '[.[] | map(select(contains("/ui-"))) | length] | max')" 1 && is "$(suites bash | wc -l | tr -d ' ')" 6
+check "two small families share a partition when that leaves each long browser suite one of its own" $?
+
 many=()
 for i in $(seq -w 1 79); do
   mk "plugins/n/n$i.test.sh" "true"
