@@ -21,6 +21,11 @@ runs:
     uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
+  - name: Set up Node
+    uses: actions/setup-node@v7
+    with:
+      node-version-file: .node-version
+      package-manager-cache: false
   - name: Restore the pinned tool downloads
     id: tools_cache
     uses: actions/cache/restore@v6
