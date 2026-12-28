@@ -178,8 +178,8 @@ export function budgetPolicy({ defaultsPath, log = print } = {}) {
   const setups = new Map();
   const load = {
     start: async ({ project = false } = {}) => {
-      const { RATE_LIMITS } = await import("../log-api-budget/rate-guard.mjs");
-      const path = defaultsPath ?? RATE_LIMITS;
+      const { budgetFile } = await import("../../scripts/lib/pipeline-libraries.mjs");
+      const path = defaultsPath ?? budgetFile("rate-limits.json");
       const share = startGateShare(path, log);
       return share
         ? {

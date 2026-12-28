@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { repoUrl } from "../../scripts/lib/github-test-helpers.mjs";
-import { FILE_ONLY_FIELDS, RATE_LIMITS } from "./rate-guard.mjs";
+import { budgetFile } from "../../scripts/lib/pipeline-libraries.mjs";
+import { FILE_ONLY_FIELDS } from "./rate-guard.mjs";
+
+const RATE_LIMITS = budgetFile("rate-limits.json");
 
 const SCHEMA_PATH = repoUrl("schemas/pr-pipeline/pr-pipeline.schema.json");
 

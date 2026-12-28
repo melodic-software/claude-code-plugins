@@ -9,6 +9,8 @@ const checkout = findCheckout(import.meta.dirname);
 const starter = join(checkout, "shared-files.mjs");
 const manifest = JSON.parse(readFileSync(join(checkout, PIN), "utf8"));
 const FETCH_ATTEMPTS = 3;
+const FETCH_TIMEOUT_MS = 60_000;
+const RETRY_PAUSE_MS = 2000;
 const BUDGET_SCRIPT = "/.github/actions/setup-api-budget/api-budget.bash";
 const home = manifest.homes.find(({ to }) => to === ".shared-files/ci-workflows");
 if (!/^sha256:[a-f0-9]{64}$/u.test(home?.digest) || !/^[a-f0-9]{40}$/u.test(home.commit)) {
@@ -39,6 +41,8 @@ function matchesPin(root) {
   }
 }
 
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
 function prepare(script) {
   if (script && isAbsolute(script) && script.endsWith(BUDGET_SCRIPT)) {
     const action = resolve(script.slice(0, -BUDGET_SCRIPT.length));
@@ -50,8 +54,10 @@ function prepare(script) {
     const { status } = spawnSync(process.execPath, [starter], {
       cwd: checkout,
       stdio: ["ignore", "ignore", "inherit"],
+      timeout: FETCH_TIMEOUT_MS,
     });
     if (status === 0 && matchesPin(root)) return root;
+    if (attempt < FETCH_ATTEMPTS) pause(RETRY_PAUSE_MS * attempt);
   }
   throw new Error(`Could not prepare ci-workflows at ${home.commit} from shared-files.json`);
 }

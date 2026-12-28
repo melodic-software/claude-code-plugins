@@ -10,12 +10,13 @@ import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionG
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { admits } from "../../scripts/lib/gate-expression.mjs";
+import { budgetFile } from "../../scripts/lib/pipeline-libraries.mjs";
 import { expandOptionsJson, workflowText } from "../../scripts/lib/workflow-text.mjs";
-import { RATE_LIMITS, WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
+import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url));
 const WORKFLOWS = fileURLToPath(new URL("../../workflows/", import.meta.url));
-const SHIPPED_LIMITS = fileURLToPath(RATE_LIMITS);
+const SHIPPED_LIMITS = fileURLToPath(budgetFile("rate-limits.json"));
 
 const NOW_MS = Date.parse("2026-11-11T12:00:00Z");
 const NOW_S = NOW_MS / 1000;

@@ -134,7 +134,8 @@ check the shapes of the `project` and `defer` inputs, and no gate uses them toda
 
 [`action.yml`](action.yml) declares each output and its description.
 
-The step always exits 0. A stopped lane is an expected outcome, not a failure. A lane reports its
+A stopped lane exits 0: it is an expected outcome, not a failure. Pinned libraries that cannot be
+prepared exit 1 and write no output. A lane reports its
 stop through `stop-notice` rather than a step of its own. `{why}` reads "the GITHUB_TOKEN budget is
 low until `<reset>` (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
 `lane-off`, `at-cap` or `not-due`, and "the lanes kill switch stops" otherwise, so neither a budget
