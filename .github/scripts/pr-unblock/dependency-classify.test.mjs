@@ -517,6 +517,7 @@ test("each branch ecosystem maps to its dependabot.yml spelling", () => {
     ["pip", "pip"],
     ["github_actions", "github-actions"],
     ["dotnet_sdk", "dotnet-sdk"],
+    ["go_modules", "gomod"],
   ]) {
     assert.deepEqual(listed(reviewOnlyPolicy({ ecosystem }), `dependabot/${segment}/x-1.0.1`), ["review-only:@anthropic-ai/claude-code"], segment);
   }

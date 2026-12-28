@@ -12,6 +12,7 @@ BRANCH_ECOSYSTEMS = {
     "npm_and_yarn": "npm",
     "github_actions": "github-actions",
     "dotnet_sdk": "dotnet-sdk",
+    "go_modules": "gomod",
 }
 _REVIEW_ONLY_KEYS = ("repository", "ecosystem", "directory", "dependency", "control")
 
@@ -30,7 +31,7 @@ def review_only(
         for e in entries
     ):
         return (dependabot.POLICY_UNREADABLE,)
-    segment = dependabot._segment(head_ref)
+    segment = dependabot.branch_ecosystem(head_ref)
     ecosystem = BRANCH_ECOSYSTEMS.get(segment, segment)
     names = {u.name for u in updates}
     reasons: list[str] = []
@@ -49,7 +50,7 @@ def review_only(
 
 def _entry_covers(entry: dict[str, str], path: str) -> bool:
     ecosystem, directory = entry["ecosystem"], entry["directory"]
-    return dependabot._directory(path, directory) or (
+    return dependabot.in_directory(path, directory) or (
         ecosystem == "github-actions"
-        and dependabot._actions_file(path, [(ecosystem, directory)])
+        and dependabot.is_actions_file(path, [(ecosystem, directory)])
     )

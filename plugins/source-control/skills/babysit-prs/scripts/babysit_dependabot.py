@@ -377,7 +377,7 @@ def _from_subject(message: str, update: Update) -> Update:
     return _jump_update(update.name, *jump)
 
 
-def _segment(head_ref: Any) -> str:
+def branch_ecosystem(head_ref: Any) -> str:
     found = _ECOSYSTEM.match(str(head_ref))
     return found.group(1) if found else ""
 
@@ -413,7 +413,7 @@ def classify(
     context: ClassifyContext = DEFAULT_CLASSIFY_CONTEXT,
 ) -> Classification:
     own = context.own
-    ecosystem = _segment(head_ref)
+    ecosystem = branch_ecosystem(head_ref)
     metadata = _dependabot_metadata(context.commits)
     titled = parse_title(title, body)
     reasons: list[str] = []
@@ -771,7 +771,7 @@ def glob_regex(pattern: str) -> re.Pattern[str]:
     return re.compile(f"^{out}$")
 
 
-def _directory(path: str, directory: str) -> bool:
+def in_directory(path: str, directory: str) -> bool:
     folder = posixpath.dirname(path)
     want = directory.strip("/")
     if "*" in want or "?" in want:
@@ -779,7 +779,7 @@ def _directory(path: str, directory: str) -> bool:
     return folder == want
 
 
-def _actions_file(path: str, config: Sequence[tuple[str, str]]) -> bool:
+def is_actions_file(path: str, config: Sequence[tuple[str, str]]) -> bool:
     for eco, folder in config:
         if eco != "github-actions":
             continue
@@ -788,7 +788,7 @@ def _actions_file(path: str, config: Sequence[tuple[str, str]]) -> bool:
                 path.startswith(".github/actions/") and _ACTION.match(path)
             ):
                 return True
-        elif _ACTION.match(path) and _directory(path, folder):
+        elif _ACTION.match(path) and in_directory(path, folder):
             return True
     return False
 
@@ -817,11 +817,11 @@ def content_refusal(
             manifest = any(
                 eco in MANIFESTS
                 and MANIFESTS[eco].match(name)
-                and _directory(path, folder)
+                and in_directory(path, folder)
                 for eco, folder in config
             )
             if manifest or (
-                _actions_file(path, config) and uses_only(entry.get("patch"))
+                is_actions_file(path, config) and uses_only(entry.get("patch"))
             ):
                 continue
             return f"dependabot-content:{path}"
@@ -930,7 +930,7 @@ def in_fix_scope(path: Any, config: Sequence[tuple[str, str]] | None) -> bool:
         eco in _FIX_MANIFESTS
         and _FIX_MANIFESTS[eco].fullmatch(name) is not None
         and isinstance(folder, str)
-        and _directory(text, folder)
+        and in_directory(text, folder)
         for eco, folder in config or ()
     )
 

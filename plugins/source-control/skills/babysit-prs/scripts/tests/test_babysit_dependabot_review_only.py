@@ -64,6 +64,7 @@ class ReviewOnly(unittest.TestCase):
             ("pip", "pip"),
             ("github_actions", "github-actions"),
             ("dotnet_sdk", "dotnet-sdk"),
+            ("go_modules", "gomod"),
         ):
             with self.subTest(segment=segment):
                 policy = review_only_policy({"ecosystem": ecosystem})

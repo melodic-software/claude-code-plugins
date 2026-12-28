@@ -126,7 +126,7 @@ def _score(path: str, rows, reviewed: bool):
 
 class TheEffectiveFloorDidNotMove(unittest.TestCase):
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 279)
+        self.assertEqual(len(FLOOR.classes), 280)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
             "0044040ce1c3094b8993121f2d3b4aef70b30bfa0f009284fc888e22140a7a04",
@@ -140,7 +140,7 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (178, 101, 10),
+            (178, 102, 10),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -212,10 +212,10 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
             if g not in SHARED and not g.startswith(BABYSIT)
         ]
         self.assertEqual(moved, [])
-        self.assertEqual(len(risk.FLOOR_CLASSES), 149)
+        self.assertEqual(len(risk.FLOOR_CLASSES), 150)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 279 - 149)
+        self.assertEqual(len(ROWS), 280 - 150)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):

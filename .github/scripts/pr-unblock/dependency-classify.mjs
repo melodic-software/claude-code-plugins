@@ -748,6 +748,7 @@ const BRANCH_ECOSYSTEMS = Object.freeze({
   npm_and_yarn: "npm",
   github_actions: "github-actions",
   dotnet_sdk: "dotnet-sdk",
+  go_modules: "gomod",
 });
 const REVIEW_ONLY_KEYS = ["repository", "ecosystem", "directory", "dependency", "control"];
 
