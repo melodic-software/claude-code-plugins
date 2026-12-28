@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.1.1] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/session-bridge/loopback_http.py`, `lib/session-bridge/session_bridge.py`.
+
 ## [14.1.0] - 2026-12-28
 
 ### Changed
