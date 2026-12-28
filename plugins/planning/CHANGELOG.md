@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.14.1] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `shared/README.md`.
+
 ## [8.14.0] - 2026-12-28
 
 ### Added
