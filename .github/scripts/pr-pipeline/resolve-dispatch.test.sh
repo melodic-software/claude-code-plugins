@@ -64,7 +64,7 @@ case "$endpoint" in
     fi
     ;;
   repos/*/check-suites/*/check-runs*)
-    if [[ "$endpoint" == *"check_name=Verify%20Trigger"* ]]; then
+    if [[ "$endpoint" == *"check_name=Resolve%20Review%20Trigger%20%2F%20Resolve%20Dispatch%20Review&"* ]]; then
       cat "${MOCK_VERIFY_CHECKS_FILE:-/dev/null}"
     else
       cat "$MOCK_CHECKS_FILE"
@@ -140,21 +140,22 @@ DISPATCH_RUN_MAIN="$(jq --arg sha "$MAIN_TIP_SHA" '
   | .head_sha = $sha
   | .pull_requests = []
   | .referenced_workflows = [
-      {"path":"melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main","ref":"refs/heads/main"},
+      {"path":"melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main","ref":"refs/heads/main"},
       {"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}
     ]
 ' "$FIX_DIR/workflow-run-47405314875.json" | write_json dispatch-run-main.json)"
 DISPATCH_RUN_ATTEMPT2="$(jq '.run_attempt = 2' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-attempt2.json)"
 DISPATCH_RUN_NON_MAIN="$(jq '.head_branch = "feat/other"' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-non-main.json)"
-DISPATCH_RUN_SPOOF_WF="$(jq '.referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main","ref":"refs/heads/main"},{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@feat","ref":"refs/heads/feat"}]' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-spoof-wf.json)"
-DISPATCH_RUN_NO_VERIFY_WF="$(jq '.referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-no-verify-wf.json)"
+DISPATCH_RUN_SPOOF_WF="$(jq '.referenced_workflows[1] |= (.path |= sub("@main$"; "@feat") | .ref = "refs/heads/feat")' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-spoof-wf.json)"
+DISPATCH_RUN_NO_VERIFY_WF="$(jq 'del(.referenced_workflows[0])' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-no-verify-wf.json)"
 DISPATCH_RUN_UNTRUSTED_ACTOR="$(jq '.actor = {"login":"intruder","id":9999001,"type":"User"} | .triggering_actor = {"login":"intruder","id":9999001,"type":"User"}' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-untrusted-actor.json)"
 DISPATCH_RUN_BOT_ACTOR="$(jq '.actor = {"login":"melodic-automation-lanes[bot]","id":337595936,"type":"Bot"} | .triggering_actor = {"login":"melodic-automation-lanes[bot]","id":337595936,"type":"Bot"}' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-bot-actor.json)"
 
 JOBS_PASS="$FIX_DIR/jobs-47405314875.json"
 CHECKS_PASS="$FIX_DIR/check-runs-128195815879-verdict.json"
-VERIFY_CHECKS_PASS="$(write_json verify-checks-pass.json <<<'{"total_count":1,"check_runs":[{"id":910,"name":"Verify Trigger / Verify Trigger","app":{"slug":"github-actions"},"status":"completed","conclusion":"success"}]}')"
+VERIFY_CHECKS_PASS="$(write_json verify-checks-pass.json <<<'{"total_count":1,"check_runs":[{"id":910,"name":"Resolve Review Trigger / Resolve Dispatch Review","app":{"slug":"github-actions"},"status":"completed","conclusion":"success"}]}')"
 VERIFY_CHECKS_FAIL="$(jq '.check_runs[0].conclusion = "failure"' "$VERIFY_CHECKS_PASS" | write_json verify-checks-fail.json)"
+PR_TRIGGER_CHECK="$(jq '.check_runs[0].name = "Resolve Review Trigger / Resolve Review Trigger"' "$VERIFY_CHECKS_PASS" | write_json pr-trigger-check.json)"
 
 ARTIFACTS_DISPATCH="$(jq --argjson cid "$CTX_ARTIFACT_ID" --arg pr "$PR_NUM" --arg run "$RUN_ID" '
   (.artifacts[] | select(.id == $cid) | .name) = "automation-pr-context-\($pr)-1"
@@ -231,7 +232,7 @@ fi
 : >"$RERUN_LOG"
 res="$(run_resolve_merge env TRUSTED_ACTORS_FILE="" MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_MAIN" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
-assert_has "$res" "proceed=true" "merge proceeds for workflow_dispatch review on main when TRUSTED_ACTORS_FILE is unset (Verify Trigger verified)"
+assert_has "$res" "proceed=true" "merge proceeds for workflow_dispatch review on main when TRUSTED_ACTORS_FILE is unset and Resolve Dispatch Review passed"
 assert_has "$res" "pipeline-outcome=pass" "merge resolves pass when TRUSTED_ACTORS_FILE is unset"
 
 res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_ATTEMPT2" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH_ATT2" MOCK_ARTIFACT_ZIP_FILE="$ZIP_ATTEMPT2" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" \
@@ -285,17 +286,27 @@ res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_P
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
 assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run holding another PR context artifact"
 
-res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_SPOOF_WF" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" \
-  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
+run_dispatch_verification() {
+  run_resolve_merge env MOCK_RUN_FILE="$1" MOCK_VERIFY_CHECKS_FILE="$2" \
+    MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" \
+    MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" \
+    EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success
+}
+
+res="$(run_dispatch_verification "$DISPATCH_RUN_MAIN" "$VERIFY_CHECKS_PASS")"
+assert_has "$res" "proceed=true" "merge accepts the dispatch resolver and its successful check"
+
+res="$(run_dispatch_verification "$DISPATCH_RUN_SPOOF_WF" "$VERIFY_CHECKS_PASS")"
 assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run with untrusted review-pull-request referenced_workflows"
 
-res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_NO_VERIFY_WF" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" \
-  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
-assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run missing verify-trigger referenced_workflows"
+res="$(run_dispatch_verification "$DISPATCH_RUN_NO_VERIFY_WF" "$VERIFY_CHECKS_PASS")"
+assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run missing pr-review-resolve-trigger in referenced_workflows"
 
-res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_MAIN" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_FAIL" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" \
-  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
-assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run when Verify Trigger check run failed"
+res="$(run_dispatch_verification "$DISPATCH_RUN_MAIN" "$VERIFY_CHECKS_FAIL")"
+assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run when Resolve Dispatch Review failed"
+
+res="$(run_dispatch_verification "$DISPATCH_RUN_MAIN" "$PR_TRIGGER_CHECK")"
+assert_only "$res" "proceed=false" "the pull_request resolver check cannot verify a manual dispatch"
 
 res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_UNTRUSTED_ACTOR" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"

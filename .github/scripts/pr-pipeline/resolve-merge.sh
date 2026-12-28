@@ -286,7 +286,7 @@ fi
 if [[ "$event" == "workflow_run" ]]; then
   if [[ "$dispatch_review_run" == "true" ]]; then
     # shellcheck disable=SC2310 # false-positive: non-zero return triggers fail-closed skip
-    dispatch_verify_trigger_check "$repo" "$wr_suite_id" || skip "workflow_dispatch review run $wr_run_id did not pass Verify Trigger"
+    dispatch_verify_trigger_check "$repo" "$wr_suite_id" || skip "workflow_dispatch review run $wr_run_id did not pass Resolve Dispatch Review"
     # shellcheck disable=SC2310 # false-positive: non-zero return triggers fail-closed skip
     dispatch_verify_context_head "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number" "$head_sha" "$dispatch_artifacts_json" || skip "workflow_dispatch review run $wr_run_id did not review PR #$pr_number head $head_sha"
   elif [[ "$head_sha" != "$wr_head_sha" ]]; then
