@@ -224,7 +224,7 @@ there is no extra push or review round. Every other pass waits until after the m
 [#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)). The model lane a
 merge starts:
 
-- `on-work-implement.yml`, via `workflow_run` when `Post Merge Detect Silent Revert` completes a `push` run successfully on `main`. It validates triggers via `verify-trigger.yml@main` and runs only while `AUTOMATION_LANES_ENABLED` / `AUTOMATION_LANES_REPO_ENABLED` read `true`; `automation.json` holds its stage toggle (`stages.work-implementation`) and admission limits (`workAdmission`).
+- `on-work-implement.yml`, via `workflow_run` when `Post Merge Detect Silent Revert` completes a `push` run successfully on `main`. It validates triggers via `verify-trigger.yml` and runs only while `AUTOMATION_LANES_ENABLED` / `AUTOMATION_LANES_REPO_ENABLED` read `true`; `automation.json` holds its stage toggle (`stages.work-implementation`) and admission limits (`workAdmission`).
 
 ## Is a lifecycle UI needed?
 
