@@ -22,8 +22,8 @@ over the org layer's when `docs/conventions/source-control.yaml` names a `standa
 (that repository's index on its `main`, read as the "Org layer" section of the standards contract,
 `lib/references/standards.md` in the marketplace repository, says). Read two entries: `simpler-code`, section "Named failure modes to avoid" (speculative generality, YAGNI), and
 `reference-dont-duplicate`, section "Consolidation doctrine: key tests" (T3 to T5). With neither
-entry, say so, and treat an abstraction as `needed` only when its second consumer is stated and its
-shape is namable and stable.
+entry, say so, and treat an abstraction as `needed` only when somebody can name who else will use it
+and its shape is namable and stable.
 
 ## The test
 
@@ -59,7 +59,7 @@ shape is namable and stable.
 
 - **Compare risks, not objects.** A control on a different object can cover the same risk:
   protection and a test gate on the default branch cover a proposal to protect a copy of it.
-- **A stated second consumer is not speculation.** Whether two consumers are enough is T4 and T5's
-  call, including T5's demand for a third occurrence before a hard-to-unwind abstraction.
+- **A named reuse is not speculation.** When a standard says to share from the first use, one
+  consumer is enough; T4 and T5 then judge the shape of the shared unit, not the number of copies.
 - **The proposer's framing is not evidence.** A proposal arriving with "we need this" attached is a
   hypothesis to test, as it is for an existing artifact.

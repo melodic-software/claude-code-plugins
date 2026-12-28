@@ -68,7 +68,7 @@ The header carries the scope Phase 1 chose, the scanned commit (`git rev-parse H
 Two acceptance heuristics gate the badge:
 
 - **Deletion test (acceptance form)**: would a future maintainer, finding this module gone, rebuild it substantially the same way? If not, the module is cut in an arbitrary place and the candidate is weak.
-- **Two-adapter rule**: an abstraction or port earns its existence only with two real consumers/adapters (typically production + test). A candidate whose value hinges on a one-adapter abstraction is speculative indirection. Badge it `Speculative` at best.
+- **Two-adapter rule**: a port earns its existence with two adapters (typically production + test) or at a boundary known to be volatile. A candidate whose value hinges on a one-adapter abstraction over a stable in-process dependency is speculative indirection. Badge it `Speculative` at best. A module that other products or tools could use is not speculative for having one consumer.
 
 The record's `top` names the **Top recommendation**, which the page shows first. The record, the card parts and the diagram patterns are in [../research/deepening/html-report.md](../research/deepening/html-report.md).
 

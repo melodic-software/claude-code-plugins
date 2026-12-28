@@ -83,7 +83,7 @@ The distillation of every chapter, grouped in operating-loop order. Each line is
 - Scope fence: absorb an adjacent problem only when it sits in files the task already touches and costs under ~2 minutes and is behavior-preserving; otherwise log one line and continue.
 - Verify at the first compilable boundary (typically every 3-5 files) rather than leaving an entire multi-file patch unverified. A second correction to the same edit means your model is wrong, revert mechanically and re-derive from reading.
 - Prefer the project's own runner, scripts, and package manager over your generic default; search for an existing helper before writing one.
-- Validate at system boundaries only. A guard on an internal caller or a documented framework guarantee is a branch nothing reaches. No cleanup around a bug fix beyond what the scope fence absorbs, no abstraction before the second real caller, no flag or compatibility shim where changing the code is available.
+- Validate at system boundaries only. A guard on an internal caller or a documented framework guarantee is a branch nothing reaches. No cleanup around a bug fix beyond what the scope fence absorbs, no option or layer nobody can name a use for, no flag or compatibility shim where changing the code is available.
 - Before declaring done, sweep the full diff beyond your baseline for debris: instrumentation, transitive orphans, scratch files.
 
 ### Delegation. Orchestration

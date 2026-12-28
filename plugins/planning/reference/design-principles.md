@@ -92,16 +92,15 @@ or a labeled secondary where the primary could not be fetched.
   code easier to change is never speculative. Source: Martin Fowler,
   [Yagni](https://martinfowler.com/bliki/Yagni.html) (2015).
 - **Reuse first**: Search for and reuse existing code, references and skills before writing new
-  ones. Whether to generalize now or wait for real duplication is, by this plugin's own policy,
-  a per-task question for the user, answered from expected repetition or per-client variation, the
-  product's existing structure, and upstream context. With known repetition or variation,
-  generalize up front and isolate what varies; otherwise extract on the third occurrence (the
-  Rule of Three), and when an abstraction stops fitting, inline it back into its callers rather
-  than adding conditionals.
+  ones, across the whole organization. Code that another product, tool or pipeline could use is
+  built in its shared home from the first use, with what varies as an input. Code that can only
+  serve its one feature stays with it. Two copies of the same logic are a defect at any count.
+  When an abstraction stops fitting, split it by the rule that differs rather than adding
+  conditionals or pasting a copy. A consumer's own standard on when to share comes first.
   Source: Sandi Metz, [The Wrong Abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction)
-  (2016); Rule of Three (secondary):
-  [Rule of three (computer programming)](https://en.wikipedia.org/wiki/Rule_of_three_(computer_programming)),
-  attributing it to Don Roberts in Fowler et al., *Refactoring* (1st ed., 1999).
+  (2016), on conditionals; John Ousterhout,
+  [Modular Design](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign),
+  on interfaces "generic enough to be used for other purposes besides today's needs".
 
 ## Review time
 

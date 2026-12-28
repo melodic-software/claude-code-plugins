@@ -1,7 +1,7 @@
 # Code-design review mode
 
 Reviews a change for design that makes the next change costly: one fact or rule copied into
-several places, one kind of change spread across many files, and abstraction with no second use.
+several places, one kind of change spread across many files, and abstraction nobody can name a use for.
 The consumer's criteria govern; the bundled criteria below fill in only where the consumer has
 none. A fresh-context `review:brief-reviewer` runs the review, never the invoking thread.
 

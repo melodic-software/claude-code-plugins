@@ -21,7 +21,7 @@ The signs and remedies are ours.
 - Data Clumps: a group of values always passed side by side → give the group its own type
 - Primitive Obsession: a domain idea carried as a raw string or number → wrap it in a small named type
 - Repeated Switches: one branch on a kind value (a `kind` or `status` string) written out again in several modules, so a new kind means hunting down every copy → route every kind through a single dispatch point, or use polymorphism. It also covers a boolean that only ever mirrors another (`isReady` assigned wherever `isDraft` is cleared), fixed by replacing the pair with one enum or state field, and a diff that adds a kind by extending an `else if` chain already in place, fixed the same way as the copied branch
-- Speculative Generality: abstractions, extension points or parameters with no current user → delete them until a second real caller exists
+- Speculative Generality: extension points, options or parameters nobody can name a use for → delete them. A reusable unit in its shared home is not this smell for having one caller
 - Message Chains: callers walking `a.b().c().d()` through the object graph → let the first object hand over what the caller needs
 - Middle Man: a type that mostly forwards to another → call the target directly
 - Refused Bequest: a subtype ignoring or stubbing most of its inherited surface → prefer composition or a narrower interface

@@ -108,7 +108,7 @@ TRIGGER: framing or early reading surfaces neighboring debt: the confusing name,
 
 - Name exclusions explicitly in the frame, as in "not solving: X, Y", because an unnamed exclusion gets re-litigated with yourself at every decision point; scope creep is invisible in the moment since every increment is locally reasonable, and the frame is the only place a boundary can exist.
 - Whether to absorb or log an adjacent problem once work is underway is owned by the execution chapter, section "Scope fencing". The frame's job ends at making the exclusion list explicit before work starts.
-- Generalize only past two concrete call sites that exist today: "while I'm here, make this configurable" requires a second real caller, and projected future ones do not count, because the specific solution can be verified now and the general one is a guess about requirements nobody has stated.
+- Generalize the contract, not the feature list: build logic that others could use so that it knows nothing of its first caller, but add "while I'm here, make this configurable" only when somebody can name who will vary it, because an unnamed need cannot be verified.
 - Test the boundary in both directions before locking it. The exclusion list is the upper bound; the blind-spot pass above is the lower one. A scope stated without checking that it is not too *narrow* is one bound short, and a fix that solves less than the problem returns as the same ticket.
 
 Failure mode prevented: the three-line fix that returns as a forty-file diff nobody can review.
