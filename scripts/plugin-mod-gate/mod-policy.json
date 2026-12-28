@@ -120,7 +120,6 @@
       "session.stop",
       "theme.clear",
       "theme.set",
-      "tool.describe",
       "turn.complete",
       "turn.start",
       "turn.step",

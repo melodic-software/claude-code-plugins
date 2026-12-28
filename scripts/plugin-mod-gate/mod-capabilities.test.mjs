@@ -130,7 +130,7 @@ describe("unapproved capabilities", () => {
   it("passes calls and hooks that nothing restricts, with no policy entry", () => {
     const report = reportOf({
       calls: ["ui.toast", "tool.register", "tool.list", "settings.read", "fs.read", "fs.stat"],
-      events: ["ui.render", "session.start", "tool.describe"],
+      events: ["ui.render", "session.start", "turn.complete"],
     });
     assert.deepEqual(check(report).failures, []);
   });
@@ -160,7 +160,14 @@ describe("unclassified capabilities fail closed", () => {
     });
   }
 
-  for (const name of ["future.override", "ui.addedLater", "ui.*", "!*", "classic.PostToolUse"]) {
+  for (const name of [
+    "future.override",
+    "ui.addedLater",
+    "tool.describe",
+    "ui.*",
+    "!*",
+    "classic.PostToolUse",
+  ]) {
     it(`rejects an unknown hook on ${name}`, () => {
       assert.ok(only({ events: [name] }).includes(`unclassified hook ${name}: ${FIX}`));
     });
