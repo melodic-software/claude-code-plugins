@@ -17,3 +17,6 @@
 /plugins/ai-slop/** @kyle-sexton
 /plugins/review/** @kyle-sexton
 /plugins/source-control/** @kyle-sexton
+/shared-files.json @kyle-sexton
+/shared-files.mjs @kyle-sexton
+/scripts/prepare-shared-files.sh @kyle-sexton

@@ -204,8 +204,9 @@ fixture_tree::build() {
   if ((_ft_need_pb == 1)) && [[ -d "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles" ]]; then
     mkdir -p "$_ft_root/scripts/plugin-bundles" || fixture_tree::_abort "$_ft_root"
     local _ft_pb
-    for _ft_pb in package.json cli.ts adapters.ts assembler.ts bundle-manifest.ts manifest-files.ts ports.ts; do
-      cp "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles/$_ft_pb" "$_ft_root/scripts/plugin-bundles/" || fixture_tree::_abort "$_ft_root"
+    for _ft_pb in "$FIXTURE_TREE_REPO_ROOT"/scripts/plugin-bundles/{package.json,*.ts}; do
+      [[ $_ft_pb == *.test.ts ]] ||
+        cp "$_ft_pb" "$_ft_root/scripts/plugin-bundles/" || fixture_tree::_abort "$_ft_root"
     done
   fi
 

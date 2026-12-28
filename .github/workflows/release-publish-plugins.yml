@@ -198,6 +198,9 @@ jobs:
           PIPELINE_CONFIG_FILE: config/pr-pipeline.yaml
           MAIN_SHA: ${{ steps.tip.outputs.sha }}
         run: .github/scripts/release-publish-plugins/decide-rebuild.sh "$MAIN_SHA"
+      - name: Fetch shared plugin sources
+        if: steps.decide.outputs.rebuild == 'true' || inputs['bootstrap-dist'] == true
+        run: node shared-files.mjs
       - name: Release the pending fragments
         id: release
         if: steps.decide.outputs.rebuild == 'true' || inputs['bootstrap-dist'] == true

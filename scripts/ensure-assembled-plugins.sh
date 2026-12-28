@@ -74,7 +74,11 @@ assemble_while_locked() {
   if [[ -n "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" && -f "$REPO_ROOT/$TEST_OUT_DIR/.assembled-all" ]]; then
     return 0
   fi
-  bash "$SCRIPT_DIR/assemble-plugins.sh" "$@" --out-dir "$TEST_OUT_DIR" --root "$REPO_ROOT"
+  if [[ -f "$SCRIPT_DIR/prepare-shared-files.sh" ]]; then
+    node "$SCRIPT_DIR/plugin-bundles/cli.ts" "$@" --out-dir "$TEST_OUT_DIR" --root "$REPO_ROOT"
+  else
+    bash "$SCRIPT_DIR/assemble-plugins.sh" "$@" --out-dir "$TEST_OUT_DIR" --root "$REPO_ROOT"
+  fi
   link_repo_root_siblings
   if [[ "${1:-}" == "--all" ]]; then
     local tmp_marker="$REPO_ROOT/$TEST_OUT_DIR/.assembled-all.tmp.$$"
@@ -119,6 +123,9 @@ mode="${1:-}"
 shift
 resolve_assembled_mode
 
+if [[ "$mode" != --should-use && "$mode" != --print-root && -f "$SCRIPT_DIR/prepare-shared-files.sh" ]]; then
+  sh "$SCRIPT_DIR/prepare-shared-files.sh"
+fi
 case "$mode" in
   --should-use)
     ((ASSEMBLED_ACTIVE == 1))

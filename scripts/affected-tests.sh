@@ -358,7 +358,7 @@ LOOKUPS=0
 SEED_HITS=0
 add_suite() {
   local suite="$1" reason="$2"
-  [[ -f "$suite" ]] || return 1
+  [[ -f "$suite" && "$suite" != .shared-files/* ]] || return 1
   if [[ -z "${SUITES[$suite]:-}" ]]; then
     SUITES["$suite"]="$reason"
   fi
@@ -1090,7 +1090,7 @@ if venv_bin=$(pytest_python::venv_bin); then
 fi
 
 failed=0
-if [[ ${#runnable[@]} -gt 0 ]] && [[ "$jobs" -gt 1 || -n "$budget" ]]; then
+if [[ ${#runnable[@]} -gt 0 ]] && [[ "$jobs" -gt 1 || -n "$budget" || -f "$SCRIPT_DIR/prepare-shared-files.sh" ]]; then
   echo "Running ${#runnable[@]} selected shell suite(s) across up to $jobs job(s)${budget:+ within a ${budget}s budget}." >&2
   list="$WORK_DIR/selection.txt"
   printf '%s\n' "${runnable[@]}" >"$list"

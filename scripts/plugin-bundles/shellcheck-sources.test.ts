@@ -1,4 +1,4 @@
-// test-scope: scripts/plugin-bundles/shellcheck-sources.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/adapters.ts .lefthook/shellcheck-sources.sh
+// test-scope: scripts/plugin-bundles/shellcheck-sources.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/adapters.ts .lefthook/shellcheck-sources.sh scripts/plugin-bundles/regular-file.ts scripts/plugin-bundles/shared-sources.ts
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";

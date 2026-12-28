@@ -7,7 +7,32 @@
   "engines": {
     "node": ">=24"
   },
+  "scripts": {
+    "test:file": "bash scripts/run-test-file.sh",
+    "pretypecheck": "sh scripts/prepare-shared-files.sh",
+    "typecheck": "tsc --noEmit",
+    "prelint": "sh scripts/prepare-shared-files.sh",
+    "lint": "biome check"
+  },
   "imports": {
+    "#lib/automation-conventions-query.jq": "./.shared-files/standards/components/lefthook/lib/automation-conventions-query.jq",
+    "#lib/automation-conventions-query.mjs": "./.shared-files/standards/components/lefthook/lib/automation-conventions-query.mjs",
+    "#lib/automation-conventions.sh": "./.shared-files/standards/components/lefthook/lib/automation-conventions.sh",
+    "#lib/git-hooks/changed-ranges.awk": "./.shared-files/standards/components/lefthook/lib/changed-ranges.awk",
+    "#lib/git-hooks/missing-tool.sh": "./.shared-files/standards/components/lefthook/lib/missing-tool.sh",
+    "#lib/git-hooks/nul-blob-paths.awk": "./.shared-files/standards/components/lefthook/lib/nul-blob-paths.awk",
+    "#lib/git-hooks/standards-check-lib.sh": "./.shared-files/standards/components/lefthook/lib/check-lib.sh",
+    "#lib/hook-git.sh": "./.shared-files/standards/components/lefthook/guardrails/hook-git.sh",
+    "#lib/hook-json.sh": "./.shared-files/standards/components/lefthook/guardrails/hook-json.sh",
+    "#lib/hook-path.sh": "./.shared-files/standards/components/lefthook/guardrails/hook-path.sh",
+    "#lib/hook-stdin.sh": "./.shared-files/standards/components/lefthook/guardrails/hook-stdin.sh",
+    "#lib/real-tool.sh": "./.shared-files/standards/components/lefthook/lib/real-tool.sh",
+    "#lib/resolve-convention-home.sh": "./.shared-files/standards/components/lefthook/comment-lint/resolve-convention-home.sh",
+    "#lib/resolve-convention-pattern.sh": "./.shared-files/standards/components/lefthook/guardrails/resolve-convention-pattern.sh",
+    "#lib/standards-checkout.sh": "./.shared-files/standards/components/lefthook/lib/standards-checkout.sh",
+    "#lib/worktree-root-legacy.sh": "./.shared-files/standards/components/worktree-reap/worktree-root-legacy.sh",
+    "#lib/worktree-root-resolve.sh": "./.shared-files/standards/components/worktree-reap/worktree-root-resolve.sh",
+    "#lib/yaml-subset.awk": "./.shared-files/standards/components/lefthook/lib/yaml-subset.awk",
     "#lib/*": "./lib/*",
     "#plugins/*": "./plugins/*",
     "#scripts/*": "./scripts/*",

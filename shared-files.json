@@ -1,0 +1,22 @@
+{
+  "tool": {
+    "repository": "https://github.com/melodic-software/standards",
+    "commit": "453a10f9abbd261bc1bd8b6f51fcbaf98ddeac26",
+    "path": "components/shared-files/fetch-shared-files.mjs"
+  },
+  "homes": [
+    {
+      "repository": "https://github.com/melodic-software/standards",
+      "commit": "453a10f9abbd261bc1bd8b6f51fcbaf98ddeac26",
+      "to": ".shared-files/standards",
+      "paths": [
+        "components/issue-body-contract/contract.json",
+        "components/lefthook/comment-lint",
+        "components/lefthook/guardrails",
+        "components/lefthook/lib",
+        "components/path-detection/machine-path-patterns.sh",
+        "components/worktree-reap"
+      ]
+    }
+  ]
+}

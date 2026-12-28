@@ -820,12 +820,12 @@ git -C "$REPO_CAS" checkout -q main >/dev/null 2>&1
 WT_CAS_CHK="$TEST_TMPDIR/wt-cas-checkedout"
 git -C "$REPO_CAS" worktree add -q -b feat/cas-checkedout "$WT_CAS_CHK" origin/main >/dev/null 2>&1
 CHK_CAS_TIP="$(git -C "$WT_CAS_CHK" rev-parse HEAD)"
-bash -c 'source "$1"; worktree_delete_branch_at_tip "$2" feat/cas-moved "$3"' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$REPO_CAS" "$OLD_CAS_TIP"
+bash -c 'source "$1"; worktree_delete_branch_at_tip "$2" feat/cas-moved "$3"' _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$REPO_CAS" "$OLD_CAS_TIP"
 assert_exit "CAS branch delete: refuses when branch tip advanced past preserved SHA" 1 "$?"
 assert_eq "CAS branch delete: advanced branch retains its new tip" "$NEW_CAS_TIP" \
   "$(git -C "$REPO_CAS" rev-parse -q --verify refs/heads/feat/cas-moved 2>/dev/null || true)"
-bash -c 'source "$1"; worktree_delete_branch_at_tip "$2" feat/cas-checkedout "$3"' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$REPO_CAS" "$CHK_CAS_TIP"
-assert_exit "CAS branch delete: refuses when branch is checked out in a worktree" 1 "$?"
+bash -c 'source "$1"; worktree_delete_branch_at_tip "$2" feat/cas-checkedout "$3"' _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$REPO_CAS" "$CHK_CAS_TIP"
+assert_exit "CAS branch delete: refuses when branch is checked out in a worktree" 3 "$?"
 DET_NOROW_DEC="$(bash -c 'declare -A FACT=(["/wt|held"]=no ["/wt|in_use"]=no ["/wt|open_pr"]=no ["/wt|stale_aged"]=yes ["/wt|detached"]=yes ["/wt|landed_work"]=no-row ["/wt|locked"]=no); source "$1"; decide /wt 1; printf "%s" "$DECISION"' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh")"
 assert_eq "detached aged rubric: missing landed-work row is kept as keep no-landed-work-row" "keep no-landed-work-row" "$DET_NOROW_DEC"
 

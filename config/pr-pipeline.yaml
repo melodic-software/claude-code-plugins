@@ -190,7 +190,10 @@ merge:
       - "plugins/work-items/skills/triage/schemas/**"
       - "plugins/guardrails/git-hooks/reference-verify.sh"
       - "plugins/bash-format/git-hooks/lint-full.sh"
-      - "plugins/code-tidying/git-hooks/comment-lint-ci.sh"
+      - "package.json"
+      - "shared-files.json"
+      - "shared-files.mjs"
+      - "scripts/prepare-shared-files.sh"
     high-path-floor: false
     path-holds: false
     floor-paths:
@@ -290,7 +293,11 @@ merge:
         class: enforcement
       - glob: "plugins/improvement/scripts/filing-plan.mjs"
         class: enforcement
-      - glob: "lib/resolve-convention-home.sh"
+      - glob: "shared-files.json"
+        class: enforcement
+      - glob: "shared-files.mjs"
+        class: enforcement
+      - glob: "scripts/prepare-shared-files.sh"
         class: enforcement
       - glob: "lib/read-verification.sh"
         class: enforcement

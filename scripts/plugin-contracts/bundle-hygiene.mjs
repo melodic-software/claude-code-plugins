@@ -5,6 +5,7 @@ import { createNodeFsPort } from "../plugin-bundles/adapters.ts";
 import { loadBundleManifest } from "../plugin-bundles/assembler.ts";
 import { PRIMARY_MANIFEST_DIR } from "../plugin-bundles/bundle-manifest.ts";
 import { listAllBundleManifestFiles } from "../plugin-bundles/manifest-files.ts";
+import { sharedSources } from "../plugin-bundles/shared-sources.ts";
 import { emptyResult, escapeRegExp } from "./context.mjs";
 
 const MARKETPLACE_REL = ".claude-plugin/marketplace.json";
@@ -54,25 +55,31 @@ function verifyBundledPluginsPinnedInCatalog(ctx, entries, manifestLabel, fail) 
   }
 }
 
-function findReferencedSiblingPrograms(ctx, canonical) {
+function findReferencedSiblingPrograms(ctx, canonical, aliases) {
   const canonicalFull = join(ctx.root, ...canonical.split("/"));
   if (!existsSync(canonicalFull)) {
     return [];
   }
   const canonicalText = ctx.read(canonicalFull);
-  const canonicalDir = posixDirname(canonical);
+  const aliasOf = new Map([...aliases].map(([alias, source]) => [source, alias]));
+  const folders = [canonical, aliasOf.get(canonical)].filter(Boolean).map(posixDirname);
   const matches = canonicalText.match(EMBEDDED_PROGRAM_RE) ?? [];
   const siblings = new Map();
   for (const programName of matches) {
-    const siblingRel = joinPosix(canonicalDir, programName);
-    if (!existsSync(join(ctx.root, ...siblingRel.split("/")))) {
+    const siblingRel = folders
+      .map((folder) => joinPosix(folder, programName))
+      .find((sibling) =>
+        existsSync(join(ctx.root, ...(aliases.get(sibling) ?? sibling).split("/"))),
+      );
+    if (siblingRel === undefined) {
       continue;
     }
+    const source = aliases.get(siblingRel) ?? siblingRel;
     const viaLibRe = new RegExp(
       `(?<![A-Za-z0-9_.-])lib/${escapeRegExp(programName)}(?![A-Za-z0-9_.-])`,
       "u",
     );
-    siblings.set(siblingRel, viaLibRe.test(canonicalText));
+    siblings.set(siblingRel, { source, allowsLib: viaLibRe.test(canonicalText) });
   }
   return [...siblings.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
@@ -85,6 +92,7 @@ function verifyProgramRegistered({
   ctx,
   entry,
   programRel,
+  source,
   allowsLib,
   combinedDestinations,
   manifestFull,
@@ -93,8 +101,8 @@ function verifyProgramRegistered({
   const programName = programRel.slice(programRel.lastIndexOf("/") + 1);
   const beside = joinPosix(posixDirname(entry.destination), programName);
   const inLib = `plugins/${entry.plugin}/lib/${programName}`;
-  const matchedBeside = combinedDestinations.get(beside) === programRel;
-  const matchedLib = allowsLib && combinedDestinations.get(inLib) === programRel;
+  const matchedBeside = combinedDestinations.get(beside) === source;
+  const matchedLib = allowsLib && combinedDestinations.get(inLib) === source;
   if (!matchedBeside && !matchedLib) {
     const expected = allowsLib ? `${beside} or ${inLib}` : beside;
     fail(
@@ -111,20 +119,21 @@ function verifyBundledShellProgramsRegistered({
   manifestFull,
   fail,
 }) {
+  const aliases = sharedSources(createNodeFsPort(ctx.root));
   const referencedByCanonical = new Map();
   for (const entry of entries) {
     if (!entry.canonical.endsWith(".sh")) continue;
     let referenced = referencedByCanonical.get(entry.canonical);
     if (referenced === undefined) {
-      referenced = findReferencedSiblingPrograms(ctx, entry.canonical);
+      referenced = findReferencedSiblingPrograms(ctx, entry.canonical, aliases);
       referencedByCanonical.set(entry.canonical, referenced);
     }
-    for (const [programRel, allowsLib] of referenced) {
+    for (const [programRel, program] of referenced) {
       verifyProgramRegistered({
         ctx,
         entry,
         programRel,
-        allowsLib,
+        ...program,
         combinedDestinations,
         manifestFull,
         fail,

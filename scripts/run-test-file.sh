@@ -15,6 +15,10 @@ checkout_path::require "$1"
 [[ $1 =~ ^[A-Za-z0-9._/-]+$ ]] || checkout_path::refuse "'$1' has a character outside [A-Za-z0-9._/-]"
 [[ -f "$1" ]] || checkout_path::refuse "'$1' is not a file"
 unset GH_TOKEN GITHUB_TOKEN
+if [[ -f scripts/ensure-assembled-plugins.sh ]]; then
+  resolved="$(bash scripts/ensure-assembled-plugins.sh --resolve "$1")" || exit 2
+  if [[ $1 == plugins/* ]]; then set -- "$resolved"; fi
+fi
 git_config=$(mktemp) || exit 2
 trap 'rm -f "$git_config"' EXIT
 test_git_env::isolate "$git_config" || exit 2
@@ -46,6 +50,7 @@ case ${1##*/} in
   *.test.sh) run_child bash -- "$1" ;;
   *.test.mjs) run_child node --test -- "$1" ;;
   *.test.js | *.test.ts)
+    if grep -q 'node:test' -- "$1"; then run_child node --test -- "$1"; fi
     grep -Eq "from ['\"]vitest['\"]" -- "$1" || checkout_path::refuse "'$1' does not import vitest"
     here=$(pwd -P)
     file=$(realpath -- "$1")

@@ -37,6 +37,17 @@ OMIT_COMMAND_RULES = frozenset(
 
 REDACTED = "<redacted>"
 
+
+def _github_token_shape() -> re.Pattern[str]:
+    source = Path(__file__).with_name("github-token-pattern.txt")
+    try:
+        shape = re.compile(source.read_text(encoding="utf-8").strip())
+    except (OSError, UnicodeDecodeError, re.error):
+        return _EVERYTHING
+    return _EVERYTHING if shape.search("") else shape
+
+
+_EVERYTHING = re.compile(r".+", re.DOTALL)
 _SECRET_SHAPES: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"-----BEGIN[^-]{1,64}PRIVATE KEY-----"
@@ -45,7 +56,7 @@ _SECRET_SHAPES: tuple[re.Pattern[str], ...] = (
         re.DOTALL,
     ),
     re.compile(r"\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}"),
-    re.compile(r"\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[A-Za-z0-9]{20,})"),
+    _github_token_shape(),
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,512}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),

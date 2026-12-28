@@ -1,6 +1,0 @@
-^[[:blank:]]*((#|//|/\*|\*|<!--|--|;|%)(.*[^[:alnum:]_])?|([^:"'=]*[^[:alnum:]_:"'=])?)sync-managed([[:space:]]+(file|copy|from)([^[:alnum:]_]|$)|[[:space:]]*([[:punct:]]|$))
-^[[:blank:]]*((#|//|/\*|\*|<!--|--|;|%).*|[^:"'=]*)@generated
-^[[:blank:]]*((#|//|/\*|\*|<!--|--|;|%).*|[^:"'=]*)do not edit[[:space:]]*([[:punct:]]|$)
-^[[:blank:]]*((#|//|/\*|\*|<!--|--|;|%).*|[^:"'=]*)do not edit[[:space:]]+(this file|this copy|by hand|manually|directly)
-^[[:blank:]]*((#|//|/\*|\*|<!--|--|;|%)(.*[^[:alnum:]_])?|([^:"'=]*[^[:alnum:]_:"'=])?)generated[^[:alnum:]_].*do not edit
-^[[:blank:]]*((#|//|/\*|\*|<!--|--|;|%).*|[^:"'=]*)do not edit.*[^[:alnum:]_]generated([^[:alnum:]_]|$)

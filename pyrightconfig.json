@@ -6,6 +6,7 @@
     "plugins"
   ],
   "exclude": [
+    ".shared-files",
     "**/node_modules",
     "**/__pycache__",
     "**/.venv",

@@ -130,6 +130,19 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
 done <"$status_file"
 changelog_fragments::compare_newest "$merge_base" "$head_commit" ${versioned[@]+"${versioned[@]}"}
 
+# Why: moving a file to an assembled destination keeps it in the plugin. The dist digest covers its release.
+declare -A assembled=()
+if git cat-file -e "$head_commit:shared-files.json" 2>/dev/null &&
+  git diff --quiet HEAD -- package.json scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt; then
+  while IFS=$'\t' read -r kind value; do
+    case "$kind" in
+      src) source_path="$value" ;;
+      copy) [[ "$source_path" != .shared-files/* ]] || assembled["$value"]=1 ;;
+      *) ;;
+    esac
+  done < <(bash "$SCRIPT_DIR/assemble-plugins.sh" --print-manifest --root "$PWD")
+fi
+
 declare -A changed=() shipped=() covered=() bumped=()
 added_fragments=()
 while IFS= read -r -d '' status && IFS= read -r -d '' path; do
@@ -160,6 +173,7 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
       [[ -z "${CF_RESHAPED[$path]:-}" ]] || shipped["$name"]=1
       ;;
     plugins/*/*)
+      if [[ "$status" == D && -n "${assembled[$path]:-}" ]]; then continue; fi
       rest="${path#plugins/}"
       name="${rest%%/*}"
       [[ -n "$release_pr" && "$rest" == "$name/CHANGELOG.md" ]] || shipped["$name"]=1

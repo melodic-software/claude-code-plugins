@@ -129,6 +129,12 @@ fi
 BASE_ROOT="$WORK/base/plugins/guardrails"
 if [[ ! -f "$BASE_ROOT/hooks/hook-stdin.sh" ]]; then
   archive_paths=(lib scripts)
+  if git cat-file -e "$BASE_REF:shared-files.json" 2>/dev/null; then
+    archive_paths+=(.gitignore package.json shared-files.json shared-files.mjs)
+    git init -q --template= "$WORK/base" && git -C "$WORK/base" add -f plugins/guardrails || exit 2
+  elif git cat-file -e "$BASE_REF:.shared-files" 2>/dev/null; then
+    archive_paths+=(.shared-files)
+  fi
   if git cat-file -e "$BASE_REF:docs/contracts" 2>/dev/null; then
     archive_paths+=(docs/contracts)
   fi

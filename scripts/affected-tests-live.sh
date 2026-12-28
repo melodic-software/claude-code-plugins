@@ -60,7 +60,8 @@ bundle_manifest_out=""
 if [[ -f scripts/assemble-plugins.sh ]] && { plugin_bundle_manifests::exists || [[ -f scripts/shared-copies.txt ]]; }; then
   bundle_manifest_out="$(bash scripts/assemble-plugins.sh --print-manifest)" || manifest_rc=$?
 fi
-for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
+hook_src=$(node -p 'require("./package.json").imports["#lib/hook-git.sh"].slice(2)')
+for src in "$hook_src" lib/parse-concern-value.sh "$standards_src"; do
   derived="$(bash scripts/affected-tests.sh --print-fanout "$src" 2>/dev/null | sort)"
   expected="$({
     printf '%s\n' "$manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
@@ -159,7 +160,7 @@ for fixture in events-v1 invalid-device-scope-on-prototype invalid-reaction-agre
 done
 
 co_located_hook="$(git ls-files 'plugins/eol-normalizer/hooks/eol-normalizer.s*')"
-probes=(lib/hook-git.sh "$standards_src" "$absent_yaml"
+probes=(shared-files.json "$standards_src" "$absent_yaml"
   plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py
   "$co_located_hook"
   plugins/disk-hygiene/lib/hook_telemetry.py)
@@ -167,14 +168,14 @@ for probe in "${body_probes[@]}"; do probes+=("$(git ls-files "${probe%%|*}")");
 for pair in "${read_pairs[@]}"; do probes+=("${pair#*|}"); done
 prefetch "${probes[@]}"
 
-select_for lib/hook-git.sh
-if [[ "$RC" -eq 0 ]] &&
+select_for shared-files.json
+if [[ "$RC" -eq 0 && "$out" != *.shared-files/* ]] &&
   has_line "$out" lib/hook-git.test.sh &&
   has_line "$out" plugins/guardrails/hooks/block-no-verify.test.sh &&
   has_line "$out" plugins/source-control/hooks/worktree-add-containment-gate.test.sh; then
   ok "live shared-lib change reaches suites in more than one carrying plugin"
 else
-  fail "live hook-git fan-out (rc=$RC): $out"
+  fail "live shared-files fan-out (rc=$RC): $out"
 fi
 
 select_for "$standards_src"

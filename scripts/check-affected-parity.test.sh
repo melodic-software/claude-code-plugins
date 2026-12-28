@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
+# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -19,7 +19,9 @@ mkdir -p "$repo/scripts/lib" "$repo/plugins/guardrails/lib/path-detection" "$rep
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/shellcheck-scripts.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
 cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR"/lib/standards-cache-*.awk "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/run-checks-excludes.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
-cp "$SELF_DIR/../plugins/guardrails/lib/path-detection/machine-path-patterns.sh" "$repo/plugins/guardrails/lib/path-detection/"
+patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
+pattern_source="$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --resolve "$patterns_lib")" || exit 2
+cp "$pattern_source" "$repo/$patterns_lib"
 
 write_check_stubs "$repo/scripts" setup-env check-cant-fail-scan check-pipefail-grep-q check-dead-code-diff check-skill-size-ratchets
 printf 'import sys\nsys.exit(0)\n' >"$repo/scripts/sync-plugin-options-docs.py"

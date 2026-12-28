@@ -41,6 +41,7 @@ done
 root=${root:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 root=$(cd "$root" && pwd)
 cd "$root"
+if [[ -f scripts/prepare-shared-files.sh ]]; then sh scripts/prepare-shared-files.sh; fi
 
 hash_of() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1

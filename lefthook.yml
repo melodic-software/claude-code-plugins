@@ -12,6 +12,9 @@ remotes:
 
 pre-commit:
   parallel: true
+  jobs:
+    - name: prepare-shared-files
+      run: scripts/prepare-shared-files.sh
   skip:
     - merge
     - rebase

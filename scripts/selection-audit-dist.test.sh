@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/selection-audit.sh scripts/affected-tests.sh scripts/ensure-assembled-plugins.sh scripts/assemble-plugins.sh .github/scripts/pr-require-checks/run-node-package-step.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/dist-path-normalizer.ts scripts/plugin-bundles/ports.ts scripts/lib/* scripts/test-git-helpers.sh
+# test-scope: scripts/selection-audit.sh scripts/affected-tests.sh scripts/ensure-assembled-plugins.sh scripts/assemble-plugins.sh .github/scripts/pr-require-checks/run-node-package-step.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/dist-path-normalizer.ts scripts/plugin-bundles/ports.ts scripts/lib/* scripts/test-git-helpers.sh scripts/plugin-bundles/regular-file.ts scripts/plugin-bundles/shared-sources.ts
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 unset RUNNER_TEMP USE_ASSEMBLED_PLUGINS PLUGIN_TEST_ASSEMBLED_ROOT
@@ -26,7 +26,7 @@ make_bundle_repo() {
   cp "$REPO_ROOT/.github/scripts/pr-require-checks/run-node-package-step.sh" \
     "$dir/.github/scripts/pr-require-checks/run-node-package-step.sh"
   cp -R "$SELF_DIR/lib" "$dir/scripts/lib"
-  cp "$SELF_DIR"/plugin-bundles/{package.json,cli.ts,assembler.ts,adapters.ts,bundle-manifest.ts,dist-path-normalizer.ts,ports.ts} \
+  cp "$SELF_DIR"/plugin-bundles/{package.json,cli.ts,assembler.ts,adapters.ts,bundle-manifest.ts,dist-path-normalizer.ts,ports.ts,regular-file.ts,shared-sources.ts} \
     "$dir/scripts/plugin-bundles/"
   chmod +x "$dir/scripts/assemble-plugins.sh" "$dir/scripts/ensure-assembled-plugins.sh" \
     "$dir/.github/scripts/pr-require-checks/run-node-package-step.sh"

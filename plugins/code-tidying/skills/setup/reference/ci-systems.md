@@ -30,9 +30,12 @@ In this order:
    script sits beside the hook entry under `.githooks/code-tidying/`, so the step runs it from the
    checkout with nothing to fetch.
 2. **A fetch of the marketplace repository**, the `remote.git_url` in the plugin's
-   `git-hooks/entries.json`, at a commit pinned the way the repository pins its other external
-   dependencies, then `plugins/code-tidying/git-hooks/comment-lint-ci.sh` inside it.
-3. **The plugin's own path**, in the marketplace repository itself.
+   `git-hooks/entries.json`, at a commit of its `dist` branch pinned the way the repository pins its
+   other external dependencies, then `plugins/code-tidying/git-hooks/comment-lint-ci.sh` inside it.
+   Its `main` branch does not hold the assembled script.
+3. **The assembled copy**, in the marketplace repository itself:
+   `bash scripts/ensure-assembled-plugins.sh --resolve plugins/code-tidying/git-hooks/comment-lint-ci.sh`
+   prints its path.
 
 The script and the lint run from the job's checkout, so a change that edits a committed copy runs
 its edited copy. A repository that wants the base's copy runs it from a checkout of the base.

@@ -16,6 +16,8 @@ import {
   resolvePrimaryManifestPaths,
 } from "./bundle-manifest.ts";
 import type { FsPort, GitPort } from "./ports.ts";
+import { assertRegularFileNoSymlink, hasSymlinkSegment } from "./regular-file.ts";
+import { sharedSources } from "./shared-sources.ts";
 
 export const DEFAULT_OUT_DIR = ".dist";
 
@@ -69,19 +71,6 @@ function compareCodePoints(a: string, b: string): number {
   return 0;
 }
 
-function hasSymlinkSegment(fs: FsPort, relPath: string): boolean {
-  const segments = relPath.split("/").filter(Boolean);
-  let current = "";
-  for (const segment of segments) {
-    current = current ? `${current}/${segment}` : segment;
-    const stat = fs.lstat(current);
-    if (stat?.isSymbolicLink) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function normalizeAndValidateOutDir(rawOutDir: string, fs: FsPort): string {
   const trimmed = rawOutDir.trim();
   if (trimmed.length === 0) {
@@ -111,13 +100,6 @@ export function normalizeAndValidateOutDir(rawOutDir: string, fs: FsPort): strin
     throw new Error(`outDir "${rawOutDir}" contains a symbolic link segment`);
   }
   return normalized;
-}
-
-function assertRegularFileNoSymlink(fs: FsPort, relPath: string): void {
-  const stat = fs.lstat(relPath);
-  if (stat === null || stat.isSymbolicLink || !stat.isFile || hasSymlinkSegment(fs, relPath)) {
-    throw new Error(`${relPath} is not a regular file inside the checkout (no symbolic link)`);
-  }
 }
 
 function isStandardManifestPath(manifestPath: string): boolean {
@@ -216,7 +198,7 @@ function loadManifestFiles(
     parts,
     partsPath ?? manifestPath,
     manifestPath,
-    { allowUnusedParts },
+    { allowUnusedParts, aliases: sharedSources(fs) },
   );
   return { manifestPath, partsPath, manifest };
 }

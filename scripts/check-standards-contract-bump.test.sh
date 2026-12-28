@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/assemble-plugins.sh scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/ports.ts
+# test-scope: scripts/assemble-plugins.sh scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/ports.ts scripts/plugin-bundles/regular-file.ts scripts/plugin-bundles/shared-sources.ts
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -231,6 +231,8 @@ run_cases() {
     "$SELF_DIR/plugin-bundles/assembler.ts" \
     "$SELF_DIR/plugin-bundles/bundle-manifest.ts" \
     "$SELF_DIR/plugin-bundles/ports.ts" \
+    "$SELF_DIR/plugin-bundles/regular-file.ts" \
+    "$SELF_DIR/plugin-bundles/shared-sources.ts" \
     "$f/scripts/plugin-bundles/"
   canonical_v1 >"$f/$CANONICAL"
   : >"$f/scripts/shared-copies.txt"

@@ -46,23 +46,23 @@ entry_scripts() {
   node -e 'for (const e of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).entries) console.log(e.script)' "$1"
 }
 
-entries=0
-for manifest in "$TOP"/plugins/*/git-hooks/entries.json; do
-  dir="${manifest%/entries.json}"
-  while IFS= read -r script; do
-    entries=$((entries + 1))
-    sh_only "entry ${dir#"$TOP"/}/$script" "$dir/$script"
-  done < <(entry_scripts "$manifest")
-done
-expect "every plugin's entries were read" yes "$( ((entries >= 12)) && echo yes)"
-
-sh_only "check lib" "$HERE/check-lib.sh"
 ASSEMBLED_TOP="$TOP"
 if [[ -f "$TOP/scripts/ensure-assembled-plugins.sh" ]] &&
   bash "$TOP/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
   bash "$TOP/scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
   ASSEMBLED_TOP="$TOP/$(bash "$TOP/scripts/ensure-assembled-plugins.sh" --print-root)"
 fi
+entries=0
+for manifest in "$ASSEMBLED_TOP"/plugins/*/git-hooks/entries.json; do
+  dir="${manifest%/entries.json}"
+  while IFS= read -r script; do
+    entries=$((entries + 1))
+    sh_only "entry ${dir#"$ASSEMBLED_TOP"/}/$script" "$dir/$script"
+  done < <(entry_scripts "$manifest")
+done
+expect "every plugin's entries were read" yes "$( ((entries >= 12)) && echo yes)"
+
+sh_only "check lib" "$HERE/check-lib.sh"
 for lib in "$ASSEMBLED_TOP"/plugins/*/lib/git-hooks/check-lib.sh; do
   sh_only "check lib copy ${lib#"$ASSEMBLED_TOP"/}" "$lib"
 done

@@ -45,3 +45,23 @@ plugins/*/scripts/fixtures/**/bin/
 plugins/*/scripts/fixtures/**/obj/
 
 .lh-biome-cfg-*
+
+/.shared-files/
+/lib/automation-conventions-query.jq
+/lib/automation-conventions-query.mjs
+/lib/automation-conventions.sh
+/lib/git-hooks/changed-ranges.awk
+/lib/git-hooks/missing-tool.sh
+/lib/git-hooks/nul-blob-paths.awk
+/lib/git-hooks/standards-check-lib.sh
+/lib/hook-git.sh
+/lib/hook-json.sh
+/lib/hook-path.sh
+/lib/hook-stdin.sh
+/lib/real-tool.sh
+/lib/resolve-convention-home.sh
+/lib/resolve-convention-pattern.sh
+/lib/standards-checkout.sh
+/lib/worktree-root-legacy.sh
+/lib/worktree-root-resolve.sh
+/lib/yaml-subset.awk

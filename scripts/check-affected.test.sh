@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/plugin-mod-gate/*.mjs scripts/plugin-bundles/*.ts
+# test-scope: scripts/plugin-mod-gate/*.mjs scripts/plugin-bundles/*.ts scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -19,7 +19,8 @@ git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/shellcheck-scripts.sh" "$repo/scripts/"
 patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 mkdir -p "$repo/${patterns_lib%/*}"
-cp "$SELF_DIR/../$patterns_lib" "$repo/$patterns_lib"
+pattern_source="$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --resolve "$patterns_lib")" || exit 2
+cp "$pattern_source" "$repo/$patterns_lib"
 write_check_stubs "$repo/scripts" setup-env
 printf '#!/usr/bin/env bash\necho "check-changed-skills ran: $* skip-script-tests=${CHECK_SKILL_SKIP_SCRIPT_TESTS-unset} deadline=${PLUGIN_TEST_DEADLINE-unset}" >&2\n[[ -z "${STUB_SKILL_SKIP_LINE:-}" ]] || echo "$STUB_SKILL_SKIP_LINE"\nexit "${STUB_CHECK_CHANGED_SKILLS:-0}"\n' \
   >"$repo/scripts/check-changed-skills.sh"
@@ -266,6 +267,29 @@ check "a missing automation.json fails machine-specific-paths closed" \
   '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"HEAD has no such file"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_paths"
 
+fetched_patterns=.shared-files/standards/machine-path-patterns.sh
+git_test_config "$repo" rm -q "$patterns_lib"
+mkdir -p "$repo/scripts/plugin-bundles.d" "$repo/${fetched_patterns%/*}"
+printf '%s %s\n' "$fetched_patterns" "$patterns_lib" >"$repo/scripts/plugin-bundles.d/standards.txt"
+printf '/.shared-files/\n' >"$repo/.gitignore"
+printf '{"pin": 1}\n' >"$repo/shared-files.json"
+printf 'import { cpSync } from "node:fs";\ncpSync(process.env.STUB_PATTERNS, `${import.meta.dirname}/%s`);\n' "$fetched_patterns" >"$repo/shared-files.mjs"
+commit_all "$repo" fetched-patterns
+fetched_base="$(git_test_config "$repo" rev-parse HEAD)"
+printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
+commit_all "$repo" fetched-home-path
+cp "$pattern_source" "$repo/$fetched_patterns"
+run -- --base "$fetched_base"
+check "a fetched patterns file at the base's pin still finds a home path" \
+  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
+rm -r "$repo/.shared-files"
+printf '{"pin": 2}\n' >"$repo/shared-files.json"
+commit_all "$repo" newer-pin
+run STUB_PATTERNS="$pattern_source" -- --base "$fetched_base"
+check "a patterns file the base pins elsewhere is fetched at the base's pin" \
+  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_paths"
+
 pin="$(grep -oE 'run-checks\.yml@main' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
 pin="${pin#*@}"
 composite="$tmp/actions/check-machine-paths"
@@ -283,7 +307,7 @@ if [[ -n "$pinned_types" && "$pinned_types" == "$local_types" ]]; then
 else
   bad "machine_paths_default_types is the composite's extensions default" "pinned '$pinned_types' local '$local_types'"
 fi
-if cmp -s "$composite/machine-path-patterns.sh" "$SELF_DIR/../$patterns_lib"; then
+if cmp -s "$composite/machine-path-patterns.sh" "$pattern_source"; then
   ok "the guardrails patterns file is the composite's"
 else
   bad "the guardrails patterns file is the composite's"
@@ -666,6 +690,11 @@ commit_all "$repo" suite
 run_copy COPY_STUB_RC=0 -- --base base
 check "a copy run elsewhere skips the contract step when the branch changes the validator's suite" \
   '[[ $RC == 0 && $ERR == *"SKIP validate-plugins: contract-validator (the branch changes the validator"* ]]'
+printf '{"pin": 1}\n' >"$repo/shared-files.json"
+commit_all "$repo" pinned-sources
+run_copy COPY_STUB_RC=0 -- --base base
+check "a copy run elsewhere skips validate-plugins, naming why, when that tree never fetched its shared files" \
+  '[[ $RC == 0 && $ERR == *"SKIP validate-plugins (the checked tree has no .shared-files;"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_contracts"
 
 mkdir -p "$tools/scripts/plugin-mod-gate" "$repo/scripts/plugin-mod-gate" "$repo/plugins/demo/hooks"

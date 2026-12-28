@@ -1,4 +1,4 @@
-// test-scope: scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
+// test-scope: scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts scripts/plugin-bundles/regular-file.ts scripts/plugin-bundles/shared-sources.ts
 import assert from "node:assert/strict";
 import fsNode from "node:fs";
 import os from "node:os";
@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import { createNodeFsPort } from "./adapters.ts";
 import { assemblePlugins, checkBundles } from "./assembler.ts";
 import type { FileStat, FsPort } from "./ports.ts";
+import { sharedSources } from "./shared-sources.ts";
 
 interface MemEntry {
   readonly kind: "file" | "symlink";
@@ -205,7 +206,44 @@ describe("checkBundles", () => {
   });
 });
 
+describe("sharedSources", () => {
+  const read = (imports: Record<string, string>) =>
+    sharedSources(new MemoryFsPort().addFile("package.json", JSON.stringify({ imports })));
+
+  it("lists only library aliases that lead to a fetched file", () => {
+    const listed = read({
+      "#lib/gh.sh": "./.shared-files/home/gh.sh",
+      "#lib/*": "./lib/*",
+      "#scripts/run.sh": "./.shared-files/home/run.sh",
+    });
+    assert.deepEqual([...listed], [["lib/gh.sh", ".shared-files/home/gh.sh"]]);
+  });
+
+  it("refuses an alias or a source that leaves its folder", () => {
+    assert.throws(() => read({ "#lib/../gh.sh": "./.shared-files/home/gh.sh" }));
+    assert.throws(() => read({ "#lib/gh.sh": "./.shared-files/../gh.sh" }));
+  });
+});
+
 describe("assemblePlugins", () => {
+  it("resolves a shared source and its renamed companion before copying into a standalone plugin", () => {
+    const fs = seedFixture();
+    const source = ".shared-files/home/hooks";
+    const helper = "lib/helper.sh";
+    const part = "lib/renamed.sh";
+    const output = ".dist/plugins/alpha/scripts";
+    const imports = { [`#${helper}`]: `./${source}/entry.sh`, [`#${part}`]: `./${source}/part.sh` };
+    fs.addFile("package.json", JSON.stringify({ imports }))
+      .addFile("scripts/plugin-bundle-parts.txt", `${helper} ${part}`)
+      .addFile(`${source}/entry.sh`, "from home", 0o755)
+      .addFile(`${source}/part.sh`, "companion");
+    fs.files.delete(helper);
+    assemblePlugins(fs);
+    assert.equal(fs.readTextFile(`${output}/helper.sh`), "from home");
+    assert.equal(fs.readTextFile(`${output}/renamed.sh`), "companion");
+    assert.equal(fs.lstat(`${output}/helper.sh`)?.mode, 0o755);
+  });
+
   it("materializes source + mapped canonicals into .dist/plugins/<name>/ preserving +x bits", () => {
     const fs = seedFixture();
     const result = assemblePlugins(fs);

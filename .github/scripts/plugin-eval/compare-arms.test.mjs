@@ -1,7 +1,7 @@
 // test-scope: plugins/evals/scripts/case_covers.py plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { after, test } from "node:test";
@@ -72,11 +72,11 @@ function fixture(change, mainAfter = {}) {
   return { repo, base, head, main };
 }
 
-function run({ repo, main, head }, selection = {}) {
+function run({ repo, main, head, script = SCRIPT }, selection = {}) {
   const out = join(repo, "..", `${repo.split("/").at(-1)}-out`);
   const output = join(ROOT, `${repo.split("/").at(-1)}-gh-output`);
   writeFileSync(output, "");
-  const result = spawnSync("bash", [SCRIPT], {
+  const result = spawnSync("bash", [script], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -330,6 +330,44 @@ test("a probes compare skips the check of evals/ and keeps every refusal of the 
     assert.match(r.stdout, reason);
     assert.deepEqual(r.values, { refused: "true" });
   }
+});
+
+test("a bundled source missing from MAIN_SHA comes from the prepared base checkout, and an edit to its pin is refused", () => {
+  const repo = join(ROOT, `r${repos++}`);
+  mkdirSync(repo);
+  git(repo, "init", "-q", "-b", "main");
+  const evalScripts = join(repo, ".github/scripts/plugin-eval");
+  mkdirSync(dirname(evalScripts), { recursive: true });
+  symlinkSync(dirname(SCRIPT), evalScripts);
+  const base = commit(
+    repo,
+    {
+      ".gitignore": "/lib/\n",
+      ".claude-plugin/marketplace.json": "{}\n",
+      [SKILL]: skillText("Old rule."),
+      [CASE]: 'plugins: ["../.."]\nname: c1\n',
+      "shared-files.json": "{}\n",
+      "scripts/prepare-shared-files.sh":
+        'cd "$(dirname "$0")/.." && mkdir -p lib && printf -- \'---\\ntype: tool_used\\ntool: Bash\\n---\\n\' >lib/bash-grader.md\n',
+      "scripts/plugin-bundles.d/graders.txt":
+        "lib/bash-grader.md plugins/p/evals/c1/graders/bash-grader.md\n",
+    },
+    "base",
+  );
+  const script = join(evalScripts, "compare-arms.sh");
+  git(repo, "switch", "-q", "-c", "pr-skill-only");
+  const headSkillOnly = commit(repo, NEW_RULE, "pr edits skill only");
+  git(repo, "checkout", "-q", "--detach", base);
+  const prepared = run({ repo, main: base, head: headSkillOnly, script });
+  assert.equal(prepared.status, 4, prepared.stdout);
+  assert.deepEqual(prepared.values, { refused: "tool-not-granted" });
+
+  git(repo, "switch", "-q", "-c", "pr-pin", base);
+  const headPin = commit(repo, { ...NEW_RULE, "shared-files.json": '{"a":1}\n' }, "pr moves pin");
+  git(repo, "checkout", "-q", "--detach", base);
+  const moved = run({ repo, main: base, head: headPin, script });
+  assert.equal(moved.status, 3, moved.stdout);
+  assert.match(moved.stdout, /bundled canonicals shared-files\.json/);
 });
 
 test("compare-arms reads bundled graders from MAIN_SHA and refuses PR edits to bundled canonicals or plugin bundle entries", () => {

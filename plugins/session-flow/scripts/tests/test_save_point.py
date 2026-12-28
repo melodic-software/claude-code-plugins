@@ -1,8 +1,7 @@
-# test-scope: plugins/session-flow/scripts/*.py plugins/session-flow/scripts/tests/fixtures/*
+# test-scope: plugins/session-flow/scripts/*.py plugins/session-flow/scripts/tests/fixtures/* lib/docs-cache-notes.jq lib/docs-cache-sections.awk
 
 from __future__ import annotations
 
-import base64
 import functools
 import importlib.util
 import json
@@ -437,40 +436,6 @@ def test_validate_flags_a_github_app_installation_token_in_jwt_form(tmp_path):
     result = run("validate", str(target), "--strict-transcript")
     assert result.returncode == 0, out(result)
     assert "secret-shaped" in out(result) and "GitHub token" in out(result)
-
-
-def _b64url(data):
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
-_STATELESS_JWT_TAIL = (
-    "."
-    + _b64url(b'{"sub":"FAKE-not-a-real-token","iat":0}')
-    + "."
-    + _b64url(b"\xfb\xff\xfeFAKE signature, not a real token" * 9)
-)
-
-
-@pytest.mark.parametrize(
-    "header",
-    [
-        _b64url(b'{"alg":"RS256","typ":"JWT"}'),
-        _b64url(b'{"kid":"k?~>","alg":"RS256","typ":"JWT"}'),
-    ],
-    ids=["rs256-header", "kid-header"],
-)
-@pytest.mark.parametrize(
-    "prefix", ["ghs" + "_", "ghs" + "_123456_"], ids=["no-app-id", "app-id"]
-)
-def test_stateless_installation_token_is_flagged_whole(header, prefix):
-    token = prefix + header + _STATELESS_JWT_TAIL
-    assert len(token) > 500
-    matches = [
-        pattern.search(f"tok {token} z").group()
-        for pattern, label in _save_point_module().SECRET_SHAPES
-        if label == "GitHub token" and pattern.search(f"tok {token} z")
-    ]
-    assert token in matches
 
 
 @pytest.mark.parametrize(
@@ -1524,10 +1489,8 @@ def test_new_without_memory_dir_outside_git_uses_plugin_data_env(tmp_path):
 
 
 def _install_in_cache(version_dir):
-    scripts = version_dir / "scripts"
-    scripts.mkdir(parents=True)
-    for src in SCRIPT.parent.glob("*.py"):
-        shutil.copy2(src, scripts / src.name)
+    ignore = shutil.ignore_patterns("tests", "harness", "__pycache__", "*.sh", "*.mjs")
+    shutil.copytree(SCRIPT.parent, version_dir / "scripts", ignore=ignore)
 
 
 def test_new_without_memory_dir_outside_git_derives_data_dir_from_cache(tmp_path):

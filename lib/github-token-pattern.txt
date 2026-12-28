@@ -1,0 +1,1 @@
+(?:(?<=\\[nrt])|\b)(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[0-9A-Za-z_]{22,})

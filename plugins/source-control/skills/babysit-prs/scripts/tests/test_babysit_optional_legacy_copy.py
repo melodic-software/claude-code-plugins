@@ -28,7 +28,8 @@ class TestOptionalLegacyCopyCheckCodeUnchanged(unittest.TestCase):
         for rel in (
             "plugins/source-control/skills/babysit-prs/scripts/a.py",
             "docs/conventions/pr-pipeline.yaml",
-            "lib/yaml-subset.awk",
+            "package.json",
+            "shared-files.json",
             "lib/parse-concern-value.sh",
         ):
             target = self.root / rel

@@ -114,6 +114,27 @@ class GuardDecisionLogTests(unittest.TestCase):
         self.assertEqual(decision_log.SCHEMA_VERSION, entry["schema_version"])
         self.assertTrue(entry["timestamp"].endswith("Z"), entry["timestamp"])
 
+    def test_a_missing_or_broken_token_pattern_keeps_the_guard_and_hides_all_text(
+        self,
+    ) -> None:
+        source = LIB_DIR / "guard_decision_log.py"
+        for broken in (None, b"(", b"\xff", b"", b"\n", b"x?"):
+            with self.subTest(broken), tempfile.TemporaryDirectory() as install:
+                copy = Path(install) / source.name
+                copy.write_bytes(source.read_bytes())
+                if broken is not None:
+                    copy.with_name("github-token-pattern.txt").write_bytes(broken)
+                spec = importlib.util.spec_from_file_location("damaged_log", copy)
+                assert spec and spec.loader
+                damaged = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(damaged)
+                entry = damaged.build_record(
+                    damaged.DecisionFields(
+                        hook="h", decision="deny", rule="r", command="ls\nghp_x"
+                    )
+                )
+                self.assertEqual(damaged.REDACTED, entry["command"])
+
     def test_records_append_one_line_each(self) -> None:
         self.write_one(decision="allow")
         self.write_one(decision="deny")
@@ -175,9 +196,10 @@ class GuardDecisionLogTests(unittest.TestCase):
                 token = prefix + stateless_jwt(header)
                 with self.subTest(header=header[:20], prefix=prefix):
                     self.assertGreater(len(token), 500)
-                    record = redacted_record(f"echo {token} x")
-                    command = record["command"]
-                    self.assertEqual(f"echo {decision_log.REDACTED} x", command)
+                    for start in ("echo ", r"line\n", r"line\r", r"line\t"):
+                        record = redacted_record(f"{start}{token} x")
+                        command = record["command"]
+                        self.assertEqual(f"{start}{decision_log.REDACTED} x", command)
                     for fragment in (FAKE_PAYLOAD[:12], FAKE_SIGNATURE[-12:]):
                         self.assertNotIn(fragment, command)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/ensure-assembled-plugins.sh scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/cli.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/dist-path-normalizer.ts scripts/plugin-bundles/ports.ts scripts/lib/* scripts/test-git-helpers.sh
+# test-scope: scripts/ensure-assembled-plugins.sh scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/cli.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/dist-path-normalizer.ts scripts/plugin-bundles/ports.ts scripts/lib/* scripts/test-git-helpers.sh scripts/plugin-bundles/regular-file.ts scripts/plugin-bundles/shared-sources.ts
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -32,7 +32,7 @@ mkdir -p "$repo/lib" "$repo/plugins/alpha/.claude-plugin" "$repo/plugins/alpha/s
 git_test_config "$repo" init -q -b main
 cp "$SCRIPT_DIR"/{assemble-plugins.sh,ensure-assembled-plugins.sh} "$repo/scripts/"
 cp -R "$SCRIPT_DIR/lib" "$repo/scripts/lib"
-cp "$SCRIPT_DIR"/plugin-bundles/{package.json,cli.ts,assembler.ts,adapters.ts,bundle-manifest.ts,dist-path-normalizer.ts,ports.ts} \
+cp "$SCRIPT_DIR"/plugin-bundles/{package.json,cli.ts,assembler.ts,adapters.ts,bundle-manifest.ts,dist-path-normalizer.ts,ports.ts,regular-file.ts,shared-sources.ts} \
   "$repo/scripts/plugin-bundles/"
 chmod +x "$repo/scripts/assemble-plugins.sh" "$repo/scripts/ensure-assembled-plugins.sh"
 

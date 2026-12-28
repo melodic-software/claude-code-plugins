@@ -118,7 +118,9 @@ jobs:
         if: steps.credential.outputs.present == 'true'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
-        run: node .base/.github/capabilities/upstream-changelog/stage-plugins.ts
+        run: |
+          node .base/shared-files.mjs
+          node .base/.github/capabilities/upstream-changelog/stage-plugins.ts
 
       - name: Apply the Claude managed settings
         if: steps.credential.outputs.present == 'true'

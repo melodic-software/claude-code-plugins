@@ -9,6 +9,7 @@ case "$mode" in
     ;;
   --loglevel-http)
     npm ci --loglevel http
+    sh scripts/prepare-shared-files.sh
     echo "${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}/node_modules/.bin" >>"${GITHUB_PATH:?GITHUB_PATH is required}"
     ;;
   --ci-deps)

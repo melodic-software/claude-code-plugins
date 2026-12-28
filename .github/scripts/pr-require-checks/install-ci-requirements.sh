@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ -f "scripts/prepare-shared-files.sh" ]]; then sh "scripts/prepare-shared-files.sh"; fi
 mode="${1:-}"
 
 case "$mode" in

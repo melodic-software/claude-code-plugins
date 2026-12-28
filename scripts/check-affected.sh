@@ -74,6 +74,7 @@ top="$(git -C "${CHECK_DATA_ROOT:-$tools}" rev-parse --show-toplevel 2>/dev/null
   echo "check-affected: ${CHECK_DATA_ROOT:-$tools} is not inside a git work tree" >&2
   exit 2
 }
+if [[ -f "$tools/scripts/prepare-shared-files.sh" ]]; then sh "$tools/scripts/prepare-shared-files.sh" || exit 2; fi
 cd "$top" || exit 2
 
 if ((uncommitted)); then
@@ -121,6 +122,9 @@ if ((uncommitted)); then
   printf '%s\n' "$snap/objects" "$objects" >"$snap/tree/.git/objects/info/alternates" || exit 2
   [[ ! -f "$shallow" ]] || cp "$shallow" "$snap/tree/.git/shallow" || exit 2
   git -C "$snap/tree" -c core.hooksPath=/dev/null checkout --quiet --detach "$commit" || exit 2
+  if [[ -f "$snap/tree/shared-files.json" ]] && cmp -s "$tools/shared-files.json" "$snap/tree/shared-files.json"; then
+    cp -R "$tools/.shared-files" "$snap/tree/" || exit 2
+  fi
   args=(--base "$base" --no-fetch --jobs "$jobs" --budget "$budget")
   ((run_tests)) && args+=(--tests)
   own=
@@ -149,7 +153,7 @@ fi
 gates_file="$tools/scripts/check-affected-gates.txt"
 declare -a passed=() skipped=() failed=() ci_only=()
 out="$(mktemp)" || exit 2
-trap 'rm -rf "$out" "$out.failures" "$out.patterns" "$out.not-run" "$out.left" "$out.node" "$out.md" "$out.cl" "$out.voc"' EXIT
+trap 'rm -rf "$out" "$out.failures" "$out.patterns.base" "$out.patterns" "$out.not-run" "$out.left" "$out.node" "$out.md" "$out.cl" "$out.voc"' EXIT
 
 skip() { skipped+=("$1 ($2)"); }
 leave_to_ci() { ci_only+=("$1 ($2)"); }
@@ -470,7 +474,7 @@ fi
 comment_lint=plugins/code-tidying/git-hooks/comment-lint.sh
 if ((${#changed[@]} == 0)); then
   skip comment-lint "no changed files"
-elif [[ ! -f "$tools/$comment_lint" ]]; then
+elif [[ ! -f "$tools/$comment_lint" && ! -f "$tools/plugins/code-tidying/git-hooks/entries.json" ]]; then
   skip comment-lint "no $comment_lint beside this script"
 elif ! python3 -c 'import pygments' >/dev/null 2>&1; then
   skip comment-lint "python3 with pygments not installed"
@@ -542,8 +546,22 @@ for f in ${changed[@]+"${changed[@]}"}; do
 done
 
 machine_paths_load() {
-  git show "$merge_base:$machine_paths_lib" >"$out.patterns" 2>/dev/null || return 1
-  # shellcheck source=../plugins/guardrails/lib/path-detection/machine-path-patterns.sh
+  if ! git show "$merge_base:$machine_paths_lib" >"$out.patterns" 2>/dev/null; then
+    local bundle=scripts/plugin-bundles.d/standards.txt src
+    src="$(git show "$merge_base:$bundle" 2>/dev/null | awk -v dest="$machine_paths_lib" '$2 == dest { print $1 }')" || return 1
+    [[ "$src" == .shared-files/* && "$src" != *..* ]] || return 1
+    if git show "$merge_base:shared-files.json" | cmp -s - "$tools/shared-files.json"; then
+      cp "$tools/$src" "$out.patterns" || return 1
+    else
+      local prior="$out.patterns.base" file
+      git init -q "$prior" || return 1
+      for file in .gitignore shared-files.json shared-files.mjs; do
+        git show "$merge_base:$file" >"$prior/$file" || return 1
+      done
+      node "$prior/shared-files.mjs" >/dev/null && cp "$prior/$src" "$out.patterns" || return 1
+    fi
+  fi
+  # shellcheck source=../.shared-files/standards/components/path-detection/machine-path-patterns.sh
   . "$out.patterns" || return 1
   [[ -n "${HPP_WIN_USER_BODY-}" && -n "${HPP_MACOS_USER_BODY-}" && -n "${HPP_LINUX_USER_BODY-}" &&
     -n "${HPP_WIN_REPO_BODY-}" && -n "${HPP_ESCAPED_WIN_REPO_BODY-}" ]]
@@ -782,6 +800,8 @@ elif [[ -n "$mod_gate_skip" ]]; then
   skip validate-plugins "$mod_gate_skip"
 elif ! command -v claude >/dev/null 2>&1; then
   skip validate-plugins "claude CLI not installed"
+elif ((foreign && ! snapshot)) && [[ -f shared-files.json && ! -d .shared-files ]]; then
+  skip validate-plugins "the checked tree has no .shared-files; --uncommitted supplies them when both shared-files.json match"
 else
   contracts_skip=
   if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|plugin-contracts/[^/]+\.mjs|sync-shared-plugin-options\.mjs|lib/sharded-baseline\.mjs)' <<<"$all_raw"; then
