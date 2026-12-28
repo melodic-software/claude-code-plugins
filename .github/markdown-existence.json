@@ -1,0 +1,46 @@
+{
+  "$schema": "https://raw.githubusercontent.com/melodic-software/standards/main/components/markdown-existence/repository-config.schema.json",
+  "schemaVersion": 1,
+  "allow": [
+    {
+      "glob": "plugins/**",
+      "reason": "The plugins are what this repository exists to deliver."
+    },
+    {
+      "glob": "prompts/**",
+      "reason": "Prompts that the automation loads."
+    },
+    {
+      "glob": "lib/**",
+      "reason": "Text that plugins receive as copies or load by path."
+    },
+    {
+      "glob": "scripts/**",
+      "reason": "Text and test data that the repository's scripts read by path."
+    },
+    {
+      "glob": "config/**",
+      "reason": "Settings pages that the plugins read by path."
+    },
+    {
+      "glob": ".changes/**",
+      "reason": "Changelog fragments that the release collects."
+    },
+    {
+      "glob": "docs/audits/**",
+      "reason": "The owner keeps dated audits: scripts/line-citation-exempt.txt."
+    },
+    {
+      "glob": "docs/out-of-scope/**",
+      "reason": "The ledger of rejected ideas that plugins read before they propose one."
+    },
+    {
+      "glob": "docs/review/**",
+      "reason": "Review rules that the pull request review reads."
+    },
+    {
+      "glob": "docs/upstream/**",
+      "reason": "Facts about products of others, which no code here states."
+    }
+  ]
+}
