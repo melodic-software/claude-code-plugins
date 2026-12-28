@@ -52,17 +52,18 @@ function fact(dir, name, args, ask) {
 
 export async function models(opts) {
   const product = opts.product ?? "external-agents";
+  let state;
   const out = (code, doc) => ({
     code,
     stdout: `${JSON.stringify({ schema: MODELS_SCHEMA, product, ...doc }, null, 2)}\n`,
-    stderr: "",
+    stderr: noticeLines(state?.notices ?? []),
   });
   try {
-    const state = setup(opts);
-    const { ctx, record, settings } = state;
+    state = setup(opts);
+    const { ctx, record } = state;
     if (!record.models)
       throw new Stop("unavailable", `the ${record.product} record names no model list command`);
-    const { binary, missing } = pickBinary(ctx, record, settings);
+    const { binary, missing } = pickBinary(state);
     if (!binary) throw new Stop("unavailable", notFoundReason(record, missing));
     guardValues(record, binary, {}, false);
     const ask = (args) => query(binary, args, { env: ctx.env, cwd: ctx.cwd });
@@ -104,7 +105,7 @@ export async function models(opts) {
     doc.image = record.harness?.image ?? false;
     doc.breaker = breakerStatus(ctx.dataDir, record.product, ctx.now());
     doc.docs_index = record.docs_index;
-    return { ...out(EXIT.ok, doc), stderr: noticeLines(state.notices) };
+    return out(EXIT.ok, doc);
   } catch (error) {
     const reason = oneLine(error?.message ?? error);
     if (!(error instanceof Stop)) return out(EXIT.failed, { status: "failed", reason });

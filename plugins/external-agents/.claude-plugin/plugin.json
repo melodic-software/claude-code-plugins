@@ -19,11 +19,16 @@
     "category": "workflow"
   },
   "userConfig": {
+    "antigravity_binary_path": {
+      "type": "string",
+      "title": "Antigravity executable",
+      "description": "Absolute path to agy. Only untracked user or managed settings outside the workspace can select the executable. Leave unset for automatic discovery."
+    },
     "antigravity_uses_task_mode": {
       "type": "string",
       "title": "Antigravity task mode",
-      "description": "read-only (default): /external-agents:antigravity task runs cannot edit files. write: task runs may write, fenced by agy's terminal sandbox, in every repository. A repository's docs/conventions/external-agents.yaml or .local.yaml antigravity.uses.task.mode wins over this option.",
-      "default": "read-only",
+      "description": "Default and ceiling for agy tasks in every repository. Tasks default to write with the terminal sandbox. Choose read-only to prevent edits. Team and personal repository files override this mode.",
+      "default": "write",
       "options": [
         "read-only",
         "write"
@@ -32,12 +37,23 @@
     "antigravity_uses_investigate_mode": {
       "type": "string",
       "title": "Antigravity investigate mode",
-      "description": "Default and ceiling for agy investigate runs on this machine, in every repository. read-only (default) or write; agy's terminal sandbox fences a write run's shell commands unless the run passes --unsandboxed auto. A repository's team or personal external-agents.yaml overrides it.",
+      "description": "Default and ceiling for agy investigations in every repository. Investigations default to read-only. Choose write to allow edits with the terminal sandbox. Team and personal repository files override this mode.",
       "default": "read-only",
       "options": [
         "read-only",
         "write"
       ]
+    },
+    "antigravity_unsandboxed_enabled": {
+      "type": "boolean",
+      "title": "Allow unsandboxed agy runs",
+      "description": "Permit --unsandboxed auto on agy write runs in any repository. Commands may reach host files and the network outside the sandbox. Off by default. Only untracked user or managed settings outside the workspace can grant this permission.",
+      "default": false
+    },
+    "codex_binary_path": {
+      "type": "string",
+      "title": "Codex executable",
+      "description": "Absolute path to codex. Only untracked user or managed settings outside the workspace can select the executable. Leave unset for automatic discovery."
     },
     "codex_uses_task_mode": {
       "type": "string",

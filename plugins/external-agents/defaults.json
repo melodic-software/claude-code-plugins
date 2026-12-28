@@ -12,7 +12,7 @@
   "antigravity": {
     "timeout_seconds": 1800,
     "uses": {
-      "task": { "mode": "read-only" },
+      "task": { "mode": "write" },
       "investigate": { "mode": "read-only" },
       "review": { "mode": "read-only" }
     },

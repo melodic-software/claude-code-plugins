@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { checkVersion, claimDaily, parseVersion } from "../../lib/cli-version-check.mjs";
+import { binarySetting } from "./binary.mjs";
 import { closeBreaker } from "./breaker.mjs";
 import { pluginRoot } from "./config.mjs";
 import { query } from "./process.mjs";
@@ -171,14 +172,15 @@ export function cacheFact(dir, name, args, ask) {
 
 export async function update(opts) {
   const product = opts.product ?? "external-agents";
+  let state;
   try {
-    const state = setup(opts);
+    state = setup(opts);
     const { ctx, record, settings } = state;
-    const { binary, missing } = pickBinary(ctx, record, settings);
+    const { binary, missing } = pickBinary(state);
     if (!binary) {
       throw new Stop(
         "unavailable",
-        `${record.binary.name} not found (tried ${missing.tried.join(", ")}). This command never installs anything: install ${record.binary.name} through your dotfiles install, or set ${record.product}.binary_path, then run: external-agents update ${record.product}`,
+        `${record.binary.name} not found (tried ${missing.tried.join(", ")}). This command never installs anything: install ${record.binary.name} through your dotfiles install, or set ${binarySetting(record.product)}, then run: external-agents update ${record.product}`,
       );
     }
     guardValues(record, binary, {}, false);
@@ -195,7 +197,7 @@ export async function update(opts) {
       );
     const loggedIn = !login || login.code === 0;
     lines.push(
-      `login: ${!login ? "not checked (no login_status in the record)" : loggedIn ? "logged in" : "not logged in"}`,
+      `login: ${login ? (loggedIn ? "logged in" : "not logged in") : "not checked (no login_status in the record)"}`,
     );
 
     const facts = factsDir(ctx, record, version);
@@ -256,10 +258,11 @@ export async function update(opts) {
     };
   } catch (error) {
     const why = oneLine(error?.message ?? error);
+    const stderr = noticeLines(state?.notices ?? []);
     if (!(error instanceof Stop))
-      return { code: EXIT.failed, stdout: `${product}: failed (${why})\n`, stderr: "" };
+      return { code: EXIT.failed, stdout: `${product}: failed (${why})\n`, stderr };
     const line =
       error.kind === "failed" ? `${product}: failed (${why})` : `${product}: ${error.kind}: ${why}`;
-    return { code: error.exitCode, stdout: `${line}\n`, stderr: "" };
+    return { code: error.exitCode, stdout: `${line}\n`, stderr };
   }
 }

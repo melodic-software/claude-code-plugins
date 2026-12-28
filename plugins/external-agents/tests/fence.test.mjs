@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
@@ -14,9 +14,13 @@ import {
   cli,
   cliArgs,
   cliEnv,
+  fakeAgy,
+  fakeLauncher,
   gitRepo,
   launched,
+  operatorSettings,
   scratch,
+  withoutInstalledCLIs,
   withoutLimit,
   world,
 } from "./support/world.mjs";
@@ -24,14 +28,15 @@ import {
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
+const readOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
+
 describe("write fences and extra writable directories", () => {
-  const agyWrite = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: write\n";
   const agy = (w, extra) => agyOpts(w, { use: "task", mode: "write", prompt: "fix it", ...extra });
   const dirs = (w, ...names) =>
     names.map((name) => {
       const dir = join(dirname(w.cwd), name);
       mkdirSync(dir, { recursive: true });
-      return dir;
+      return realpathSync.native(dir);
     });
   const folderOf = (w, job) => join(w.dataDir, "jobs", "no-repo", job.id);
   const settingsOf = (w, job) =>
@@ -43,6 +48,11 @@ describe("write fences and extra writable directories", () => {
     toolPermission: "proceed-in-sandbox",
     allowNonWorkspaceAccess: false,
   };
+  const granted = (w, extra) =>
+    agy(w, {
+      operatorSettings: operatorSettings({ antigravity_unsandboxed_enabled: true }),
+      ...extra,
+    });
   const AUTO_FALLBACK =
     "warning: --mode auto is not available for this account; continuing in the default mode.\n";
   function refusedBeforeStart(w, got, pattern) {
@@ -50,6 +60,148 @@ describe("write fences and extra writable directories", () => {
     assert.match(got.stdout, pattern);
     assert.deepEqual(w.calls(), [], "the CLI is never started");
   }
+
+  const ok = { envelope: { status: "SUCCESS", response: "done" } };
+  async function assertWriteRefused(w, options, reason) {
+    const opts = agyOpts(w, {
+      use: "task",
+      prompt: "fix it",
+      operatorSettings: operatorSettings(options),
+    });
+    refusedBeforeStart(w, await run(opts), reason);
+    const read = await run({ ...opts, mode: "read-only" });
+    assert.equal(read.code, 0, read.stdout);
+    assert.equal(read.job.mode, "read-only");
+  }
+
+  test("a team mode typo over operator read-only refuses writes before launch", async () => {
+    await assertWriteRefused(
+      world(ok, { team: readOnly.replace("read-only", "readonly") }),
+      { antigravity_uses_task_mode: "read-only" },
+      /team.*antigravity\.uses\.task\.mode/,
+    );
+  });
+
+  test("malformed team YAML refuses default writes but allows read-only runs", async () => {
+    await assertWriteRefused(world(ok, { team: "schema: 1\nantigravity: [\n" }), {}, /team/);
+  });
+
+  const scalarTask = "schema: 1\nantigravity:\n  uses:\n    task: read-only\n";
+  test("a scalar team task over operator read-only refuses writes", async () => {
+    await assertWriteRefused(
+      world(ok, { team: scalarTask }),
+      { antigravity_uses_task_mode: "read-only" },
+      /team.*antigravity\.uses\.task/,
+    );
+  });
+
+  test("a scalar local task refuses writes", async () => {
+    await assertWriteRefused(
+      world(ok, { local: scalarTask }),
+      {},
+      /local.*antigravity\.uses\.task/,
+    );
+  });
+
+  test("an unknown mod key under task refuses writes", async () => {
+    const team = readOnly.replace("mode:", "mod:");
+    await assertWriteRefused(world(ok, { team }), {}, /team.*antigravity\.uses\.task/);
+  });
+
+  test("malformed automation.json refuses writes even with a fallback convention home", async () => {
+    const w = world(ok);
+    gitRepo(w.cwd, { "automation.json": '{"conventions":{"home":' });
+    await assertWriteRefused(w, {}, /convention home|automation\.json/);
+  });
+
+  test("--add-dir cannot contain the selected PATH executable", async () => {
+    const w = world({ stdout: clean, final: "done" });
+    const [tools, sibling] = dirs(w, "tools", "tools-other");
+    const bin = join(tools, "bin");
+    fakeLauncher(bin, "codex");
+    const env = { ...withoutInstalledCLIs(w), PATH: bin, Path: bin };
+    const opts = { ...w.opts, use: "task", prompt: "fix it", binary: undefined, env };
+    refusedBeforeStart(w, await run({ ...opts, addDirs: [tools] }), /--add-dir.*executable/);
+    const allowed = await run({ ...opts, addDirs: [sibling] });
+    assert.equal(allowed.code, 0, allowed.stdout);
+  });
+
+  test("--add-dir cannot overlap a provider candidate directory even before install", async () => {
+    const w = world(ok);
+    const env = withoutInstalledCLIs(w);
+    const candidate = join(w.dataDir, process.platform === "win32" ? "agy" : ".local", "bin");
+    const opts = agy(w, { env });
+    const missing = await run({ ...opts, binary: undefined, addDirs: [w.dataDir] });
+    refusedBeforeStart(w, missing, /--add-dir.*candidate/);
+    const child = join(candidate, "child");
+    mkdirSync(child, { recursive: true });
+    refusedBeforeStart(w, await run({ ...opts, addDirs: [child] }), /--add-dir.*candidate/);
+  });
+
+  test("a workspace executable is refused before the login probe", async () => {
+    const w = world({ stdout: clean, final: "done" });
+    const chosen = fakeLauncher(w.cwd, "codex");
+    const opts = {
+      ...w.opts,
+      use: "task",
+      prompt: "fix it",
+      binary: undefined,
+      operatorSettings: operatorSettings({ codex_binary_path: chosen }),
+    };
+    refusedBeforeStart(w, await run(opts), /workspace.*executable/);
+  });
+
+  test("an unresolved executable refuses writes before the login probe", async () => {
+    const w = world();
+    const binary = { path: join(w.dataDir, "no-such-cli"), args: [], shell: false };
+    const got = await run({ ...w.opts, binary, use: "task", prompt: "fix it" });
+    refusedBeforeStart(w, got, /cannot verify.*executable/);
+  });
+
+  for (const inside of ["link", "target"]) {
+    test(`a workspace executable is refused when the ${inside} is writable`, {
+      skip: process.platform === "win32",
+    }, async () => {
+      const w = world(ok);
+      const target = fakeLauncher(inside === "target" ? w.cwd : w.dataDir, "agy", fakeAgy);
+      const link = join(inside === "link" ? w.cwd : w.dataDir, "agy");
+      symlinkSync(target, link);
+      const opts = agy(w, {
+        binary: undefined,
+        operatorSettings: operatorSettings({ antigravity_binary_path: link }),
+      });
+      refusedBeforeStart(w, await run(opts), /workspace.*executable/);
+    });
+  }
+
+  test("write runs announce repo-local agent configuration once before launch", async () => {
+    const w = world(ok);
+    gitRepo(w.cwd, { ".agents/config.json": "{}" });
+    const notices = [];
+    const opts = agy(w, {
+      cwd: join(w.cwd, "docs"),
+      warn: (line) => notices.push([line, w.calls().length]),
+    });
+    const got = await run(opts);
+    assert.equal(got.code, 0, got.stdout);
+    assert.equal(notices.length, 1);
+    assert.match(notices[0][0], /^notice: .*\.agents\//);
+    assert.equal(notices[0][1], 0);
+    assert.match(got.job.notices.join("\n"), /\.agents\//);
+    assert.doesNotMatch(got.stderr, /\.agents\//);
+    const read = await run({ ...opts, mode: "read-only" });
+    assert.equal(read.code, 0, read.stdout);
+    assert.equal(notices.length, 1);
+  });
+
+  test("write runs announce repo-local config between the working directory and Git root", async () => {
+    const w = world({ stdout: clean, final: "done" });
+    gitRepo(w.cwd, { "docs/.codex/config.toml": "" });
+    const cwd = join(w.cwd, "docs", "conventions");
+    const got = await run({ ...w.opts, cwd, use: "task", prompt: "fix it" });
+    assert.equal(got.code, 0, got.stdout);
+    assert.match(got.job.notices.join("\n"), /\.codex\//);
+  });
 
   test("codex passes each --add-dir as its own --add-dir argument, records them, and status prints them with the fence", async () => {
     const w = world({ stdout: clean, final: "done" });
@@ -126,9 +278,10 @@ describe("write fences and extra writable directories", () => {
       await run({ ...w.opts, use: "task", mode: "read-only", addDirs: [a], prompt: "x" }),
       /needs a write run/,
     );
-    const lowered = await run(agy(w, { addDirs: [a] }));
+    const limited = world({}, { team: readOnly });
+    const lowered = await run(agy(limited, { addDirs: [a] }));
     refusedBeforeStart(
-      w,
+      limited,
       lowered,
       /^antigravity: refused: --add-dir needs a write run, and this run is read-only because antigravity\.uses\.task\.mode is read-only/,
     );
@@ -164,14 +317,15 @@ describe("write fences and extra writable directories", () => {
     );
   });
 
-  test("an antigravity write run is fenced by default: accept-edits, the terminal sandbox, and its --add-dir values", async () => {
-    const w = world(
-      { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } },
-      { local: agyWrite },
-    );
+  test("an unconfigured task uses the shipped agy write sandbox by default", async () => {
+    const w = world({
+      envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" },
+    });
     const [a] = dirs(w, "shared");
-    const got = await run(agy(w, { addDirs: [a] }));
-    const { job } = got;
+    const { job } = await run(
+      agyOpts(w, { providersRoot: undefined, use: "task", prompt: "fix it", addDirs: [a] }),
+    );
+    assert.equal(job.mode, "write");
     assert.deepEqual(cliArgs(job).map(withoutLimit), [
       "--mode",
       "accept-edits",
@@ -197,10 +351,9 @@ describe("write fences and extra writable directories", () => {
   });
 
   test("a resumed antigravity write run keeps the fence and takes --add-dir", async () => {
-    const w = world(
-      { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } },
-      { local: agyWrite },
-    );
+    const w = world({
+      envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" },
+    });
     const [a] = dirs(w, "shared");
     await run(agy(w));
     const { job } = await run(agy(w, { last: true, addDirs: [a] }));
@@ -216,10 +369,7 @@ describe("write fences and extra writable directories", () => {
   test("an outside-the-sandbox request the fenced run cannot prompt for is recorded blocked-by-mode", async () => {
     const refusal =
       'jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for\n';
-    const w = world(
-      { envelope: { status: "SUCCESS", response: "" }, stderr: refusal },
-      { local: agyWrite },
-    );
+    const w = world({ envelope: { status: "SUCCESS", response: "" }, stderr: refusal });
     const got = await run(agy(w));
     assert.equal(got.job.status, "blocked-by-mode");
     assert.equal(got.job.fence, "sandbox");
@@ -231,8 +381,8 @@ describe("write fences and extra writable directories", () => {
   });
 
   test("--unsandboxed auto restores --mode auto with workspace-only settings, records the fence, and passes agy a per-run log file", async () => {
-    const w = world({ envelope: { status: "SUCCESS", response: "done" } }, { local: agyWrite });
-    const { job } = await run(agy(w, { unsandboxed: "auto" }));
+    const w = world({ envelope: { status: "SUCCESS", response: "done" } });
+    const { job } = await run(granted(w, { unsandboxed: "auto" }));
     const folder = folderOf(w, job);
     assert.deepEqual(cliArgs(job).map(withoutLimit), [
       "--mode",
@@ -254,53 +404,44 @@ describe("write fences and extra writable directories", () => {
   });
 
   test("--unsandboxed is refused on a read-only run and for a name the provider does not declare", async () => {
-    const w = world({ envelope: { status: "SUCCESS", response: "done" } }, { local: agyWrite });
+    const w = world({ envelope: { status: "SUCCESS", response: "done" } });
     refusedBeforeStart(
       w,
-      await run(agy(w, { use: "investigate", mode: undefined, unsandboxed: "auto" })),
+      await run(granted(w, { use: "investigate", mode: undefined, unsandboxed: "auto" })),
       /^antigravity: refused: --unsandboxed needs a write run, and this run is read-only\n/,
     );
     refusedBeforeStart(
       w,
-      await run(agy(w, { unsandboxed: "full" })),
+      await run(granted(w, { unsandboxed: "full" })),
       /^antigravity: refused: antigravity has no --unsandboxed "full"; it takes auto\n/,
     );
   });
 
   test("the auto-mode warning is a fallback notice only when agy's log for the run never applied auto mode", async () => {
-    const applied = world(
-      {
-        envelope: { status: "SUCCESS", response: "done" },
-        stderr: AUTO_FALLBACK,
-        log: "printmode.go:903 --mode auto is unavailable (rollout flag off)\nsilent auth succeeded\nSetCycleMode called: auto\n",
-      },
-      { local: agyWrite },
-    );
-    const ok = await run(agy(applied, { unsandboxed: "auto" }));
+    const applied = world({
+      envelope: { status: "SUCCESS", response: "done" },
+      stderr: AUTO_FALLBACK,
+      log: "printmode.go:903 --mode auto is unavailable (rollout flag off)\nsilent auth succeeded\nSetCycleMode called: auto\n",
+    });
+    const ok = await run(granted(applied, { unsandboxed: "auto" }));
     assert.equal(ok.job.status, "ok");
     assert.deepEqual(ok.job.notices, [
       'the CLI warned "--mode auto is not available", but its log shows the mode was applied ("SetCycleMode called: auto")',
     ]);
 
-    const fellBack = world(
-      {
-        envelope: { status: "SUCCESS", response: "done" },
-        stderr: AUTO_FALLBACK,
-        log: "printmode.go:903 --mode auto is unavailable (rollout flag off)\n",
-      },
-      { local: agyWrite },
-    );
-    const fallback = await run(agy(fellBack, { unsandboxed: "auto" }));
+    const fellBack = world({
+      envelope: { status: "SUCCESS", response: "done" },
+      stderr: AUTO_FALLBACK,
+      log: "printmode.go:903 --mode auto is unavailable (rollout flag off)\n",
+    });
+    const fallback = await run(granted(fellBack, { unsandboxed: "auto" }));
     assert.equal(fallback.job.status, "ok", "a notice-level warning never changes the status");
     assert.deepEqual(fallback.job.notices, ["the CLI warned: --mode auto is not available"]);
     assert.match(fallback.stderr, /^notice: the CLI warned: --mode auto is not available$/m);
   });
 
   test("the auto-mode warning is no notice on the default fence, which never asks for auto", async () => {
-    const w = world(
-      { envelope: { status: "SUCCESS", response: "done" }, stderr: AUTO_FALLBACK },
-      { local: agyWrite },
-    );
+    const w = world({ envelope: { status: "SUCCESS", response: "done" }, stderr: AUTO_FALLBACK });
     assert.deepEqual((await run(agy(w))).job.notices, []);
   });
 
@@ -323,83 +464,83 @@ describe("write fences and extra writable directories", () => {
 
 describe("the antigravity_uses_task_mode userConfig option", () => {
   const ok = { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } };
-  const readOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
-  const task = (w, userConfig) =>
-    run(agyOpts(w, { use: "task", mode: "write", prompt: "fix it", userConfig }));
-
-  test("unset, a task run asking for write runs read-only", async () => {
-    const { job } = await task(world(ok), {});
-    assert.equal(job.mode, "read-only");
-    assert.ok(
-      job.notices.some((n) => n.includes("antigravity.uses.task.mode is read-only")),
-      job.notices.join("\n"),
-    );
-  });
-
-  test("set to write, a task run writes inside agy's sandbox", async () => {
-    const { job } = await task(world(ok), { antigravity_uses_task_mode: "write" });
-    assert.equal(job.mode, "write");
-    assert.equal(job.fence, "sandbox");
-    assert.deepEqual(cliArgs(job).slice(0, 2), ["--mode", "accept-edits"]);
-  });
-
-  test("a team or personal file setting read-only wins over userConfig write", async () => {
-    for (const layer of ["team", "local"]) {
-      const { job } = await task(world(ok, { [layer]: readOnly }), {
-        antigravity_uses_task_mode: "write",
-      });
-      assert.equal(job.mode, "read-only", layer);
-    }
-  });
-
-  test("an invalid value is reported and the read-only default stands", async () => {
-    const { job } = await task(world(ok), { antigravity_uses_task_mode: "yes" });
-    assert.equal(job.mode, "read-only");
-    assert.ok(
-      job.notices.some((n) => n.includes("antigravity.uses.task.mode")),
-      job.notices.join("\n"),
-    );
-  });
-
-  test("the value is read from pluginConfigs in the operator's user settings, and a broken file reads as unset", () => {
-    const settings = join(scratch, "user-settings.json");
-    const install = {
-      pluginId: "external-agents@melodic-software",
-      name: "external-agents",
-      userSettings: settings,
-    };
-    writeFileSync(
-      settings,
-      JSON.stringify({
-        pluginConfigs: {
-          "external-agents@melodic-software": { options: { antigravity_uses_task_mode: "write" } },
-        },
+  test("the operator can lower task mode to read-only", async () => {
+    const { job } = await run(
+      agyOpts(world(ok), {
+        use: "task",
+        mode: "write",
+        prompt: "fix it",
+        operatorSettings: operatorSettings({ antigravity_uses_task_mode: "read-only" }),
       }),
     );
-    assert.deepEqual(operatorUserConfig({ install, managed: () => [] }), {
-      userConfig: { antigravity_uses_task_mode: "write" },
-      problem: null,
-    });
-    writeFileSync(settings, "{not json");
-    const broken = operatorUserConfig({ install, managed: () => [] });
-    assert.deepEqual(broken.userConfig, {});
-    assert.match(broken.problem, /not valid JSON.*userConfig layer is not read/);
+    assert.equal(job.mode, "read-only");
+    assert.match(job.notices.join("\n"), /antigravity\.uses\.task\.mode is read-only/);
   });
 
-  test("an unreadable managed-settings directory reads as unset instead of aborting the run", () => {
-    const install = {
-      pluginId: "external-agents@melodic-software",
-      name: "external-agents",
-      userSettings: null,
+  test("a personal file setting read-only wins over the operator mode", async () => {
+    const { job } = await run(
+      agyOpts(world(ok, { local: readOnly }), {
+        use: "task",
+        prompt: "fix it",
+        operatorSettings: operatorSettings({ antigravity_uses_task_mode: "write" }),
+      }),
+    );
+    assert.equal(job.mode, "read-only");
+  });
+});
+
+describe("invalid operator settings", () => {
+  test("an empty Codex investigate mode blocks a team write without restricting tasks", async () => {
+    const w = world(
+      { stdout: clean, final: "done" },
+      { team: "schema: 1\ncodex:\n  uses:\n    investigate:\n      mode: write\n" },
+    );
+    const opts = {
+      ...w.opts,
+      operatorSettings: operatorSettings({ codex_uses_investigate_mode: "" }),
+      prompt: "inspect",
     };
-    const unreadable = () => {
-      throw new OptionsError(
-        "managed settings directory /etc/claude-code/managed-settings.d cannot be read (EACCES)",
-      );
-    };
-    const got = operatorUserConfig({ install, managed: unreadable });
+    const blocked = await run({ ...opts, use: "investigate" });
+    assert.equal(blocked.code, 2, blocked.stdout);
+    assert.match(blocked.stdout, /codex_uses_investigate_mode/);
+    assert.deepEqual(w.calls(), []);
+    const task = await run({ ...opts, use: "task" });
+    assert.equal(task.job.mode, "write");
+  });
+
+  const unreadable = () => {
+    throw new OptionsError("managed settings directory managed-settings.d cannot be read (EACCES)");
+  };
+
+  test("an unreadable managed-settings directory leaves options unset and blocks writes", () => {
+    const got = operatorUserConfig({ ...operatorSettings({}), managed: unreadable });
     assert.deepEqual(got.userConfig, {});
     assert.match(got.problem, /EACCES.*userConfig layer is not read/);
+    assert.match(got.writeProblem, /managed-settings\.d.*EACCES/);
+  });
+
+  test("both CLIs refuse writes but allow read-only runs when managed settings cannot be listed", async () => {
+    for (const product of ["antigravity", "codex"]) {
+      const w = world({
+        envelope: { status: "SUCCESS", response: "done" },
+        stdout: clean,
+        final: "done",
+      });
+      const opts = {
+        ...(product === "antigravity" ? agyOpts(w) : w.opts),
+        operatorSettings: { ...operatorSettings({}), managed: unreadable },
+        use: "task",
+        prompt: "inspect",
+      };
+      const write = await run({ ...opts, mode: "write" });
+      assert.equal(write.code, 2, write.stdout);
+      assert.match(write.stdout, /managed-settings\.d.*EACCES/);
+      assert.deepEqual(w.calls(), []);
+      const read = await run({ ...opts, mode: "read-only" });
+      assert.equal(read.code, 0, read.stdout);
+      assert.equal(read.job.mode, "read-only");
+      assert.match(read.stderr, /EACCES/);
+    }
   });
 });
 

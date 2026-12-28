@@ -214,7 +214,7 @@ export async function usage(opts) {
   let notices = [];
   try {
     const state = setup(opts);
-    const { ctx, record, settings } = state;
+    const { ctx, record } = state;
     notices = state.notices;
     const spec = record.usage;
     if (!spec) {
@@ -230,7 +230,7 @@ export async function usage(opts) {
     }
     const command = [record.binary.name, ...spec.args].join(" ");
     source = spec.kind === "jsonrpc_stdio" ? `${command} (${spec.method})` : command;
-    const { binary, missing } = pickBinary(ctx, record, settings);
+    const { binary, missing } = pickBinary(state);
     if (!binary) {
       return out(
         EXIT.unavailable,
