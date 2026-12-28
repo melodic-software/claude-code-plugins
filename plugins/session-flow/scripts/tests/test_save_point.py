@@ -1491,7 +1491,7 @@ def test_new_without_memory_dir_outside_git_uses_plugin_data_env(tmp_path):
 def _install_in_cache(version_dir):
     scripts = version_dir / "scripts"
     scripts.mkdir(parents=True)
-    for src in SCRIPT.parent.glob("*.py"):
+    for src in filter(Path.is_file, SCRIPT.parent.iterdir()):
         shutil.copy2(src, scripts / src.name)
 
 
