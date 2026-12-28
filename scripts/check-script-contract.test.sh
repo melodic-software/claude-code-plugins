@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles/dist-path-normalizer.ts
 set -uo pipefail
 unset CHECK_DATA_ROOT
 
