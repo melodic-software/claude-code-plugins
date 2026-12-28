@@ -4,7 +4,7 @@ Repository-specific review policy for `melodic-software/claude-code-plugins`. In
 
 ## System scope
 
-Public Claude Code plugin marketplace shipping repo-agnostic skills, hooks, and agents under `plugins/` (`.claude-plugin/marketplace.json`), shared helpers under `lib/`, and GitHub Actions automation in `automation.json`. `.claude/` is repo-local and ships to no one. Designated `@main` canary consumer of `melodic-software/ci-workflows`.
+Public Claude Code plugin marketplace shipping repo-agnostic skills, hooks, and agents under `plugins/` (`.claude-plugin/marketplace.json`), shared helpers under `lib/`, and GitHub Actions automation in `automation.json`. `.claude/` is repo-local and ships to no one.
 
 ## Risk
 
@@ -24,7 +24,7 @@ This section narrows only ceremony guarding against the owner's own actors, appl
 - **Plugin isolation:** Zero sibling-plugin file imports ([`plugin-philosophy.md`](../plugin-philosophy.md#design-boundary)).
 - **Shared helpers (SSOT):** Edit in `lib/` and propagate via `scripts/sync-shared-copies.sh`; never edit a synced copy directly.
 - **Check-script contract:** Preserve `scripts/check-*.sh` exit codes (`0` clean, `1` findings on stderr, `2` env/usage on stderr) per [`scripts/README.md`](../../scripts/README.md#the-check-script-contract).
-- **Canary boundary:** Keep `standards`-managed callers on `ci-workflows@main`; keep concern-specific review rules split across [`docs/review/README.md`](README.md).
+- **Caller version:** `standards` sets the version of the callers it manages, by default `ci-workflows@v1` ([ADR 0009](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md)); keep concern-specific review rules split across [`docs/review/README.md`](README.md).
 
 ## Decisions
 
