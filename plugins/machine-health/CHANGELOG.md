@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.3] - 2026-12-28
+
+### Changed
+
+- Export `MACHINE_HEALTH_STARTED_AT_UTC`, `MACHINE_HEALTH_DEADLINE_UTC`, and `MACHINE_HEALTH_TIMEOUT_SECONDS` from `monthly-run.ps1` and check remaining time in `/machine-health:audit` before web research.
+
 ## [0.33.2] - 2026-12-26
 
 ### Changed

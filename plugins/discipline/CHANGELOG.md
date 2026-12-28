@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.34.11] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/plugin-root.mjs`.
+
 ## [0.34.10] - 2026-12-27
 
 ### Changed

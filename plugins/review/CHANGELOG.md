@@ -3,6 +3,24 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.1.0] - 2026-12-28
+
+### Changed
+
+- Run `quality-gate`'s standards-grounded reviewer alone by default in `self`, `code`, and `security` modes instead of duplicating a same-vendor native `code-review`/`security-review` pass (keep native pass as explicit opt-in).
+
+- Raise `stage-normalizer` `maxTurns` from `10` to `40`.
+- Switch `brief-reviewer` and `doc-drift-detector` to the session's model and effort. `/review:fanout run-everything` passes both on every tier-2 leaf (always `opus`, at the `verifier.fanout` effort or `high`), returns the pair as `roles.tier2`, and shows it in `## Surfaces`. Its default mode passes `model: opus` and `effort: high` on every slice. `/review:merge-risk` passes `effort: high`, and `model: opus` when the session runs on a weaker model.
+
+- Count the `merge-holds/` modules and `rule-bundle.json` beside `merge-holds.mjs` as merge-hold code in the security review. (#24275)
+
+- Stop telling agents to wait for a second or third use before sharing code. Reusable code starts in its shared home, and only options nobody can name a use for count as speculative.
+
+### Fixed
+
+- `brief-reviewer` pins `effort: high` again, so callers that pass no effort, `/review:quality-gate` among them, do not run it at a lower session effort.
+- `/review:fanout run-everything` never runs a tier-2 leaf below `medium` effort: a `verifier.fanout` effort of `low` is raised to `medium`.
+
 ## [14.0.11] - 2026-12-27
 
 ### Changed

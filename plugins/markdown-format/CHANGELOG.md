@@ -3,6 +3,16 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.2.16] - 2026-12-28
+
+### Changed
+
+- Skip every plugin's data directory (`~/.claude/plugins/data/`, or `plugins/data/` under a relocated `CLAUDE_CONFIG_DIR`), `${CLAUDE_PLUGIN_DATA}/*` and `*/.work/*` in `markdown-format.sh`, so evidence packets and plugin data files are never rewritten in place.
+
+### Fixed
+
+- Format Markdown in a repository checked out under a folder named `.work/`. Only a `.work/` folder inside the file's own repository is skipped.
+
 ## [4.2.15] - 2026-12-27
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.1.1] - 2026-12-28
+
+### Changed
+
+- Split the bundled `lib/merge-holds.mjs` into capability modules under `lib/merge-holds/`, keeping its exports, subcommands, exit codes and `eval --stream` operations. An approval does not carry over a change to any of those modules. (#24275)
+
 ## [23.1.0] - 2026-12-27
 
 ### Added

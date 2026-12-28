@@ -3,6 +3,12 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.16] - 2026-12-28
+
+### Changed
+
+- Cap the `produce` Step 5 / Step 6 render-fix QC loop at max 2 retries (3 total render passes) before surfacing remaining frame defects to the caller.
+
 ## [4.0.15] - 2026-12-27
 
 ### Changed

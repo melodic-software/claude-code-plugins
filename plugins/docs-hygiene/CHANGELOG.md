@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.9] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/plugin-root.mjs`.
+
 ## [6.0.8] - 2026-12-27
 
 ### Changed

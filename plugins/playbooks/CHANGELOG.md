@@ -4,6 +4,14 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.44.6] - 2026-12-28
+
+### Changed
+
+- Scope `fable-5` 4-clause restatement to requests with missing or ambiguous why/done criteria and relax the 3-file edit stop rule to the first compilable boundary (typically 3-5 files).
+
+- Stop telling agents to wait for a second or third use before sharing code. Reusable code starts in its shared home, and only options nobody can name a use for count as speculative.
+
 ## [0.44.5] - 2026-12-27
 
 ### Changed

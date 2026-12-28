@@ -3,6 +3,14 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.1] - 2026-12-28
+
+### Security
+
+- Scan heredocs for machine-specific paths when unquoted `gh` arguments can
+  expand to local files or shell functions can redirect Python errors into a
+  GitHub post. (#24251)
+
 ## [10.6.0] - 2026-12-27
 
 ### Added

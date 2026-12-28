@@ -3,6 +3,12 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.35] - 2026-12-28
+
+### Changed
+
+- Load `simulation` reference files lazily per stage and reuse unchanged stage rubric scores during Step 4 evaluation instead of re-scoring all boards.
+
 ## [0.11.34] - 2026-12-27
 
 ### Changed

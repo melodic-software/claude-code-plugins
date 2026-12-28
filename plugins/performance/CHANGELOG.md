@@ -3,6 +3,16 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.19.5] - 2026-12-28
+
+### Changed
+
+- Switch `go-faster-sweeper` from static `model: opus` to `model: inherit` so frontier sessions are not capped.
+
+### Fixed
+
+- `/performance:go-faster` passes `model: opus` to `go-faster-sweeper` when the session runs on a weaker model, since the sweeper reads untrusted text.
+
 ## [0.19.4] - 2026-12-26
 
 ### Fixed

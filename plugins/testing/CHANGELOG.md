@@ -3,6 +3,15 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.7.0] - 2026-12-28
+
+### Changed
+
+- Default `fix-until-green.js` `finalVerify` to `false` under `standard`/`light`/`off` (skipping redundant command re-execution while preserving cumulative-diff weakening review and base re-run; keep `finalVerify: true` for `strict`).
+- Scope `write` hollow-out runs strictly to Red-skipped cycles and remove the echoed prose `[ ]` checklist.
+
+- Surface active wall-clock timeout (`started_at`, `deadline_at`, ceiling seconds) and dollar spend cap in `testing/hooks/judge-lib.sh` judge prompts.
+
 ## [10.6.12] - 2026-12-27
 
 ### Changed

@@ -3,6 +3,18 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.13.0] - 2026-12-28
+
+### Changed
+
+- Make `plan-reviewer` and `devils-advocate` mutually exclusive by blast radius under `auto` (and skip `plan-reviewer` after `plan-panel`), and replace blocking `design/design-resolution.md` creation with a one-line `PLAN.md` record for Tier C ("No design") changes.
+
+- Add a zero-fork bash pre-filter in `hooks/hooks.json` before `own-folder-gate.mjs` (it forwards any call naming `planning`, `.claude/plugins` or a path through a `plugins/` folder), switch `plan-reviewer` and `upload-reader` to `model: inherit`, and raise `upload-reader` `maxTurns` from `6` to `12`. The interview's shared lane passes `model: opus` to `upload-reader` when the session runs on a weaker model, so untrusted uploads are still read at `opus` or stronger.
+
+- Document the own-folder gate's builtin-only shell pre-filter, which exits before `node` starts on ordinary calls, in the README.
+
+- Stop telling agents to wait for a second or third use before sharing code. Reusable code starts in its shared home, and only options nobody can name a use for count as speculative.
+
 ## [8.12.8] - 2026-12-27
 
 ### Changed
