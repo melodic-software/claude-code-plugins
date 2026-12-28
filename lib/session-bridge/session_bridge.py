@@ -25,6 +25,20 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
+if str(_BRIDGE_DIR := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_BRIDGE_DIR))
+
+from loopback_http import MAX_PORT as MAX_PORT
+from loopback_http import ping as ping
+from loopback_http import valid_port as valid_port
+
+try:
+    from claude_config_dir import resolve_claude_config_dir
+except ModuleNotFoundError:
+    if str(_BRIDGE_DIR.parent) not in sys.path:
+        sys.path.insert(0, str(_BRIDGE_DIR.parent))
+    from claude_config_dir import resolve_claude_config_dir
+
 
 @dataclass(frozen=True)
 class WaitOptions:
@@ -33,19 +47,6 @@ class WaitOptions:
     watcher: Any = None
     pid: Any = None
 
-
-try:
-    from claude_config_dir import resolve_claude_config_dir
-except ModuleNotFoundError:
-    _BRIDGE_DIR = Path(__file__).resolve().parent
-    _CFG_ROOT = (
-        _BRIDGE_DIR
-        if (_BRIDGE_DIR / "claude_config_dir.py").is_file()
-        else _BRIDGE_DIR.parent
-    )
-    if str(_CFG_ROOT) not in sys.path:
-        sys.path.insert(0, str(_CFG_ROOT))
-    from claude_config_dir import resolve_claude_config_dir
 
 WAIT_MAX = 120
 WAIT_DEFAULT = 90
@@ -717,12 +718,7 @@ def get_json(port: Any, path: str, timeout: float, headers: Any = None) -> Any:
         conn.close()
 
 
-def ping(port, timeout=1.0):
-    status, body = get_json(port, "/api/ping", timeout)
-    return body if status == 200 else None
-
-
-def read_session(d, name):
+def read_session(d: Path, name: str) -> dict[str, Any] | None:
     s = read_json(d / session_files(name)[0])
     return s if s and s.get("port") and s.get("pid") else None
 
@@ -827,8 +823,7 @@ def wait_started(d, name, nonce, proc, seconds):
 
 def kept_port(d, name):
     port = (read_json(d / session_files(name)[0]) or {}).get("port")
-    ok = isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536
-    return port if ok else None
+    return port if valid_port(port) else None
 
 
 def clear_session(d, name):
@@ -887,7 +882,7 @@ def watcher_lease(d, name):
     return body.get("lease") if body else None
 
 
-def release_lease(s, name):
+def release_lease(s: dict[str, Any], name: str) -> int:
     conn = http.client.HTTPConnection("127.0.0.1", int(s["port"]), timeout=10)
     with contextlib.closing(conn):
         conn.request(

@@ -321,6 +321,7 @@ class TestLoop(unittest.TestCase):
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
         for f in (
+            "loopback_http.py",
             "session_bridge.py",
             "view_bridge.py",
             "view-bridge.sh",

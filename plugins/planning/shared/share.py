@@ -519,7 +519,9 @@ def lease(named: NamedTunnel, port, own=None, before=None):
     return route(named, port, own, before) if named.api_file else (None, True)
 
 
-def creation(d, a, resumed):
+def creation(
+    d: Path, a: argparse.Namespace, resumed: bool
+) -> tuple[int | None, tuple[int, str] | None]:
     if resumed:
         if a.adopt_tunnel:
             raise Refused(1, "--adopt-tunnel applies only when a session is created")
@@ -532,9 +534,7 @@ def creation(d, a, resumed):
         if isinstance(defaults.get("adoptTunnel"), dict)
         else None
     )
-    if port is not None and (
-        isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536
-    ):
+    if port is not None and not bridge.valid_port(port):
         raise Refused(1, f"the guest port must be a port number, got {port!r}")
     if adopt is None:
         return port, None

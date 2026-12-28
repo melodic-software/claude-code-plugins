@@ -7,7 +7,7 @@ A local page for interview rounds. The user answers one question at a time on 12
 | File | Owner | Role |
 |---|---|---|
 | `interview_server.py` | runs | The interview on session-bridge's loopback adapter: serves the page, takes answers, serves file visuals by visual id (`/api/visual-file?id=`), serves a visual in a sandboxed new tab by one-time link (`/api/visual-open`), resolves settings |
-| `session_bridge.py` | generated | The transport: the 127.0.0.1 server, token, SSE, long-poll, watcher lease, and the lifecycle client `round.py` uses. A copy of `lib/session-bridge/` |
+| `session_bridge.py`, `loopback_http.py` | generated | The 127.0.0.1 server, token, SSE, long-poll, watcher lease, and the lifecycle client `round.py` uses, including its bounded ping. Bundled from `lib/session-bridge/` |
 | `index.html` | page | Single file, no build step, no CDN |
 | `round.py` | Claude | CLI dispatcher and session-mutation `op_*` layer (the only write path to `questions.json`) |
 | `interview_store.py`, `interview_lookup.py`, `interview_responses.py`, `interview_state.py` | Claude and page | The page files' storage and limits, natural sort and latest-decision lookup, the rules on which answers count, and question state. The server, `round*.py` and `exporters.py` import them; importing them loads no server code |

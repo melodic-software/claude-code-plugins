@@ -9,6 +9,7 @@ const WINDOWS_DRIVE_RE = /^[A-Za-z]:/u;
 
 export interface BundleEntry {
   readonly canonical: string;
+  readonly partOf?: string;
   readonly destination: string;
   readonly plugin: string;
   readonly pluginRelPath: string;
@@ -415,6 +416,7 @@ export function expandBundleManifestWithParts(
       const pluginRelPath = joinDirAndBase(posixDirname(entry.pluginRelPath), partBase);
       const partEntry: BundleEntry = Object.freeze({
         canonical: source(partRow.part),
+        partOf: source(partRow.canonical),
         destination,
         plugin: entry.plugin,
         pluginRelPath,
@@ -459,6 +461,10 @@ export function renderPrintManifest(manifest: BundleManifest): string {
   for (const canonical of manifest.canonicals) {
     lines.push(`src\t${canonical}`);
     const copies = manifest.byCanonical.get(canonical) ?? [];
+    const owner = copies.find((copy) => copy.partOf !== undefined)?.partOf;
+    if (owner !== undefined) {
+      lines.push(`part-of\t${owner}`);
+    }
     for (const copy of copies) {
       lines.push(`copy\t${copy.destination}`);
     }

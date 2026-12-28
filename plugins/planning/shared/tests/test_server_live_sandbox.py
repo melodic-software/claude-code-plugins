@@ -176,7 +176,38 @@ class TestSandbox(LiveCase):
         self.check_replaced_token(resume=False)
 
     def test_resume_ends_the_connector_when_only_the_token_file_changes(self) -> None:
-        self.check_replaced_token(resume=True)
+        with mock.patch.object(server, "LIVE_RESTARTS", 3):
+            self.check_replaced_token(resume=True)
+
+    def test_resume_counts_towards_the_watch_token_failure_limit(self) -> None:
+        watch = self.starter.watch
+        with (
+            mock.patch.object(self.starter, "watch"),
+            mock.patch.object(server, "LIVE_RESTARTS", 3),
+        ):
+            lid, running = self.started()
+            self.run_file.unlink()
+            for check in (self.starter.resume, watch):
+                check()
+                self.assertEqual(self.status(lid)["kind"], "running")
+                self.assertTrue(tunnel.tunnel_running(running))
+                self.assertTrue(tunnel.server_running(running))
+            watch()
+            self.assertEqual(self.status(lid).get("reason"), "failed")
+            self.assertFalse(tunnel.tunnel_running(running))
+            self.assertFalse(tunnel.server_running(running))
+            self.assertEqual(len(self.runs()), 1)
+
+    def test_resume_ends_on_the_first_unreadable_token_at_limit_one(self) -> None:
+        with (
+            mock.patch.object(self.starter, "watch"),
+            mock.patch.object(server, "LIVE_RESTARTS", 1),
+        ):
+            lid, running = self.started()
+            self.run_file.unlink()
+            self.starter.resume()
+            self.assertEqual(self.status(lid).get("reason"), "failed")
+            self.assertFalse(tunnel.tunnel_running(running))
 
     def test_watch_counts_only_consecutive_unreadable_token_polls(self) -> None:
         watch = self.starter.watch

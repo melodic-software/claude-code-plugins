@@ -34,6 +34,9 @@ make_bundle_repo() {
   chmod +x "$dir/lib/shared.sh"
   printf 'marker-ok\n' >"$dir/.github/marker.txt"
   printf 'lib/shared.sh plugins/alpha/lib/shared.sh\n' >"$dir/scripts/plugin-bundles.txt"
+  printf 'lib/shared.sh lib/detail.sh\n' >"$dir/scripts/plugin-bundle-parts.txt"
+  touch "$dir/lib/detail.sh" "$dir/lib/detail.test.sh"
+  printf '# test-scope: plugins/alpha/lib/shared.sh\n' >"$dir/lib/scoped.test.sh"
   printf 'README.md\n.github/marker.txt\n' >"$dir/scripts/affected-tests-no-suite.txt"
   printf '{"name":"alpha","version":"1.0.0"}\n' >"$dir/plugins/alpha/.claude-plugin/plugin.json"
   cat <<'EOF' >"$dir/plugins/alpha/hooks/run.sh"
@@ -147,10 +150,17 @@ else
 fi
 
 selected="$(cd "$repo" && bash scripts/affected-tests.sh -- lib/shared.sh 2>&1)"
-if [[ "$selected" == "plugins/alpha/hooks/run.test.sh" ]]; then
+if [[ "$selected" == $'lib/scoped.test.sh\nplugins/alpha/hooks/run.test.sh' ]]; then
   ok "affected-tests.sh fans out canonical lib/shared.sh change to plugin test suite without committed copy"
 else
   fail "affected-tests.sh -- lib/shared.sh: got [$selected]"
+fi
+
+part_selected="$(cd "$repo" && bash scripts/affected-tests.sh -- lib/detail.sh 2>&1)"
+if [[ "$part_selected" == $'lib/detail.test.sh\n'"$selected" ]]; then
+  ok "a companion selects its own tests and the parent's references and declared scopes"
+else
+  fail "affected-tests.sh -- lib/detail.sh: got [$part_selected]"
 fi
 
 if strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1; then
