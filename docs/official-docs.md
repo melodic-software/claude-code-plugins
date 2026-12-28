@@ -70,7 +70,7 @@ asked for. When the slug is gone, find the successor in the index and cite that 
 ## Evaluation guidance (platform docs)
 
 This marketplace authors model-graded eval fixtures for its skills (see
-[plugin-philosophy.md](plugin-philosophy.md#evidence-and-validation)) and
+[review/evals.md](review/evals.md)) and
 ships the `evals` plugin distilling this guidance.
 
 | Page | Official doc page | As of |
