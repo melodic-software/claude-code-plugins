@@ -11,4 +11,4 @@ Plugins drawing interface elements, attaching context beside tool results, or re
 ## Consequences
 
 - Claude Code's [built-in guard](https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default) loads only under managed settings, `managed-mcp.json`, or Team/Enterprise plans; individual and API-key users have no built-in guard against mod-approved tool calls.
-- Existing shipped UI/telemetry mods (including narrow `tool.call` deny hooks) are grandfathered pending the follow-up CI capability, egress, and `tool.call` gate over `claude plugin validate`; behavior needed with mods off stays a settings hook.
+- CI enforces this record through the [mod gate](../../lib/references/mod-authoring.md#the-mod-gate), which owns the policy text. A shipped mod that uses a restricted capability, including session-flow's narrow `tool.call` deny, is grandfathered as a reviewed exception in the [mod policy](../../scripts/plugin-mod-gate/mod-policy.json); a shipped mod with no entry there uses nothing restricted. Behavior needed with mods off stays a settings hook.

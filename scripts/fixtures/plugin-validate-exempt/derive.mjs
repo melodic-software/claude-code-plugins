@@ -10,6 +10,10 @@ const edits = {
   error: () => report.manifest.errors.push({ ...binWarning, path: "name" }),
   noWarning: () => {
     for (const entry of report.contents) entry.warnings = [];
+    report.success = true;
+  },
+  unexplainedFailure: () => {
+    for (const entry of report.contents) entry.warnings = [];
   },
 };
 if (!edits[variant]) {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-mod-gate/*.mjs scripts/plugin-bundles/*.ts
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -466,16 +467,20 @@ check "--tests runs npm ci in each tree missing node_modules, then the suites" \
   '[[ $RC == 0 && $(cat "$tmp/npm.log") == "$npm_want" && $ERR != *"SKIP tests"* ]]'
 check "each install is named on stderr" \
   '[[ $ERR == *"setup-env: installed ./package-lock.json into ./node_modules"* && $ERR == *"setup-env: installed scripts/ci-deps/package-lock.json into scripts/ci-deps/node_modules"* ]]'
-no_lefthook_path=''
-while IFS= read -r -d: path_dir; do
-  if [[ -e "$path_dir/lefthook" ]]; then
-    without_lefthook="$(mktemp -d "$tmp/without-lefthook.XXXXXX")" || exit 2
-    ln -s "$path_dir"/* "$without_lefthook"
-    rm "$without_lefthook/lefthook"
-    path_dir="$without_lefthook"
-  fi
-  no_lefthook_path+="${no_lefthook_path:+:}$path_dir"
-done <<<"$tmp/npmbin:$PATH:"
+path_without() {
+  local tool="$1" path_dir pruned joined=''
+  while IFS= read -r -d: path_dir; do
+    if [[ -e "$path_dir/$tool" ]]; then
+      pruned="$(mktemp -d "$tmp/without-$tool.XXXXXX")" || exit 2
+      ln -s "$path_dir"/* "$pruned"
+      rm "$pruned/$tool"
+      path_dir="$pruned"
+    fi
+    joined+="${joined:+:}$path_dir"
+  done <<<"$2:"
+  printf '%s\n' "$joined"
+}
+no_lefthook_path="$(path_without lefthook "$tmp/npmbin:$PATH")"
 : >"$repo/lefthook.yml"
 run "${npm_env[@]}" PATH="$no_lefthook_path" -- --base base --tests
 check "--tests names the missing git hooks when lefthook is not on PATH" \
@@ -512,6 +517,43 @@ check "plugin validation receives the selected job limit" \
   '[[ $RC == 1 && $ERR == *"CHECK_AFFECTED_JOBS=2 scripts/validate-plugins.sh"* && $ERR == *"validator jobs: 2"* ]]'
 check "a branch that only deletes a plugin file still validates that plugin" \
   '[[ $RC == 1 && $ERR == *"FAIL validate-plugins"* && $ERR == *"validate-plugins ran: --only demo"* ]]'
+
+pre_gate="$(git_test_config "$repo" rev-parse HEAD)"
+mkdir -p "$repo/scripts/plugin-mod-gate" "$repo/scripts/plugin-bundles" "$repo/plugins/guardrails/hooks"
+cp "$SELF_DIR/plugin-mod-gate/"*.mjs "$repo/scripts/plugin-mod-gate/"
+cp "$SELF_DIR/plugin-bundles/"{*.ts,package.json} "$repo/scripts/plugin-bundles/"
+printf '%s\n' '{"restricted":[{"capability":"egress","calls":["http.*"],"hooks":[],"hosts":["*"]}],"unrestricted":{"calls":["audio.play"],"hooks":["turn.complete"]},"guardPlugins":["guardrails"],"settingsGuardEvents":["Stop"],"mods":{}}' \
+  >"$repo/scripts/plugin-mod-gate/mod-policy.json"
+printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"guard.sh"}]}]}}' >"$repo/plugins/guardrails/hooks/hooks.json"
+commit_all "$repo" gate
+no_claude_path="$(path_without claude "$PATH")"
+run PATH="$no_claude_path" -- --base plugin-base
+check "without the claude CLI a guard kept as a settings hook passes the mod declarations check" \
+  '[[ $RC == 0 && $ERR == *"SKIP validate-plugins (claude CLI not installed)"* && $ERR != *"SKIP mod-declarations"* ]]'
+printf '%s\n' '{"modules":["./register.ts"]}' >"$repo/plugins/guardrails/hooks/hooks.json"
+commit_all "$repo" conversion
+run PATH="$no_claude_path" -- --base plugin-base
+check "without the claude CLI a guard converted to a mod still fails" \
+  '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* && $ERR == *"guardrails: a guard plugin may not declare"* ]]'
+git_test_config "$repo" reset -q --hard HEAD~1
+mkdir -p "$repo/lib" "$repo/plugins/guardrails/.claude-plugin"
+printf '%s\n' '{"hooks":"./hooks/shared.json"}' >"$repo/plugins/guardrails/.claude-plugin/plugin.json"
+printf 'lib/shared-hooks.json plugins/guardrails/hooks/shared.json\n' >"$repo/scripts/plugin-bundles.txt"
+printf '{}\n' >"$repo/lib/shared-hooks.json"
+commit_all "$repo" shared
+git_test_config "$repo" branch -q shared-base
+printf '%s\n' '{"modules":["./register.ts"]}' >"$repo/lib/shared-hooks.json"
+commit_all "$repo" shared-conversion
+run PATH="$no_claude_path" -- --base shared-base
+check "without the claude CLI a shared source that turns a guard into a mod still fails" \
+  '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* && $ERR == *"guardrails: a guard plugin may not declare"* ]]'
+printf '{\n' >"$repo/scripts/plugin-mod-gate/mod-policy.json"
+commit_all "$repo" policy
+run PATH="$no_claude_path" -- --base plugin-base
+check "a mod declarations check that cannot run fails instead of skipping" \
+  '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_gate"
+
 mkdir -p "$repo/plugins/demo/skills/s"
 printf 'x\n' >"$repo/plugins/demo/skills/s/notes.txt"
 commit_all "$repo" skill
@@ -625,6 +667,23 @@ run_copy COPY_STUB_RC=0 -- --base base
 check "a copy run elsewhere skips the contract step when the branch changes the validator's suite" \
   '[[ $RC == 0 && $ERR == *"SKIP validate-plugins: contract-validator (the branch changes the validator"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_contracts"
+
+mkdir -p "$tools/scripts/plugin-mod-gate" "$repo/scripts/plugin-mod-gate" "$repo/plugins/demo/hooks"
+printf 'console.error("copy of the mod gate judged the branch");\nprocess.exit(1);\n' \
+  >"$tools/scripts/plugin-mod-gate/check-mod-declarations.mjs"
+printf '{"modules": ["./register.ts"]}\n' >"$repo/plugins/demo/hooks/hooks.json"
+printf '// suite\n' >"$repo/scripts/plugin-mod-gate/mod-policy.test.mjs"
+commit_all "$repo" mod
+run_copy COPY_STUB_RC=0 -- --base base
+check "a copy run elsewhere runs its own mod gate on a branch that changes only a mod and a gate test" \
+  '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* && $ERR == *"copy of the mod gate judged the branch"* ]]'
+printf '{"mods": {"demo": {}}}\n' >"$repo/scripts/plugin-mod-gate/mod-policy.json"
+commit_all "$repo" mod-policy
+run_copy COPY_STUB_RC=0 -- --base base
+check "a copy run elsewhere skips the mod gate and validate-plugins, naming why, when the branch changes the gate" \
+  '[[ $RC == 0 && $ERR == *"SKIP mod-declarations (the branch changes the mod gate; CI runs the branch'"'"'s copy)"* && $ERR == *"SKIP validate-plugins (the branch changes the mod gate; CI runs the branch'"'"'s copy)"* && $ERR != *"copy of the mod gate"* && $ERR != *"copy of validate-plugins"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_contracts"
+rm -rf "$tools/scripts/plugin-mod-gate"
 rm -f "$tools/scripts/validate-plugins.sh"
 validator_files_regex="$(sed -nE "s/.*grep -qxE '(scripts[^']*validate-plugin-contracts[^']*)' <<<\"\\\$all_raw\".*/\1/p" "$SELF_DIR/check-affected.sh")"
 validator_files_unlisted=()

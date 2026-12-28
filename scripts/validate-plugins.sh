@@ -53,6 +53,9 @@ else
   fi
 fi
 bash "$SCRIPT_DIR/check-publisher-token-alignment.sh" || exit 1
+MOD_POLICY="$SCRIPT_DIR/plugin-mod-gate/mod-policy.json"
+mod_plugins="$(node "$SCRIPT_DIR/plugin-mod-gate/check-mod-declarations.mjs" . "$MOD_POLICY")" || exit 1
+bundled_plugins="$(node "$SCRIPT_DIR/plugin-mod-gate/list-bundled-plugins.mjs" .)" || exit 1
 node "$SCRIPT_DIR/generate-marketplace.mjs" --check || exit 1
 node "$SCRIPT_DIR/generate-catalog.mjs" --check || exit 1
 if { cmp -s "$SCRIPT_DIR/cheatsheet-config.mjs" scripts/cheatsheet-config.mjs &&
@@ -66,6 +69,10 @@ if ! command -v claude >/dev/null 2>&1; then
   exit 2
 fi
 
+declares_mod() {
+  grep -qxF -- "$1" <<<"$mod_plugins"
+}
+
 render_validate() {
   local dir="$1"
   shift
@@ -73,17 +80,27 @@ render_validate() {
   errfile="$(mktemp)"
   json="$(claude plugin validate --json "$@" "$dir" 2>"$errfile")"
   status=$?
-  if rendered="$(printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-report.mjs")"; then
-    printf '%s\n' "$rendered"
-    local rel_dir="$dir"
-    if [[ -n "${ASSEMBLED_ROOT:-}" && "$rel_dir" == "$ASSEMBLED_ROOT/"* ]]; then
-      rel_dir="${rel_dir#"$ASSEMBLED_ROOT/"}"
+  local rel_dir="$dir" name="" gate_rc=0 gated=""
+  if [[ -n "${ASSEMBLED_ROOT:-}" && "$rel_dir" == "$ASSEMBLED_ROOT/"* ]]; then
+    rel_dir="${rel_dir#"$ASSEMBLED_ROOT/"}"
+  fi
+  if [[ "$rel_dir" == plugins/*/ ]]; then
+    name="${rel_dir#plugins/}"
+    name="${name%/}"
+    gated="$(node "$SCRIPT_DIR/plugin-mod-gate/check-mod-capabilities.mjs" \
+      "$name" "$dir" "$MOD_POLICY" <<<"$json")" || gate_rc=1
+    [[ -z "$gated" ]] || printf '%s\n' "$gated"
+    if ((gate_rc == 0)) && [[ -z "$gated" ]] && declares_mod "$name"; then
+      echo "mod gate: $name: declares a mod, but the tree validated at $dir holds none; fix the assembly of its bundled files" >&2
+      gate_rc=1
     fi
-    if [[ "$rel_dir" == plugins/*/ ]]; then
-      local name="${rel_dir#plugins/}" exempt_rc=0
-      name="${name%/}"
-      printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-exempt.mjs" "$name" \
-        "$SCRIPT_DIR/plugin-validate-exemptions.json" || exempt_rc=$?
+  fi
+  if rendered="$(node "$SCRIPT_DIR/plugin-validate-report.mjs" <<<"$json")"; then
+    printf '%s\n' "$rendered"
+    if [[ -n "$name" ]]; then
+      local exempt_rc=0
+      node "$SCRIPT_DIR/plugin-validate-exempt.mjs" "$name" \
+        "$SCRIPT_DIR/plugin-validate-exemptions.json" "$status" <<<"$json" || exempt_rc=$?
       case "$exempt_rc" in
         0) status=0 ;;
         1) status=1 ;;
@@ -93,6 +110,10 @@ render_validate() {
     if [[ "$status" -ne 0 ]]; then
       cat "$errfile" >&2
     fi
+  elif ((gate_rc)) || [[ -n "$gated" ]]; then
+    echo "claude plugin validate --json returned no readable report for the mod in $dir; text output cannot clear a mod" >&2
+    cat "$errfile" >&2
+    status=1
   else
     echo "claude plugin validate --json did not return a report for $dir; falling back to text" >&2
     cat "$errfile" >&2
@@ -100,6 +121,7 @@ render_validate() {
     status=$?
   fi
   rm -f "$errfile"
+  ((gate_rc == 0)) || return 1
   return "$status"
 }
 
@@ -110,7 +132,8 @@ validate_one() {
 
 failed=0
 buf="$(mktemp -d)" || exit 2
-trap 'rm -rf "$buf"' EXIT
+foreign_assembled=""
+trap 'rm -rf "$buf" ${foreign_assembled:+"$foreign_assembled"}' EXIT
 pids=()
 spawn() {
   local n=${#pids[@]}
@@ -129,15 +152,31 @@ budget="${CHECK_AFFECTED_JOBS:-$width}"
 [[ "$budget" =~ ^[1-9][0-9]{0,8}$ ]] || budget=1
 ((width <= budget)) || width=$budget
 
-ASSEMBLED_ROOT=""
-if ((! foreign)) && [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
-  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
-  unset PLUGIN_TEST_ASSEMBLED_ROOT
-  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
-  ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)"
+assemble_foreign_tree() {
+  if [[ -L .dist ]] || ! mkdir -p .dist || ! foreign_assembled="$(mktemp -d .dist/validate-plugins.XXXXXX)" ||
+    ! node "$SCRIPT_DIR/plugin-bundles/cli.ts" --all --root "$PWD" --out-dir "$foreign_assembled" >/dev/null; then
+    echo "error: cannot assemble the bundled plugin files of $PWD, so its mods cannot be checked; fix its scripts/plugin-bundles.d entries" >&2
+    exit 1
+  fi
+  ASSEMBLED_ROOT="$foreign_assembled"
+}
+
+assemble_own_tree() {
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null &&
+    ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)" || exit 1
   export PLUGIN_TEST_ASSEMBLED_ROOT="$PWD/$ASSEMBLED_ROOT"
-else
-  unset PLUGIN_TEST_ASSEMBLED_ROOT
+}
+
+ASSEMBLED_ROOT=""
+unset PLUGIN_TEST_ASSEMBLED_ROOT
+export USE_ASSEMBLED_PLUGINS=0
+if [[ -n "$bundled_plugins" ]]; then
+  USE_ASSEMBLED_PLUGINS=1
+  if ((foreign)); then
+    assemble_foreign_tree
+  else
+    assemble_own_tree
+  fi
 fi
 
 mods=""
@@ -154,17 +193,27 @@ if runs_checked_code "claude plugin test (mods)"; then
   fi
 fi
 
+add_mods_that_shared_sources_can_change() {
+  local name
+  while IFS= read -r name; do
+    [[ -z "$name" || " ${only[*]-} " == *" plugins/$name/ "* ]] || only+=("plugins/$name/")
+  done <<<"$mod_plugins"
+}
+
 dirs=(plugins/*/)
 if ((limited)); then
+  add_mods_that_shared_sources_can_change
   dirs=(${only[@]+"${only[@]}"})
   echo "Per-plugin pass limited to ${#only[@]} plugin(s): ${only[*]:-none}"
 fi
 next=${#pids[@]}
 for dir in ${dirs[@]+"${dirs[@]}"}; do
   [[ -d "$dir" ]] || continue
-  target_dir="$dir"
-  if [[ -n "$ASSEMBLED_ROOT" && -d "$ASSEMBLED_ROOT/$dir" ]]; then
-    target_dir="$ASSEMBLED_ROOT/$dir"
+  target_dir="${ASSEMBLED_ROOT:+$ASSEMBLED_ROOT/}$dir"
+  if [[ ! -d "$target_dir" ]]; then
+    echo "error: the assembled tree has no $dir, so ${dir%/} cannot be validated as shipped; fix the assembly, and give the plugin a .claude-plugin/plugin.json" >&2
+    failed=1
+    continue
   fi
   while ((${#pids[@]} - next >= width)); do
     collect $((next++))

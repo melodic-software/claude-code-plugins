@@ -1,0 +1,841 @@
+{
+  "capturedWith": "Claude Code 2.1.358",
+  "command": "claude plugin validate --json --strict <assembled plugin>",
+  "reports": {
+    "context-budget": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/context-budget/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/plugins/context-budget/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/context-budget/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "session.start",
+                  "session.end",
+                  "prompt.submit",
+                  "command.run",
+                  "session.measure",
+                  "ui.render"
+                ],
+                "calls": [
+                  "command.register",
+                  "env.get",
+                  "fs.read",
+                  "fs.stat",
+                  "session.root",
+                  "session.surfaces",
+                  "session.usage",
+                  "settings.read",
+                  "state.get",
+                  "state.set",
+                  "ui.close",
+                  "ui.log",
+                  "ui.open",
+                  "ui.panes",
+                  "ui.resolve",
+                  "ui.toast"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "session.start",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.end",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "prompt.submit",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "command.run",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.measure",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "context-usage": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/context-usage/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/plugins/context-usage/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/context-usage/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "session.start",
+                  "session.end",
+                  "session.compact",
+                  "prompt.submit",
+                  "session.measure",
+                  "turn.start",
+                  "turn.complete",
+                  "command.run",
+                  "ui.render",
+                  "tool.call"
+                ],
+                "calls": [
+                  "clock.after",
+                  "clock.every",
+                  "clock.now",
+                  "command.register",
+                  "command.run",
+                  "env.get",
+                  "fs.exists",
+                  "fs.list",
+                  "fs.read",
+                  "fs.remove",
+                  "fs.rename",
+                  "fs.stat",
+                  "fs.write",
+                  "process.run",
+                  "prompt.read",
+                  "prompt.suggest",
+                  "session.id",
+                  "session.root",
+                  "session.surfaces",
+                  "session.turns",
+                  "session.usage",
+                  "session.version",
+                  "tool.list",
+                  "tool.register",
+                  "ui.invalidate",
+                  "ui.log",
+                  "ui.resolve",
+                  "ui.toast"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "session.start",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.end",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.compact",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "prompt.submit",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.measure",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "turn.start",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "command.run",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "tool.call",
+                  "isGate": true,
+                  "hasCatch": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "desktop-notification": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/desktop-notification/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/plugins/desktop-notification/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/desktop-notification/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.ts",
+              "uses": {
+                "events": [
+                  "ui.toast"
+                ],
+                "calls": [
+                  "ui.notify"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "ui.toast",
+                  "isGate": true,
+                  "hasCatch": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.ts"
+          }
+        ]
+      }
+    },
+    "display-redaction": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/display-redaction/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/plugins/display-redaction/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/display-redaction/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "ui.render",
+                  "session.start",
+                  "session.end",
+                  "command.run"
+                ],
+                "calls": [
+                  "command.register",
+                  "env.get",
+                  "fs.read",
+                  "fs.stat",
+                  "session.root",
+                  "settings.read",
+                  "state.get",
+                  "state.set",
+                  "ui.log",
+                  "ui.resolve"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.start",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.end",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "command.run",
+                  "isGate": true,
+                  "hasCatch": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "rate-limits": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/rate-limits/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/plugins/rate-limits/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/rate-limits/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "session.start",
+                  "session.end",
+                  "session.compact",
+                  "session.measure",
+                  "turn.step",
+                  "prompt.submit",
+                  "turn.start",
+                  "turn.complete",
+                  "tool.call",
+                  "command.run",
+                  "ui.render"
+                ],
+                "calls": [
+                  "clock.every",
+                  "clock.now",
+                  "command.register",
+                  "command.run",
+                  "env.get",
+                  "fs.read",
+                  "fs.stat",
+                  "process.run",
+                  "prompt.read",
+                  "prompt.suggest",
+                  "session.id",
+                  "session.surfaces",
+                  "session.turns",
+                  "session.usage",
+                  "tool.register",
+                  "ui.invalidate",
+                  "ui.log",
+                  "ui.resolve",
+                  "ui.toast"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "session.start",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.end",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.compact",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.measure",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "turn.step",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "prompt.submit",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "turn.start",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "tool.call",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "command.run",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "session-flow": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/session-flow/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/plugins/session-flow/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/session-flow/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "session.start",
+                  "command.run",
+                  "session.end",
+                  "turn.start",
+                  "tool.call",
+                  "turn.step",
+                  "turn.complete",
+                  "tool.run",
+                  "session.measure",
+                  "session.compact",
+                  "prompt.submit",
+                  "ui.render"
+                ],
+                "calls": [
+                  "clock.after",
+                  "clock.now",
+                  "command.register",
+                  "env.get",
+                  "fs.exists",
+                  "fs.list",
+                  "fs.read",
+                  "fs.stat",
+                  "fs.write",
+                  "model.fork",
+                  "process.hookEnv",
+                  "process.run",
+                  "prompt.fill",
+                  "prompt.submit",
+                  "session.append",
+                  "session.id",
+                  "session.info",
+                  "session.redact",
+                  "store.delete",
+                  "store.get",
+                  "store.keys",
+                  "store.set",
+                  "turn.abort",
+                  "ui.invalidate",
+                  "ui.resolve",
+                  "ui.toast"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "session.start",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "command.run",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.end",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "turn.start",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "tool.call",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "turn.step",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "tool.run",
+                  "isGate": true,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.measure",
+                  "isGate": false,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "session.compact",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "prompt.submit",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "themes": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/themes/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/plugins/themes/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/themes/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "turn.start",
+                  "turn.complete",
+                  "session.stop",
+                  "session.measure",
+                  "session.detach",
+                  "session.attach",
+                  "session.end",
+                  "session.start",
+                  "theme.clear",
+                  "theme.set",
+                  "ui.render",
+                  "ui.pointer",
+                  "command.run"
+                ],
+                "calls": [
+                  "audio.play",
+                  "clock.after",
+                  "clock.now",
+                  "command.register",
+                  "env.get",
+                  "fs.exists",
+                  "fs.read",
+                  "fs.stat",
+                  "process.close",
+                  "process.open",
+                  "process.read",
+                  "process.run",
+                  "process.send",
+                  "process.spawn",
+                  "session.id",
+                  "session.info",
+                  "session.root",
+                  "session.surfaces",
+                  "settings.read",
+                  "state.get",
+                  "state.set",
+                  "store.get",
+                  "store.set",
+                  "theme.clear",
+                  "theme.set",
+                  "ui.invalidate",
+                  "ui.log",
+                  "ui.place",
+                  "ui.resolve",
+                  "ui.toast"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "turn.start",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.stop",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.measure",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.detach",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.attach",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.end",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.start",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.attach",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "session.detach",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "theme.clear",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "theme.set",
+                  "isGate": true,
+                  "hasCatch": true
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "ui.pointer",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "command.run",
+                  "isGate": true,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": false
+                },
+                {
+                  "pattern": "ui.render",
+                  "isGate": false,
+                  "hasCatch": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 
-const [plugin, exemptionsFile] = process.argv.slice(2);
+const [plugin, exemptionsFile, validateStatus = "0"] = process.argv.slice(2);
 if (!plugin || !exemptionsFile) {
-  process.stderr.write("usage: plugin-validate-exempt.mjs <plugin> <exemptions.json>\n");
+  process.stderr.write(
+    "usage: plugin-validate-exempt.mjs <plugin> <exemptions.json> [<validate-exit-status>]\n",
+  );
   process.exit(2);
 }
 
@@ -46,6 +48,11 @@ mine.forEach((e, i) => {
     );
   }
 });
+
+if ((report.success !== true || validateStatus !== "0") && !failures.length && !used.size)
+  failures.push(
+    `validate failed (success=${report.success}, exit ${validateStatus}) and lists no error or warning to exempt; rerun it and fix what it prints`,
+  );
 
 if (failures.length) {
   for (const line of failures) process.stderr.write(`${plugin}: ${line}\n`);

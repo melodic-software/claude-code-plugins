@@ -167,6 +167,71 @@ messages before debugging the mod.
 - **Recheck trigger**: the `engines` row changes the version that reads it or what happens outside
   the range.
 
+## The mod gate
+
+`scripts/validate-plugins.sh` checks every mod against
+[`mod-policy.json`](../../scripts/plugin-mod-gate/mod-policy.json), and each failure names its fix.
+This section is the one explanation of that policy; the file is its data.
+
+- **Restricted uses** (`restricted`): `$` calls, hooks and hosts that reach the network, start a
+  program, change files, start a model turn, or override a tool call or policy decision. Model calls
+  count as network use, because they send the session's content on its credentials. Changing files is
+  `fs.write`, `fs.rename`, `fs.remove` and `fs.copy`; reading them is unrestricted. Calls that change
+  the environment, configuration, settings, plugins or version-control state (`env.set`,
+  `env.delete`, `config.*`, `settings.write`, `plugin.*`, `vcs.*`) count as policy decision
+  overrides; reading with `env.get` or `settings.read` is unrestricted as a call. The
+  `$.prompt.submit`, `$.command.run` and `$.session.compact` calls start a model turn or can; the
+  `reason` of a mod that makes one says what sets it off. A call and a hook of the same name are approved apart: a
+  `command.run` hook answers the mod's own command and is unrestricted. `audio.play` of the plugin's
+  own file is unrestricted; with a URL, the host it names is not, and a host `validate` cannot read is
+  `unresolved:audio.play`.
+- **Unrestricted uses** (`unrestricted`): the `$` calls and hooks any mod may use without an entry. A
+  call or hook that neither list names fails until a reviewer classifies it under `restricted` or
+  `unrestricted`, so one a release adds is refused by default.
+- **Reviewed exceptions** (`mods`): a mod that needs a restricted use has an entry listing each exact
+  name and a `reason`. A name that nothing uses any more fails. A shipped mod without an entry uses
+  nothing restricted, so its first restricted use needs a review.
+- **Protected guards** (`guardPlugins`): plugins with a settings hook on an event that can refuse an
+  action (`settingsGuardEvents`). They may not ship a mod, even when the change also removes the
+  settings hook. A plugin that gains such a hook must be listed, and one that loses its last must be
+  unlisted by a reviewer. A mod plugin that keeps such hooks lists their events under
+  `settingsGuards`. Only a handler with its required fields, of a type that can refuse
+  on that event, counts as a hook; a command handler with `async` or `asyncRewake` set to `true` runs
+  in the background and cannot refuse, so it does not.
+
+The gate reads each plugin as shipped, with its bundled files: when any bundle manifest, the legacy
+`scripts/shared-copies.txt` included, has an entry, every plugin is validated from the assembled tree,
+and one missing there fails. It refuses a hooks file outside the plugin or behind a symbolic link. Each
+`.claude-plugin/marketplace.json` entry must resolve to `plugins/<name>`, as a relative path or a
+`git-subdir` of this repository's `dist` branch, and carry no `hooks` field, because the plugin checks
+read neither another source nor that field. The
+guard checks need no `claude`, so `scripts/check-affected.sh` runs them on every change without it.
+From `claude plugin validate --json` it reads the `modules[].uses` and `hooks[]` fields, not the
+`hooks:` and `calls:` prose lines. A missing, malformed or failed report fails the
+mod, and so does one without `strict: true` or whose `target` is another plugin. Declare
+`modules` only in `hooks/hooks.json`: `validate` reports success and no modules for one declared
+inline in `plugin.json`, so the gate fails it.
+
+- **Pointer**: for the events that can block, see
+  [hooks: exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event);
+  for handler types and their required fields, see
+  [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields); for the
+  handler types each event runs, see
+  [hooks: prompt-based hooks](https://code.claude.com/docs/en/hooks#prompt-based-hooks) and
+  [hooks: response schema](https://code.claude.com/docs/en/hooks#response-schema); for
+  background handlers, see
+  [hooks: run hooks in the background](https://code.claude.com/docs/en/hooks#run-hooks-in-the-background);
+  for the `$.fs` methods, see the
+  [mods type declarations](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts);
+  for the report, see
+  [CLI reference: JSON validation report](https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report);
+  for calls that start a turn, see
+  [api: start a turn from a background job](https://code.claude.com/docs/en/plugins/mods/api#start-a-turn-from-a-background-job).
+- **As of**: 2026-12-27, Claude Code 2.1.358.
+- **Recheck trigger**: the gate reports that those fields are missing, that table changes a "Can
+  block?" row, a handler type is added, or a release adds a `$` method or event that reaches the
+  network, starts a program or a model turn, or decides a tool call.
+
 ## Before relying on `$.process` or `session.start`
 
 A mod that starts programs or restores state at session start reads the `process` doc comment and

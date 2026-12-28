@@ -1,0 +1,556 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  declarationFailures,
+  marketplaceFailures,
+  modPlugins,
+  readPluginTree,
+} from "./mod-declarations.mjs";
+import { loadPolicy } from "./mod-policy.mjs";
+
+const policyFile = fileURLToPath(new URL("./mod-policy.json", import.meta.url));
+const cli = fileURLToPath(new URL("./check-mod-declarations.mjs", import.meta.url));
+const livePolicy = loadPolicy(policyFile);
+
+const scratch = mkdtempSync(join(tmpdir(), "mod-declarations-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+const MANIFEST = ".claude-plugin/plugin.json";
+const HOOKS = "hooks/hooks.json";
+const MARKETPLACE = ".claude-plugin/marketplace.json";
+const SECRET = "hunter2-do-not-print";
+const MODULE = { modules: ["./register.ts"] };
+const COMMAND = { type: "command", command: "guard.sh" };
+const settingsHook = (event, handlers = [COMMAND]) => ({
+  hooks: { [event]: [{ hooks: handlers }] },
+});
+const GUARD_HOOK = settingsHook("PreToolUse");
+
+const policy = { ...livePolicy, guardPlugins: ["guardrails"], mods: {} };
+
+let trees = 0;
+function write(root, files) {
+  for (const [file, content] of Object.entries(files)) {
+    const target = join(root, file);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, typeof content === "string" ? content : JSON.stringify(content));
+  }
+}
+function treeOf(plugins, rootFiles = {}) {
+  trees += 1;
+  const root = join(scratch, String(trees));
+  write(root, rootFiles);
+  for (const [plugin, files] of Object.entries({
+    guardrails: { [HOOKS]: GUARD_HOOK },
+    ...plugins,
+  })) {
+    mkdirSync(join(root, "plugins", plugin), { recursive: true });
+    write(join(root, "plugins", plugin), files);
+  }
+  return root;
+}
+
+const failuresAt = (root, overrides = {}) =>
+  declarationFailures(readPluginTree(root), { ...policy, ...overrides });
+const failuresOf = (plugins, overrides) => failuresAt(treeOf(plugins), overrides);
+
+const approval = (settingsGuards = []) => ({
+  mods: { ui: { calls: [], hooks: [], hosts: [], settingsGuards, reason: "test" } },
+});
+
+function assertOneFailure(failures, message) {
+  assert.equal(failures.length, 1, failures.join("\n"));
+  assert.match(failures[0], message);
+}
+
+describe("guard plugins", () => {
+  const forbidden = {
+    "hooks/hooks.json": { [HOOKS]: { ...GUARD_HOOK, ...MODULE } },
+    "an inline plugin.json object": {
+      [HOOKS]: GUARD_HOOK,
+      [MANIFEST]: { hooks: { modules: ["./hooks/register.ts"] } },
+    },
+    "an inline object in a plugin.json list": {
+      [HOOKS]: GUARD_HOOK,
+      [MANIFEST]: { hooks: [MODULE] },
+    },
+    "a hooks file plugin.json names": {
+      [HOOKS]: GUARD_HOOK,
+      [MANIFEST]: { hooks: "./hooks/extra.json" },
+      "hooks/extra.json": MODULE,
+    },
+    "a hooks file plugin.json names through the plugin root": {
+      [HOOKS]: GUARD_HOOK,
+      [MANIFEST]: { hooks: [`\${CLAUDE_PLUGIN_ROOT}/hooks/extra.json`] },
+      "hooks/extra.json": MODULE,
+    },
+  };
+  for (const [label, files] of Object.entries(forbidden)) {
+    it(`fails guardrails declaring modules in ${label}`, () => {
+      assertOneFailure(
+        failuresOf({ guardrails: files }),
+        /guardrails: a guard plugin may not declare `modules`.*remove/,
+      );
+    });
+  }
+
+  it("passes guardrails with settings hooks only", () => {
+    assert.deepEqual(failuresOf({}), []);
+  });
+
+  it("fails when a listed guard plugin no longer exists", () => {
+    assertOneFailure(
+      failuresOf({}, { guardPlugins: ["guardrails", "renamed"] }),
+      /renamed: stale guardPlugins entry/,
+    );
+  });
+
+  for (const plugin of livePolicy.guardPlugins) {
+    it(`fails ${plugin} converted to a mod with its settings hook removed`, () => {
+      const failures = failuresOf({ [plugin]: { [HOOKS]: MODULE } }, { guardPlugins: [plugin] });
+      const own = failures.filter((line) => line.startsWith(`${plugin}: `));
+      assert.match(own[0], /a guard plugin may not declare `modules`/);
+      assert.match(own[1], /no settings hook on a guard event is left; restore the guard/);
+    });
+  }
+
+  for (const event of livePolicy.settingsGuardEvents) {
+    it(`fails an unlisted plugin with a ${event} hook, so a later conversion cannot escape`, () => {
+      assertOneFailure(
+        failuresOf({ gate: { [HOOKS]: settingsHook(event) } }),
+        new RegExp(`gate: .*can refuse an action \\(${event}\\).*add gate to guardPlugins`),
+      );
+    });
+  }
+
+  it("leaves a plugin alone whose hooks cannot refuse anything", () => {
+    assert.deepEqual(failuresOf({ format: { [HOOKS]: settingsHook("PostToolUse") } }), []);
+  });
+});
+
+describe("empty and invalid handlers are no guard", () => {
+  const empty = {
+    "an empty event": { hooks: { PreToolUse: [] } },
+    "an empty handler group": settingsHook("PreToolUse", []),
+    "a group without hooks": { hooks: { PreToolUse: [{ matcher: "Bash" }] } },
+    "a handler without a type": settingsHook("PreToolUse", [{ command: "guard.sh" }]),
+    "a command handler without a command": settingsHook("PreToolUse", [{ type: "command" }]),
+    "an event that is no list": { hooks: { PreToolUse: { hooks: [COMMAND] } } },
+  };
+  for (const [label, config] of Object.entries(empty)) {
+    it(`calls the approval stale for ${label}`, () => {
+      assertOneFailure(
+        failuresOf({ ui: { [HOOKS]: { ...MODULE, ...config } } }, approval(["PreToolUse"])),
+        /ui: stale approval: no PreToolUse settings hook is left; restore the guard, or remove it/,
+      );
+    });
+    it(`fails a guard plugin left with ${label}`, () => {
+      assertOneFailure(
+        failuresOf({ guardrails: { [HOOKS]: config } }),
+        /guardrails: no settings hook on a guard event is left/,
+      );
+    });
+  }
+
+  const left = (handler) =>
+    failuresOf({ guardrails: { [HOOKS]: settingsHook("PreToolUse", [handler]) } });
+  const NO_GUARD = /guardrails: no settings hook on a guard event is left/;
+
+  for (const handler of [
+    COMMAND,
+    { type: "http", url: "https://example.com" },
+    { type: "mcp_tool", server: "s", tool: "t" },
+    { type: "prompt", prompt: "Is this safe?" },
+    { type: "agent", prompt: "Check that the tests pass" },
+  ]) {
+    const { type, ...fields } = handler;
+    it(`counts a complete ${type} handler as a guard`, () => {
+      assert.deepEqual(left(handler), []);
+    });
+    for (const field of Object.keys(fields)) {
+      for (const [label, value] of [
+        ["no", undefined],
+        ["a blank", " "],
+        ["a non-text", ["x"]],
+      ]) {
+        it(`counts no ${type} handler with ${label} ${field}`, () => {
+          assertOneFailure(left({ ...handler, [field]: value }), NO_GUARD);
+        });
+      }
+    }
+  }
+
+  const everyField = { command: "x", url: "x", server: "x", tool: "x", prompt: "x" };
+  for (const type of ["a-type-added-later", "statusLine", "Command", "constructor", ["command"]]) {
+    it(`counts no handler of the undocumented type ${JSON.stringify(type)}`, () => {
+      assertOneFailure(left({ type, ...everyField }), NO_GUARD);
+    });
+  }
+});
+
+describe("handler types that cannot refuse on an event are no guard", () => {
+  const complete = {
+    command: COMMAND,
+    http: { type: "http", url: "https://example.com" },
+    mcp_tool: { type: "mcp_tool", server: "s", tool: "t" },
+    prompt: { type: "prompt", prompt: "Is this safe?" },
+    agent: { type: "agent", prompt: "Check that the tests pass" },
+  };
+  const withoutModelHandlers = [
+    "ConfigChange",
+    "Elicitation",
+    "ElicitationResult",
+    "PermissionRequest",
+    "PreCompact",
+    "PreModelSwitch",
+    "PreSkillShellCommand",
+    "WorktreeCreate",
+    "WorktreeRemove",
+  ];
+  const guardWith = (event, types) =>
+    failuresOf({
+      guardrails: {
+        [HOOKS]: settingsHook(
+          event,
+          types.map((type) => complete[type]),
+        ),
+      },
+    });
+
+  for (const event of livePolicy.settingsGuardEvents) {
+    const inert = withoutModelHandlers.includes(event) ? ["prompt", "agent"] : [];
+    for (const type of inert) {
+      it(`counts no ${type} handler on ${event}`, () => {
+        assertOneFailure(
+          guardWith(event, [type]),
+          /guardrails: no settings hook on a guard event is left/,
+        );
+      });
+    }
+    for (const type of Object.keys(complete).filter((name) => !inert.includes(name))) {
+      it(`counts a ${type} handler on ${event}`, () => {
+        assert.deepEqual(guardWith(event, [type]), []);
+      });
+    }
+  }
+
+  it("calls an approval stale when only an unsupported handler is left", () => {
+    const both = { ...MODULE, ...settingsHook("PreCompact", [complete.agent]) };
+    assertOneFailure(
+      failuresOf({ ui: { [HOOKS]: both } }, approval(["PreCompact"])),
+      /ui: stale approval: no PreCompact settings hook is left/,
+    );
+  });
+
+  it("counts a supported handler beside an unsupported one", () => {
+    assert.deepEqual(guardWith("PreCompact", ["prompt", "command"]), []);
+  });
+});
+
+describe("background command handlers are no guard", () => {
+  const NO_GUARD = /guardrails: no settings hook on a guard event is left/;
+  const guardedBy = (...handlers) =>
+    failuresOf({ guardrails: { [HOOKS]: settingsHook("Stop", handlers) } });
+
+  for (const field of ["async", "asyncRewake"]) {
+    const background = { ...COMMAND, [field]: true };
+    it(`counts no command handler with ${field}: true`, () => {
+      assertOneFailure(guardedBy(background), NO_GUARD);
+    });
+    it(`counts a command handler with ${field}: false`, () => {
+      assert.deepEqual(guardedBy({ ...COMMAND, [field]: false }), []);
+    });
+    it(`counts a blocking handler beside one with ${field}: true`, () => {
+      assert.deepEqual(guardedBy(background, COMMAND), []);
+    });
+    it(`counts an http handler with ${field}: true, a field only command handlers have`, () => {
+      assert.deepEqual(guardedBy({ type: "http", url: "https://example.com", [field]: true }), []);
+    });
+    it(`leaves an unlisted plugin alone whose only hook has ${field}: true`, () => {
+      assert.deepEqual(failuresOf({ audit: { [HOOKS]: settingsHook("Stop", [background]) } }), []);
+    });
+    it(`calls an approval stale when the hook left has ${field}: true`, () => {
+      const both = { ...MODULE, ...settingsHook("Stop", [background]) };
+      assertOneFailure(
+        failuresOf({ ui: { [HOOKS]: both } }, approval(["Stop"])),
+        /ui: stale approval: no Stop settings hook is left/,
+      );
+    });
+  }
+});
+
+describe("mods beside settings guards", () => {
+  for (const event of ["PreToolUse", "Stop"]) {
+    const both = { [HOOKS]: { ...MODULE, ...settingsHook(event) } };
+    it(`fails a mod beside an unreviewed ${event} settings hook`, () => {
+      assertOneFailure(
+        failuresOf({ ui: both }),
+        new RegExp(`add "${event}" to mods\\.ui\\.settingsGuards`),
+      );
+    });
+    it(`passes a reviewed ${event}`, () => {
+      assert.deepEqual(failuresOf({ ui: both }, approval([event])), []);
+    });
+  }
+});
+
+describe("bundled files", () => {
+  const bundle = (entry) => ({
+    "scripts/plugin-bundles.d/hooks.txt": `${entry}\n`,
+    "lib/hooks.json": MODULE,
+  });
+  const plain = { [MANIFEST]: { name: "plain" } };
+
+  it("finds a mod that only a bundle supplies", () => {
+    const root = treeOf({ plain }, bundle("lib/hooks.json plugins/plain/hooks/hooks.json"));
+    assert.deepEqual(modPlugins(readPluginTree(root)), ["plain"]);
+  });
+
+  it("fails a guard plugin that a bundle turns into a mod", () => {
+    const guard = { [MANIFEST]: { hooks: "./hooks/extra.json" }, [HOOKS]: GUARD_HOOK };
+    const root = treeOf(
+      { guardrails: guard },
+      bundle("lib/hooks.json plugins/guardrails/hooks/extra.json"),
+    );
+    assertOneFailure(failuresAt(root), /guardrails: a guard plugin may not declare `modules`/);
+  });
+});
+
+describe("files the gate refuses to read", () => {
+  const named = (hooks) => ({ ui: { [MANIFEST]: { hooks } } });
+  const linked = (target, link, plugins = { ui: { "hooks/keep": "" } }) => {
+    const root = treeOf(plugins, { "secret.json": SECRET, "outside/hooks.json": SECRET });
+    symlinkSync(join(root, target), join(root, "plugins", link));
+    return root;
+  };
+  const secretAt = (hooks) => treeOf(named(hooks), { "secret.json": SECRET });
+
+  const refused = [
+    ["a path above the plugin", secretAt("../../secret.json"), /lies outside the plugin directory/],
+    [
+      "a path that climbs out of a folder inside the plugin",
+      secretAt(["./hooks", "..", "..", "..", "secret.json"].join("/")),
+      /lies outside the plugin directory/,
+    ],
+    ["an absolute path", secretAt("/etc/passwd"), /lies outside the plugin directory/],
+    ["a Windows drive path", secretAt("C:/secret.json"), /lies outside the plugin directory/],
+    [
+      "a Windows drive path with backslashes",
+      secretAt("C:\\secret.json"),
+      /lies outside the plugin directory/,
+    ],
+    [
+      "a Windows share",
+      secretAt("\\\\server\\share\\secret.json"),
+      /lies outside the plugin directory/,
+    ],
+    [
+      "a climb with backslashes",
+      secretAt("..\\..\\secret.json"),
+      /lies outside the plugin directory/,
+    ],
+    [
+      "an escape spelled through the plugin root",
+      secretAt(`\${CLAUDE_PLUGIN_ROOT}/../../secret.json`),
+      /lies outside the plugin directory/,
+    ],
+    ["a linked hooks file", linked("secret.json", `ui/${HOOKS}`), /through a symbolic link/],
+    ["a linked hooks folder", linked("outside", "ui/hooks", { ui: {} }), /through a symbolic link/],
+    ["a dangling hooks link", linked("nowhere", `ui/${HOOKS}`), /through a symbolic link/],
+    ["a linked plugin", linked("outside", "linked"), /plugins\/linked is a symbolic link/],
+    ["a directory", treeOf({ ui: { [`${HOOKS}/keep`]: "" } }), /not a regular file/],
+    ["a named file that is missing", treeOf(named("./hooks/missing.json")), /does not exist/],
+    ["a file that is not JSON", treeOf({ ui: { [HOOKS]: SECRET } }), /it is not valid JSON; make/],
+  ];
+  for (const [label, root, reason] of refused) {
+    it(`refuses ${label} and quotes none of its content`, () => {
+      const failures = failuresAt(root);
+      assert.equal(failures.length, 1, failures.join("\n"));
+      assert.match(failures[0], reason);
+      assert.equal(failures[0].includes(SECRET), false);
+    });
+  }
+});
+
+describe("declarations", () => {
+  it("fails an approval for a plugin that ships no mod", () => {
+    assertOneFailure(
+      failuresOf({ ui: {} }, approval()),
+      /ui: stale approval: the plugin declares no mod/,
+    );
+  });
+
+  it("fails a hooks file whose modules is a string", () => {
+    assertOneFailure(
+      failuresOf({ ui: { [HOOKS]: { modules: "./register.ts" } } }),
+      /`modules` is not a list of paths/,
+    );
+  });
+
+  it("resolves module paths from the file that declares them", () => {
+    const tree = readPluginTree(treeOf({ ui: { [HOOKS]: MODULE } }));
+    assert.deepEqual(tree.get("ui").modules, [{ file: HOOKS, path: "hooks/register.ts" }]);
+  });
+});
+
+describe("marketplace entries", () => {
+  const entry = { name: "ui", source: "./plugins/ui" };
+  const failuresWith = (marketplace) =>
+    marketplaceFailures(treeOf({}, { [MARKETPLACE]: marketplace }));
+
+  for (const [label, hooks] of [
+    ["an inline hooks.modules object", MODULE],
+    ["a hooks path string", "./hooks/extra.json"],
+    ["an inline guard hook", GUARD_HOOK],
+    ["a null hooks field", null],
+  ]) {
+    it(`fails an entry with ${label}`, () => {
+      assertOneFailure(
+        failuresWith({
+          plugins: [
+            { name: "clean", source: "./plugins/clean" },
+            { ...entry, hooks },
+          ],
+        }),
+        /marketplace\.json: entry "ui" has a `hooks` field.*move it to the plugin's hooks\/hooks\.json/,
+      );
+    });
+  }
+
+  it("names an entry without a name by its position", () => {
+    const failures = failuresWith({ plugins: [entry, { hooks: MODULE }] });
+    assert.equal(failures.length, 2, failures.join("\n"));
+    assert.match(failures[0], /entry 1 has a `source`/);
+    assert.match(failures[1], /entry 1 has a `hooks`/);
+  });
+
+  it("passes entries without a hooks field", () => {
+    assert.deepEqual(failuresWith({ plugins: [entry] }), []);
+  });
+
+  const subdir = {
+    source: "git-subdir",
+    url: "https://github.com/melodic-software/claude-code-plugins.git",
+    path: "plugins/ui",
+    ref: "dist",
+    sha: "0".repeat(40),
+  };
+  for (const [label, source] of [
+    ["its own directory", "./plugins/ui"],
+    ["its own directory without ./", "plugins/ui"],
+    ["a git-subdir of its own directory", subdir],
+  ]) {
+    it(`passes an entry whose source is ${label}`, () => {
+      assert.deepEqual(failuresWith({ plugins: [{ name: "ui", source }] }), []);
+    });
+  }
+
+  const foreign = [
+    ["a directory outside plugins", "./extras/ui"],
+    ["another plugin", "./plugins/guardrails"],
+    ["a path that climbs", "./plugins/../extras/ui"],
+    ["a path above the repository", "../plugins/ui"],
+    ["the repository itself", "."],
+    ["nothing", undefined],
+    ["a git-subdir of another path", { ...subdir, path: "extras/ui" }],
+    ["a git-subdir without a path", { ...subdir, path: undefined }],
+    ["a git-subdir of another repository", { ...subdir, url: "https://example.com/x.git" }],
+    ["a git-subdir at another ref", { ...subdir, ref: "main" }],
+    ["an archive", { source: "archive", url: "https://example.com/ui.zip", path: "plugins/ui" }],
+    ["another object type", { ...subdir, source: "github" }],
+    ["a list", ["./plugins/ui"]],
+  ];
+  for (const [label, source] of foreign) {
+    it(`fails an entry whose source is ${label}`, () => {
+      assertOneFailure(
+        failuresWith({ plugins: [{ name: "ui", source }] }),
+        /entry "ui" has a `source` that does not resolve to plugins\/<its name>/,
+      );
+    });
+  }
+
+  it("fails an entry whose name climbs out of plugins, though its source matches", () => {
+    assertOneFailure(
+      failuresWith({ plugins: [{ name: "../extras", source: "./plugins/../extras" }] }),
+      /does not resolve/,
+    );
+  });
+
+  it("passes a repository without a marketplace", () => {
+    assert.deepEqual(marketplaceFailures(treeOf({})), []);
+  });
+
+  for (const [label, marketplace] of [
+    ["no plugins", {}],
+    ["plugins that is no list", { plugins: { ui: { hooks: MODULE } } }],
+    ["an entry that is no object", { plugins: [entry, "ui"] }],
+    ["null as its content", "null"],
+  ]) {
+    it(`fails a marketplace with ${label}`, () => {
+      assertOneFailure(failuresWith(marketplace), /`plugins` is not a list of objects/);
+    });
+  }
+
+  const linked = (target, link) => {
+    const root = treeOf({}, { "outside/marketplace.json": SECRET, "secret.json": SECRET });
+    mkdirSync(dirname(join(root, link)), { recursive: true });
+    symlinkSync(join(root, target), join(root, link));
+    return root;
+  };
+  const escaping = () => {
+    const root = treeOf({});
+    symlinkSync(join(linked("secret.json", "link"), "outside"), join(root, ".claude-plugin"));
+    return root;
+  };
+  for (const [label, root, reason] of [
+    ["malformed JSON", treeOf({}, { [MARKETPLACE]: SECRET }), /it is not valid JSON/],
+    ["a directory", treeOf({}, { [`${MARKETPLACE}/keep`]: "" }), /not a regular file/],
+    ["a linked file", linked("secret.json", MARKETPLACE), /through a symbolic link/],
+    ["a dangling link", linked("nowhere", MARKETPLACE), /through a symbolic link/],
+    ["a linked folder", linked("outside", ".claude-plugin"), /through a symbolic link/],
+    ["a folder linked from outside the repository", escaping(), /through a symbolic link/],
+  ]) {
+    it(`refuses ${label} and quotes none of its content`, () => {
+      const failures = marketplaceFailures(root);
+      assertOneFailure(failures, reason);
+      assert.equal(failures[0].includes(SECRET), false);
+    });
+  }
+});
+
+describe("check-mod-declarations.mjs", () => {
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+
+  it("passes this repository", () => {
+    const root = fileURLToPath(new URL("../..", import.meta.url));
+    const { status, stderr } = run(root, policyFile);
+    assert.equal(stderr, "");
+    assert.equal(status, 0);
+  });
+
+  it("exits 1 on a violation and still lists the mods", () => {
+    const { status, stdout, stderr } = run(treeOf({ guardrails: { [HOOKS]: MODULE } }), policyFile);
+    assert.equal(status, 1);
+    assert.equal(stdout, "guardrails\n");
+    assert.match(stderr, /guardrails: a guard plugin may not declare/);
+  });
+
+  it("exits 1 on a marketplace entry with hooks", () => {
+    const entry = { name: "ui", source: "./plugins/ui", hooks: MODULE };
+    const root = treeOf({}, { [MARKETPLACE]: { plugins: [entry] } });
+    const { status, stderr } = run(root, policyFile);
+    assert.equal(status, 1);
+    assert.match(stderr, /entry "ui" has a `hooks` field/);
+  });
+
+  it("exits 2 when the policy cannot be read", () => {
+    const root = treeOf({});
+    assert.equal(run(root, join(root, "missing.json")).status, 2);
+  });
+});

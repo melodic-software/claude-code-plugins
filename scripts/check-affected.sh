@@ -753,6 +753,24 @@ bidi_check() {
 node_cli_gate "$bidi_touched" components/bidi-unicode/check-bidi-unicode.mjs bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
   run_check bidi-unicode "node $node_cli --root . ..." bidi_check
 
+mod_gate_skip=
+if ((foreign && ! snapshot)) &&
+  awk '/^scripts\/plugin-mod-gate\// && !/\.test\.(mjs|sh)$/ { found = 1 } END { exit !found }' <<<"$all_raw"; then
+  mod_gate_skip="the branch changes the mod gate; CI runs the branch's copy"
+fi
+mod_declarations() {
+  node "$tools/scripts/plugin-mod-gate/check-mod-declarations.mjs" . "$tools/scripts/plugin-mod-gate/mod-policy.json" || return 1
+}
+if [[ -n "$mod_gate_skip" ]]; then
+  skip mod-declarations "$mod_gate_skip"
+elif parity_gate "$((${#all_raw} > 0))" "$tools/scripts/plugin-mod-gate/check-mod-declarations.mjs" mod-declarations "no changed files or checker absent"; then
+  if command -v node >/dev/null 2>&1; then
+    run_check mod-declarations "node scripts/plugin-mod-gate/check-mod-declarations.mjs . scripts/plugin-mod-gate/mod-policy.json" mod_declarations
+  else
+    skip mod-declarations "node not installed"
+  fi
+fi
+
 halt=${#failed[@]}
 halt_why="a static check failed above"
 
@@ -760,6 +778,8 @@ if ((halt)); then
   skip validate-plugins "$halt_why"
 elif ((${#plugins[@]} == 0)); then
   skip validate-plugins "no plugin changed"
+elif [[ -n "$mod_gate_skip" ]]; then
+  skip validate-plugins "$mod_gate_skip"
 elif ! command -v claude >/dev/null 2>&1; then
   skip validate-plugins "claude CLI not installed"
 else

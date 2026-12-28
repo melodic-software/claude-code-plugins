@@ -25,6 +25,20 @@ else
   fail "comment-only manifest existence/entries check failed"
 fi
 
+printf '# comment only\n' >"$TMP_ROOT/scripts/shared-copies.txt"
+if plugin_bundle_manifests::has_entries "$TMP_ROOT"; then
+  fail "a comment-only legacy manifest must not be active"
+else
+  ok "a comment-only legacy manifest is not active"
+fi
+printf 'lib/l.sh plugins/legacy/lib/l.sh\n' >"$TMP_ROOT/scripts/shared-copies.txt"
+if plugin_bundle_manifests::has_entries "$TMP_ROOT" && [[ "$(plugin_bundle_manifests::list "$TMP_ROOT")" != *shared-copies.txt* ]]; then
+  ok "an entry in the legacy manifest alone is active, and list still names primary manifests only"
+else
+  fail "a legacy manifest entry must make assembly active"
+fi
+rm "$TMP_ROOT/scripts/shared-copies.txt"
+
 printf 'lib/a.sh plugins/alpha/lib/a.sh\n' >"$TMP_ROOT/scripts/plugin-bundles.d/a.txt"
 printf 'ignored\n' >"$TMP_ROOT/scripts/plugin-bundles.d/README.md"
 listed="$(plugin_bundle_manifests::list "$TMP_ROOT")"
