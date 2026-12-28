@@ -22,4 +22,4 @@ One GitHub [rate-limit budget](https://docs.github.com/en/rest/rate-limit/rate-l
 
 The working folder for one topic: its plans and research, or a captured source and the notes on it. A work item cut through every layer is a vertical slice, never a slice.
 
-Also called: memory slice, topic slice
+Avoid: memory slice, topic slice
