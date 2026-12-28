@@ -211,6 +211,22 @@ the run and target identity, the resolved version of every catalog consulted, an
 | `skipped` | every surface excluded, **with its reason**. A silent exclusion reads as coverage, and this section is what stops it |
 | `verification` | per-lane verification mode (`verified` \| `inline` \| `skipped`) for lanes that mandate independent subagent dispatch; omitted only when every such lane verified |
 
+**Cross-lane checks.** The top-level `crossLaneChecks` object uses only winning attempts.
+A terminator may list surfaces actually read in `read` (also accepted as `scanned` or `checked`).
+Use paths or objects with `surface` or `path`, including clean reads with no findings. An empty
+list confirms no reads. Omit the field when unknown. Assembly excludes that lane's own skips
+from these lists and adds finding sites as independent read evidence. Inventory alone proves
+no read.
+
+| Field | Contents |
+|---|---|
+| `overlaps` | Surface and anchor shared by multiple lanes, with lanes and finding IDs |
+| `suppressionContradictions` | Finding ID and reporting lane for each finding with an applied suppression |
+| `unreadableMismatches` | Unreadable surface, skipping lane, reason and other lanes with read evidence (`readable_in`) |
+| `unreadableUnchecked` | Unreadable surfaces without contrary evidence where another completed lane omitted a valid read list |
+| `unreadableCheckStatus` | `not-evaluated` if any surfaces remain unchecked, otherwise `evaluated`. A confirmed mismatch still needs review. |
+| `splitGroups` | Group shared by multiple lanes, with lanes and finding IDs |
+
 **Beside it: `report.md`.** Rendered from the assembled document, never from the partial, so the two
 artifacts cannot disagree about which attempt won. Its shape, in order:
 
@@ -221,7 +237,8 @@ artifacts cannot disagree about which attempt won. Its shape, in order:
 | Verdict | The determinism gate (`passed`, `failed`, `indeterminate`), the comparability verdict naming any input that moved, and P1-P6 each as satisfied, failed, or **not evaluated with the reason** |
 | Headline | One line: counts per tier and per severity, and the count of surfaces skipped. This is the line the run prints inline |
 | Findings | Derived tier then judged tier, grouped by lane, each finding with its severity, its site, its `finding_id`, and its `group` where one groups more than a single finding |
-| Notes, suppressed, delegated, skipped, verification | One section each, mirroring the assembled document's sections of the same names |
+| Notes, suppressed, delegated, skipped, verification, inventory | One section per list in the assembled document |
+| Cross-lane checks | Unreadable check status and one subsection per list in `crossLaneChecks`, with `none` for an empty list |
 
 **Every section of the assembled document appears, including the empty ones.** A rendering that
 omits a section when it has no rows is one an operator reads as coverage: an absent `skipped`

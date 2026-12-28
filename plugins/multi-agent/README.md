@@ -54,7 +54,9 @@ Finders (one per default owner, or one per area of the repository) judge each
 claim against the slices, ask for sections or pages the slices lack (the
 workflow fetches them and asks once more), and fetch a page themselves only
 when no slice covers it; plain code dedups what they find; then
-three skeptics per batch try to refute each finding, and a majority decides it.
+one independent skeptic per batch under `standard` (three under `strict`, or
+`args.skeptics`, clamped to 1-5) tries to refute each finding, and a majority
+of the panel decides it.
 In repo mode a `multi-agent:drift-reader` agent (Read, Grep, Glob) first quotes
 each area's claims, and the finders see only those quotes. Finders and skeptics
 run as `multi-agent:drift-checker` (WebFetch only, no search). Neither agent

@@ -166,23 +166,25 @@ test('every agent passes effort explicitly', async () => {
   for (const c of calls) assert.equal(typeof c.opts.effort, 'string', c.opts.label)
 })
 
-test('only load-bearing claims are verified, by three skeptics each', async () => {
+test('only load-bearing claims are verified, by one skeptic each by default (three under strict/skeptics: 3)', async () => {
   const { calls } = await run({ question: 'q' })
   const sk = by(calls, 'skeptic:')
-  assert.equal(sk.length, 6)
+  assert.equal(sk.length, 2)
   assert.ok(!sk.some(c => c.prompt.includes('"aside"')))
+  const strict = await run({ question: 'q', verification: 'strict' })
+  assert.equal(by(strict.calls, 'skeptic:').length, 6)
 })
 
 test('majority vote: two of three upheld survives with its consensus count', async () => {
   const reply = answering({ 'skeptic:c1:3': { verdict: 'refuted', reason: 'newer release' } })
-  const { result } = await run({ question: 'q' }, { reply })
+  const { result } = await run({ question: 'q', skeptics: 3 }, { reply })
   const c1 = findingOf(result, 'c1')
   assert.deepEqual(c1.consensus, { upheld: 2, refuted: 1, unverified: 0, panel: 3 })
 })
 
 test('majority vote: two of three refuted kills the claim', async () => {
   const reply = (p, o, d) => (/^skeptic:c1:[12]$/.test(o.label) ? { verdict: 'refuted', reason: 'wrong' } : d(p, o))
-  const { result } = await run({ question: 'q' }, { reply })
+  const { result } = await run({ question: 'q', skeptics: 3 }, { reply })
   assert.ok(!result.findings.some(f => f.id === 'c1'))
   assert.equal(result.refuted.length, 1)
   assert.equal(result.refuted[0].id, 'c1')
@@ -195,7 +197,7 @@ test('a skeptic that errors or cannot verify counts as unverified, never refuted
     'skeptic:c1:2': null,
     'skeptic:c1:3': { verdict: 'unverifiable', reason: 'fetch blocked' },
   })
-  const { result } = await run({ question: 'q' }, { reply })
+  const { result } = await run({ question: 'q', skeptics: 3 }, { reply })
   assert.equal(result.refuted.length, 0)
   const u = result.unverified.find(x => x.id === 'c1')
   assert.deepEqual(u.consensus, { upheld: 0, refuted: 0, unverified: 3, panel: 3 })
@@ -207,7 +209,7 @@ test('one upheld, one refuted, one error is unverified: no majority either way',
     'skeptic:c1:2': { verdict: 'refuted', reason: 'x' },
     'skeptic:c1:3': null,
   })
-  const { result } = await run({ question: 'q' }, { reply })
+  const { result } = await run({ question: 'q', skeptics: 3 }, { reply })
   assert.ok(result.unverified.some(x => x.id === 'c1'))
   assert.ok(!result.refuted.some(x => x.id === 'c1'))
 })
@@ -522,7 +524,7 @@ test('returned shape and pass-through artifactPath', async () => {
   for (const k of ['findings', 'dissent', 'refuted', 'unverified', 'fetchLog', 'unread', 'angles', 'nulls', 'ran', 'roles']) {
     assert.ok(k in result, k)
   }
-  assert.ok(result.ran.includes('skeptic:c2:3'))
+  assert.ok(result.ran.includes('skeptic:c2:1'))
 })
 
 test('string args are parsed as JSON', async () => {

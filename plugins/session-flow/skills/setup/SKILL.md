@@ -50,7 +50,7 @@ and note that re-enabling restores the FAIL semantics.
    unaffected.
 5. **Observer config**. Report the effective value of each native key (an unexpanded `${user_config.…}`
    token or empty means the default): `${user_config.observer_enabled}` (default off),
-   `${user_config.observer_step_check}` (default on), `${user_config.observer_turn_end_check}`
+   `${user_config.observer_step_check}` (default off), `${user_config.observer_turn_end_check}`
    (default off), `${user_config.observer_analysis_enabled}` (default on), `${user_config.observer_analysis_model}`
    and `${user_config.observer_analysis_effort}` (defaults: read each key's `default` from
    `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` `userConfig`, never from memory),

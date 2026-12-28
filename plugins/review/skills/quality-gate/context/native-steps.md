@@ -4,9 +4,11 @@ Procedural detail for the native review passes (`code-review`, `security-review`
 
 ## Native step: code-review (bundled skill)
 
-In `self` and `code` modes, when the bundled `code-review` skill resolves in this session, Step 2
-invokes it as a first pass before the mode's own reviewer runs, then folds its findings into the
-same report. We never let it replace that reviewer, which grounds in the project's standards, and
+In `self` and `code` modes, the mode's own standards-grounded reviewer runs alone by default to
+avoid duplicating a same-vendor review of the same diff. Only when the user explicitly opts into
+an extra native pass and the bundled `code-review` skill resolves in this session does Step 2
+invoke it before the mode's own reviewer runs, then fold its findings into the same report. We
+never let it replace that reviewer, which grounds in the project's standards, and
 this skill's report-only contract and severity vocabulary still apply. One call per run, with an
 explicit effort level (`high`), never `max` or `ultra`, and never `--fix`, `--comment` or `--post`.
 Target: on a clean tree, the revision range `<review diff base>..HEAD`; with uncommitted changes,
@@ -23,12 +25,12 @@ Verify each against the diff like any delegated finding, merge duplicates with t
 mark the survivors `native` in the Category column. A finding the reviewer also raised keeps the
 reviewer's severity.
 
-**Skip report.** When the step does not run, the state names why: `did not resolve in this
+**Skip report.** When the user opted into the native pass and the step does not run, the state names why: `did not resolve in this
 session`, invocation refused (the reason, never retried), identity mismatch, or a phase-boundary
 input (`--worktree`, `--base`, `--report-only`): we run the native pass only on the session's own
-branch.
+branch. When the user did not opt in (the default), skip the native pass and omit the result block, matching [SKILL.md](../SKILL.md).
 
-**Result block.** The Step 3 report opens with this block, whichever state the step ended in:
+**Result block.** When the user opted in, the Step 3 report opens with this block:
 
 ```text
 Native step: code-review
@@ -37,14 +39,16 @@ Target: <range> | default scope (uncommitted changes) | none
 Findings kept: <n> of <m>
 ```
 
-**`--unattended`:** never invoke `code-review`; the mode's reviewer runs alone, and the result block
-records `State: skipped (unattended)`.
+Under `--unattended`, never invoke `code-review`. If the user opted in, record
+`State: skipped (unattended)`. Otherwise omit the result block.
 
 ## Native step: security-review (plugin-backed built-in)
 
-In `security` mode, when the plugin-backed `security-review` command resolves in this session,
-Step 2 dispatches the `security-reviewer` agent as [security.md](security.md) says,
-then runs the command over the session's own branch, and folds both into one report. Dispatch the
+In `security` mode, `security-reviewer` runs alone by default to avoid duplicating a same-vendor
+security review over the same branch. Only when the user explicitly opts into an extra native pass
+and the plugin-backed `security-review` command resolves in this session does Step 2 run it after
+dispatching the `security-reviewer` agent as [security.md](security.md) says,
+then fold both into one report. Dispatch the
 agent before invoking the command: the command's instructions ask for a report of its own, and
 that report is only input to Step 3, never the final reply. We pass it no argument, and the step
 is skipped under any phase-boundary input; before
@@ -68,9 +72,7 @@ Two native Claude Code surfaces review the same change as `code`, `self` and `se
   organization's `REVIEW.md` and subscribed standards layers, report-only, with verified findings
   in one severity vocabulary.
 
-**Routing.** When either native surface resolves in this session, the matching Native step runs
-and this skill's reviewer still runs: `code-review` before the reviewer, `security-review` after
-the `security-reviewer` dispatch. A request for a review with no project grounding
+**Routing.** By default, this skill runs its own standards-grounded reviewer alone (`review:code-reviewer` or `review:security-reviewer`). When the user explicitly opts into the native pass and the surface resolves in this session, the matching Native step runs alongside it (`code-review` before the reviewer, `security-review` after `security-reviewer`). A request for a review with no project grounding
 and no gate report can go to `/code-review` or `/security-review` directly. A whole-repository
 security scan goes to `/claude-security:claude-security` (if enabled).
 

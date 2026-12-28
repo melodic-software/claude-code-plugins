@@ -233,7 +233,7 @@ digest presented without it is unverified, which is the state this phase exists 
 **The verification level** decides whether the two verifier arms run. Resolve it once before the
 pin with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin knowledge --skill docpage-digest`
 and copy its line into the checklist ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
-`standard` and `strict` run both arms (the Batch path has only arm A). Under `light`, and `off`, which acts as `light` here,
+`standard` and `strict` use both arms when available (Batch uses A alone). Under `light` or `off`,
 dispatch neither arm and never verify the digests inline in their place: the pin and the standing
 gates still run, Phase 4 is ticked with `verification: skipped (<level>)`, and the slice goes out
 labeled unverified. The Batch path takes the same level as its `verification` argument.
@@ -245,10 +245,11 @@ longer exist, and its verdict comes back BLOCKED. The freeze covers only the pin
 (`scripts/pin-manifest.py`), so an arm may write under `<work-root>/scratch/` during
 verification.
 
-Record the outcome on the checklist's `Verification status` line: `verified` once both arms pass,
-`unverified: <reason>` when an arm or digest agent could not run (`unverified: verification:
-skipped (<level>)` when the level skipped the arms), `failed: <reason>` when an
-open `high` finding goes to the operator.
+Set `Verification status` to `verified` when every required arm passes. If only A runs because B
+is unavailable, record `single-arm: cross-vendor arm unavailable` and why beside B's effort and
+in the verdict header. Use `unverified: <reason>` for a missing required arm or digest agent,
+`unverified: verification: skipped (<level>)` for level skips, and `failed: <reason>` for open
+`high` findings escalated to the operator.
 
 ## Phase 5. Interview handoff
 

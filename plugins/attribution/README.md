@@ -114,13 +114,13 @@ separation:
   min_span_words: 15
 stamp_expiry_days: 180
 trigger_less_stamp_check: false
-judge_samples: 3
+judge_samples: 1
 gates:
   fix_precision_bar: 0.95
   report_recall_floor: 0.8
   min_n_per_class: 10
 accuracy:
-  nomination_passes: 2
+  nomination_passes: 1
   judge_lens_diversity: true
   review_agents: 1
   deep_research_on_exhaustion: false
@@ -137,8 +137,12 @@ Every detector script accepts `--show-config` and names the layer each value cam
 
 `verification` (`off`, `light`, `standard`, `strict`; default `light`) and `verification_skills`
 (a skill name to a level, beating `verification`) set how much independent checking `/attribution:audit`
-runs: `strict` forces the review pass, and `light` and `off` skip the review pass, the refutation pass
-and fix mode's semantic-diff check. They are read by `lib/read-verification.sh` from
+runs. `standard` defaults to 1 judge for report-only rows. `strict` forces the review pass and
+3 judges. Under `verification: light`, run 1 judge and skip step 9's review and refutation passes
+and fix mode's semantic-diff check. Under both `light` and `standard`, raise the count to at least
+3 for any potential fix or potentially relay-eligible `restated-fact`. Decide this before step 9,
+even if skipping refutation will prevent relay. `off` also skips judges and reports unjudged
+candidates. `lib/read-verification.sh` reads the settings from
 `<home>/attribution.yaml` at the default branch only, never the personal or user-global layer, so a
 branch cannot lower them ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 
@@ -159,8 +163,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `budgets_searches_per_candidate` | number, *min 0* | *(none)* | Web searches the audit may run for one candidate. Empty: 3. A repository's attribution.yaml or attribution.local.yaml overrides it. |
 | `budgets_fetches_per_candidate` | number, *min 0* | *(none)* | Page fetches the audit may run for one candidate. Empty: 5. A repository's attribution.yaml or attribution.local.yaml overrides it. |
 | `budgets_corpus_fetch_ceiling` | number, *min 0* | *(none)* | Page fetches allowed across one whole audit or sweep. Empty: 200. A repository's attribution.yaml or attribution.local.yaml overrides it. |
-| `judge_samples` | number, *min 1* | *(none)* | Blind judges per candidate. Empty: 3; a value below 3 is raised to 3 for any finding that could become fix-eligible. A repository's attribution.yaml or attribution.local.yaml overrides it. |
-| `accuracy_nomination_passes` | number, *min 1* | *(none)* | Nomination dispatches per run. Empty: 2. A repository's attribution.yaml or attribution.local.yaml overrides it. |
+| `judge_samples` | number, *min 1* | *(none)* | Blind judges per candidate. Default 1 under standard, 3 under strict. Floor 3 for fix-eligible edits and relay-eligible restated-fact findings, including under light. Off skips judges. A repository's attribution.yaml or attribution.local.yaml overrides it. |
+| `accuracy_nomination_passes` | number, *min 1* | *(none)* | Nomination dispatches per run. Empty: 1 (set 2 for high-recall sweeps). A repository's attribution.yaml or attribution.local.yaml overrides it. |
 | `accuracy_judge_lens_diversity` | boolean | *(none)* | Give each judge a different lens. Empty: true. A repository's attribution.yaml or attribution.local.yaml overrides it. |
 | `accuracy_review_agents` | number, *min 0* | *(none)* | Adversarial reviewers per copy-rubric STANDS verdict, 0 for none. Empty: 1. A repository's attribution.yaml or attribution.local.yaml overrides it. |
 | `accuracy_deep_research_on_exhaustion` | boolean | *(none)* | Let a budget-exhausted candidate escalate to /discovery:research when that plugin is installed. Empty: false. A repository's attribution.yaml or attribution.local.yaml overrides it. |

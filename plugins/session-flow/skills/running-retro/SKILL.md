@@ -195,18 +195,7 @@ the user picks:
   it takes no arguments and performs no actions, so it informs the drafting rather than doing it.)
 - **Nothing actionable** → say so and continue the task.
 
-## Post-checkpoint checklist
-
-Tick each in the response so the exit shape is verifiable:
-
-- [ ] Subjective-state note written before delegating (step 1)
-- [ ] Analysis delegated to a fresh subagent with resolved absolute inputs (step 2-3)
-- [ ] **Redaction swept the subagent findings and the ledger append** (both hops. Step 3 and step 4)
-- [ ] Findings appended to this session's single ledger file (located by `session_id` match, not a
-  new per-checkpoint file; self-ignore guard verified on the first memory-tier write)
-- [ ] `plugin_usage` stamped into the ledger frontmatter, or the failed stamp noted (step 4)
-- [ ] Routes offered, nothing auto-applied, no `CLAUDE.md`, rule or memory file written even when
-  asked (step 5); the task continues in this same session
+Verify the exit shape against the ledger file, `stamp_plugin_usage.py` output, and the routes offered rather than ticking a prose checklist in the reply.
 
 ## Cadence
 

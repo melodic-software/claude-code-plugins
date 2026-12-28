@@ -7,7 +7,7 @@ action.
 ## Admission test (advisory)
 
 This section is the one statement of the test: callers hand decisions here instead of carrying a
-copy ([Composition](../SKILL.md#composition)), and `audit` checks records against it.
+copy ([Related](../SKILL.md#related)), and `audit` checks records against it.
 
 A decision earns a record only when all three parts hold:
 

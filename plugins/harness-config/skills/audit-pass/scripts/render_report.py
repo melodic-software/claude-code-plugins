@@ -177,10 +177,8 @@ for key, label in TIERS:
             out.append("")
     out.append("")
 
-for key in ORDER:
-    out.append(f"## {key.capitalize()}")
-    out.append("")
-    rows: list[Any] = sections.get(key) or []
+
+def render_rows(rows: list[Any]) -> None:
     if not rows:
         out.append("none")
     else:
@@ -191,6 +189,28 @@ for key in ORDER:
             else:
                 out.append(f"- {text(row)}")
     out.append("")
+
+
+for key in ORDER:
+    out.extend([f"## {key.capitalize()}", ""])
+    render_rows(sections.get(key) or [])
+
+checks: dict[str, Any] = doc.get("crossLaneChecks") or {}
+out.extend(["## Cross-lane checks", ""])
+out.append(
+    "- `unreadableCheckStatus`: "
+    + code(checks.get("unreadableCheckStatus", "not-evaluated"))
+)
+out.append("")
+for key in (
+    "overlaps",
+    "suppressionContradictions",
+    "unreadableMismatches",
+    "unreadableUnchecked",
+    "splitGroups",
+):
+    out.extend([f"### {key}", ""])
+    render_rows(checks.get(key) or [])
 
 with report_path.open("w", encoding="utf-8") as fh:
     fh.write("\n".join(out).rstrip("\n") + "\n")

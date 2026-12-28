@@ -361,9 +361,8 @@ Per file, worst-first:
    tell), and never collapse when the survivors would not entail the deleted items. Fewer
    parallel items is also less to maintain. Then run the guide's **voice pass** (its "Adding
    voice" section) on the file's authored-register prose: README narrative, changelog
-   rationale, design tradeoffs; never operative instructions or reference tables. Close each
-   file with the guide's self-audit pass ("what still makes this read machine-written?")
-   before handing it to verification.
+   rationale, design tradeoffs; never operative instructions or reference tables. Hand the file
+   straight to step 2 verification without an author-context self-audit pass.
 2. **Verify** with a fresh-context semantic-diff subagent: hand it the before/after pair,
    blind to the rewrite rationale, with audit step 3's data rule pasted verbatim for both texts
    (it names such text in its reply); it flags SEMANTIC LOSS (a qualifier, threshold, or claim

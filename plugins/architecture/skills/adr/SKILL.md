@@ -102,16 +102,6 @@ and offer the repository's own observed shape, or the bundled template, instead.
   and nothing is written until the human chooses
 - **Reading planning artifacts.** Callers pass the decision in; this skill does not open them
 
-## Composition
-
-| When | Then | How |
-|------|------|-----|
-| An interview or a plan close-out resolves a decision over a weighed alternative | Invoked from `/planning:interview` (if enabled) or `/planning:plan close-out` (if enabled) | The caller passes the decision, its rationale and the alternatives; the admission test in `record` lives here, not at the caller |
-| `remove-comments` deletes a comment giving the reason for one of the repository's own decisions | Invoked from `/code-tidying:remove-comments` (if enabled) in an interactive run | The caller passes the decision and the alternative the comment names; the admission test decides |
-| The decision is about what a domain term means, not why the system is built a way | `/domain-driven-design:ubiquitous-language curate` (if enabled) owns that | A term's definition goes in the glossary; the reason behind a rule goes here |
-| A design handoff lists ADR candidates | Invoked from `/planning:design-handoff` (if enabled) | One invocation per candidate; the offer never blocks the handoff |
-| A scan needs to read existing records | `/architecture:improve` reads the same ladder | Both skills load the plugin's shared discovery reference; neither carries a second copy |
-
 ## Next
 
 - A decision was recorded and the work still needs a plan: /planning:plan.
@@ -126,6 +116,7 @@ The action files write the plugin's root directory as `<plugin-root>`, which is
 ## Related
 
 - Decision defines a domain term rather than system structure: /domain-driven-design:ubiquitous-language.
+- Callers that invoke this skill for ADR recording or scanning: `/planning:interview` (if enabled), `/planning:plan close-out` (if enabled), `/planning:design-handoff` (if enabled), `/code-tidying:remove-comments` (if enabled), and `/architecture:improve`.
 
 ## Gotchas
 

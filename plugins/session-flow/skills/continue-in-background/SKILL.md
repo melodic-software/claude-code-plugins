@@ -87,17 +87,7 @@ New session, not a fork ([settings and provider](https://code.claude.com/docs/en
 - **Model & effort not inherited:** pass explicit `--model` / `--effort` when needed. For resumed verify or any unattended task, read [choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level) ([set the effort level](https://code.claude.com/docs/en/model-config#set-the-effort-level)), pick the matching level (lowercase letters only; code/verify floor is **never below `medium`** per "Effort floor" in the marketplace repository's `docs/plugin-philosophy.md`; skip non-effort rows), pass `--effort "<level>"`, and quote the matched use. If the page is unreadable, say so, omit `--effort`, and state it starts at default.
 - **Permission mode** is always set to `auto` at launch; **directory settings** load normally.
 
-## Post-launch enforcement checklist
-
-Tick in the response (alongside the engine doc's save-point items):
-
-- [ ] Explicit user intent verified (absent -> save-point + `/clear`-then-paste, no launch)
-- [ ] Position panel emitted ahead of rails prompt (or units-unresolved line) and excluded from `/goal` payload; purpose applied per engine doc and never embedded in launch command
-- [ ] Worktree claims handed over before `check-enter` (or none held)
-- [ ] Dirty-tree gate run (not on a successful desktop start): `git rev-parse --is-inside-work-tree`, `-uall` when `true`, `worktree.bgIsolation` checked files-only; non-clean / unknown -> no launch + `/clear`-then-paste
-- [ ] Completion condition settled (active goal -> `/goal clear` advised; drafted -> confirmed; none -> no launch)
-- [ ] Launch executed (not on a successful desktop start): `claude --bg --name ... --permission-mode auto`, validated/counted payload, `--effort` for verify/unattended, denial statement + full `sessionId` from `claude agents --json --all`, or desktop/`--cloud` variant rules, else fallback to `/clear`-then-paste
-- [ ] **Execution stops here**: no monitoring, babysitting, or new work items
+Deterministic validation (`save_point.py validate`, dirty-tree check, and the returned `sessionId` or fallback rails prompt) proves the exit shape; do not echo a ticked prose checklist in the reply.
 
 ## Boundary, native Claude Code surfaces
 

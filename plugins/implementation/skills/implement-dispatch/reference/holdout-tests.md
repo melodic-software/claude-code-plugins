@@ -18,7 +18,8 @@ Code best-practices page offers one Claude writing tests and another writing cod
 The cost is measured in one study only. ImpossibleBench, on benchmark tasks, reports that hiding
 tests during implementation cut cheating to near zero but also degraded legitimate performance,
 while read-only tests kept performance and stopped test edits but not special-casing. The
-read-only half is the default fence (SKILL.md, Dispatch cadence item 1.13). This file is the hidden
+read-only half is the default fence in SKILL.md brief item 1.8 (Sanctioned test/check edits & review criteria)
+and the agent contract in `implementer.md` / `scoped-implementer.md`. This file is the hidden
 half, and it inherits the measured trade-off, so a plan turns it on where gaming is the bigger risk:
 an unattended run, a phase whose acceptance criteria are executable, a behavior a worker could
 special-case.
@@ -91,8 +92,7 @@ special-case.
    it, and logs it as assumed with that source. Flags that only the runner's documentation supplies
    do not qualify. When the runner or those flags do not resolve, leave the option off for the
    phase, log a `DEVIATIONS.md` discovery, and report it unresolved. A runner configuration or test setup file the phase
-   diff adds or changes without sanction is a verifier FAIL under the rule SKILL.md, Dispatch
-   cadence item 1.13, quotes; a sanctioned one is still a finding. The throwaway worktree is not
+   diff adds or changes without sanction is a verifier FAIL under the existing test/check-file fence (SKILL.md, brief item 1.8); a sanctioned one is still a finding. The throwaway worktree is not
    holdout-only: SKILL.md, Phase boundaries, creates it whenever the phase diff touches a test or
    check file, so the verifier can re-run the check with those paths restored from base.
 
@@ -110,4 +110,4 @@ special-case.
    `DEVIATIONS.md` entry. A disputed reading of a criterion is a human-decision entry, and Major
    divergence still stops the run.
 7. **After `[DONE]`.** The tests may be promoted into the repository's suite in a test-only commit.
-   From then on they are existing tests, read-only to later phases' workers under item 1.13.
+   From then on they are existing tests, read-only to later phases' workers under brief item 1.8.

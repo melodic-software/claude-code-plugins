@@ -118,10 +118,13 @@ start at step 1.
    ([`artifact-protocol.md`](../../../reference/artifact-protocol.md)), then create it and touch its
    `.research-dispatch` baseline with the command in SKILL.md ("Pre-dispatch envelope and
    baseline").
-4. **Launch** `Workflow({ name: "discovery:research-sweep", args: { question, angles, sources, roles, maxConcurrent, artifactPath } })`.
+4. **Launch** `Workflow({ name: "discovery:research-sweep", args: { question, angles, sources, roles, verification, maxConcurrent, artifactPath } })`.
    `question` is the resolved topic and is the only required key. `angles` are optional search
    angles; the default runs official docs first, then vendor blogs, practitioners, and issues and
-   changelogs. `sources` are optional seed URLs, read first. `maxConcurrent` is an optional wave
+   changelogs. `sources` are optional seed URLs, read first. `verification` is the resolved level
+   from `bash "<plugin-root>/lib/read-verification.sh" --plugin discovery --skill research`
+   (`standard` runs 1 independent skeptic per load-bearing claim; `strict` runs 3; `skeptics`
+   optionally overrides the panel count). `maxConcurrent` is an optional wave
    size, clamped to 1-16 by the workflow script itself, default 4. The clamp is this plugin's own
    cap; the runtime's concurrency limit for workflow agents is
    [workflows: behavior and limits](https://code.claude.com/docs/en/workflows#behavior-and-limits)'s
@@ -184,7 +187,9 @@ So for **every** dispatched run, one per topic on the N-topic path, once on a si
 this session runs SKILL.md's post-dispatch acceptance gate, then dispatches the sibling verifier
 against the artifact on disk, applies project fit, and writes both results back into that
 artifact's index **before** surfacing anything. An engine earns no weaker boundary than a
-subagent. The verifier is `discovery:research-verifier`; its dispatch, the `verification:` write-back and the `skipped (cost)` path
+subagent: after `research-sweep`, the sibling verifier still grades the synthesized artifact's
+uncovered rows (4, 7, 12, and 14) without re-running claim-level counter-evidence searches already
+performed by the workflow's skeptic phase. The verifier is `discovery:research-verifier`; its dispatch, the `verification:` write-back and the `skipped (cost)` path
 are the verifier block in SKILL.md. On the N-topic path the synthesized root index also goes to a fresh verifier for every verifier-owned row, the accepted-claim count included,
 before it is surfaced, per [dispatch.md](dispatch.md)'s [acceptance-gate](dispatch.md#the-acceptance-gate-why-it-grades-the-slice-path-not-the-payload) fan-out section. A root that adds no claims
 of its own and cites by ID takes no verifier: the restatement check, run on it with `--sub-slice`

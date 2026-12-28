@@ -101,19 +101,15 @@ has delivered the optional half and dropped the required one; the operator is le
 reports success. The failure shape is in `context/gotchas.md`. Until the rails prompt is in the
 response, the save-point does not exist and STOP has not been reached.
 
-**Mandatory STOP gate (walk every box):**
-
-- [ ] Path chosen (full, prompt-only, or the tracker short form) per the engine doc
-- [ ] Copy/paste resume prompt emitted between two dashed rails (engine doc, "Emit the copy/paste
-  resume prompt"), the box that is never satisfied by having written the file; on the tracker
-  short form, its two lines stand in for the railed prompt
-- [ ] Delivery shown to the user. A new local session gets one terminal launch command. An ordinary resume gets the `/clear`-then-paste instruction.
-- [ ] **STOP.** No further work items, no next phase, no follow-on skill, no commit/push. The
-  session ends as far as the task is concerned. Reachable only once the box above is genuinely
-  ticked, never as the act that replaces it. The one exception to "no commit" is the opt-in
-  `chore(wip):` commit in "WIP commit on an explicit pause" below, made before the save-point is
-  written and never pushed. An `amend` for an event that lands after emit ("Late events after
-  emit" below) is not further work: it repairs the save-point. A forked side task skips this box
+**Mandatory STOP boundary:** Choose the path (full, prompt-only, or the tracker short form) per the
+engine doc, emit the copy/paste resume prompt between two dashed rails (or the tracker short form's
+two lines; writing the file alone never satisfies this), show the delivery instruction (one terminal
+launch command for a new local session, or `/clear`-then-paste for an ordinary resume), and then
+**STOP**: no further work items, no next phase, no follow-on skill, and no commit/push (except the
+opt-in `chore(wip):` commit made before the save-point under "WIP commit on an explicit pause" and
+never pushed, or an `amend` under "Late events after emit"). A forked side task skips stopping.
+Do not tick a prose checklist in the reply; `save_point.py validate` and the emitted railed prompt
+are the verification.
 
 **Not authorization to continue (these all stop):**
 

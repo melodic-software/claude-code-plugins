@@ -15,13 +15,13 @@ gates, the discipline list, and the outcome-gate table. This file is Phase 0 thr
 
 The last column is literally named `Done` and holds `[ ]` or `[x]`, not `Status`, not `DONE`, not prose. Each row carries a **per-item depth criterion fixed at enumeration time** ("its `frontmatter` section read end to end", not "researched"). Mark a row only when its own criterion is met. Narrowing is legitimate, quiet narrowing is not. Full recipe, why a criterion written afterwards drifts, and the exhaustive-surface table: the discipline file's "Corpus enumeration".
 
-## Phase 1: Broad Research (3+ queries, 3+ tool types)
+## Phase 1: Broad Research (outcome-driven)
 
 Cast a wide net. Objective: establish the initial evidence base and identify what we don't know yet. Survey the landscape before spending depth on any single source.
 
 At `low` the skill's Effort table caps this phase and puts a named artifact or folder ahead of any web query.
 
-**Launch ≥3 queries across ≥3 source categories in parallel**. Official docs, upstream source + releases, package registry, spec/standard, AI-synthesis (discovery only, never a terminal source), community corroborators. Take stock of what is actually connected this session and map the categories onto it; never hard-depend on one server. The category table, the two standing preferences, and why category diversity is the mechanism rather than a quota: [`source-categories.md`](source-categories.md).
+**Launch parallel initial queries across the source categories that directly ground the topic** (official docs, upstream source + releases, package registry, spec/standard, AI-synthesis for discovery only, community corroborators). Take stock of what is actually connected this session and map the categories onto it; never pad secondary tools for a quota or hard-depend on one server. The category table, the two standing preferences, and why category diversity is the mechanism rather than a quota: [`source-categories.md`](source-categories.md).
 
 ### Phase 1 output. Write this list before composing any Phase 2 query
 
@@ -30,11 +30,11 @@ Write the analysis block before composing any Phase 2 query. Phase 2 queries are
 - **Leading hypothesis**. What the evidence points toward
 - **Gaps** (numbered). Each claim not yet at HIGH (criterion 7) or still below the criterion-4 floor of ≥1 primary (Tier 0/1) + `research_corroborators` (default 2) independent corroborators, plus any open question. Every numbered gap earns a Phase 2 query, the gap count sets the Phase 2 query count
 - **Conflicts** (numbered). Disagreements between sources; each earns a resolving Phase 2 query
-- **Tool-diversity audit**, distinct tool types used; if <3, this phase failed, re-run before proceeding
+- **Source-pool audit**, independent source pools reached; if claims still lack independent corroborators, queue targeted Phase 2 queries rather than padding tool types
 - **Recency status**. Upstream changelog/release fetched? If not, queue for Phase 2
 - **Falsification candidate**, the most load-bearing claim that, if wrong, invalidates the rest. That's the Phase 2 falsification target
 
-Phase 2 is not "launch 3 queries". It is "close every numbered gap + conflict above, plus the one falsification query." If that totals 6, run 6.
+Phase 2 is not a fixed query quota. It is "close every numbered gap + conflict above, plus the one falsification query." If that totals 6, run 6; if 1 gap remains, run 2.
 
 ## Phase 2: Targeted + Falsification (one query per Phase 1 gap/conflict + 1 mandatory falsification)
 
@@ -55,11 +55,11 @@ Objective: fill gaps, resolve conflicts, strengthen low-confidence claims, and a
 
 **Analyze the Phase 1 and Phase 2 results together before any Phase 3 query.** Update the gap/conflict list. Identify Phase 3 sources (preferred-source authors or the tool-ecosystem fallback if no author covers the domain).
 
-## Phase 3: Preferred Sources or Tool-Ecosystem Fallback (3+ queries)
+## Phase 3: Preferred Sources or Tool-Ecosystem Fallback (when gaps or corroborators remain)
 
-Objective: cross-reference findings against trusted thought leaders or upstream maintainers.
+Objective: cross-reference findings against trusted thought leaders or upstream maintainers when primary sources or corroborators still have open gaps.
 
-**Path A, a preferred-source roster exists.** If the consuming project maintains one (trusted authors/domains in its `CLAUDE.md`, rules, or docs), identify 3+ relevant entries and launch 3+ queries using those author names as search qualifiers.
+**Path A, a preferred-source roster exists.** If the consuming project maintains one (trusted authors/domains in its `CLAUDE.md`, rules, or docs), identify relevant entries and query those author names as search qualifiers for the remaining gaps.
 
 **Path B. No roster, or no listed author covers the domain (typical for tool-ecosystem topics).** Cite all three:
 

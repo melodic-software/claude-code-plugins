@@ -215,5 +215,7 @@ A partial marking says the run stopped; it does not put an artifact on disk. Tha
 writes its index skeleton early, with `Run status: in progress` as the
 first non-blank line after the level-1 title heading (the first line starting with a single `#`
 and a space, outside a code fence), and its sidecars as they settle; the
-gate reads only that slot, so a quoted marker elsewhere in the index never counts. The agent
-still emits `status: truncated` with a partial payload before its budget runs out.
+gate reads only that slot, so a quoted marker elsewhere in the index never counts. A turn-limit stop
+leaves the marker in progress, possibly without a payload.
+The worker emits one payload on return. It sets `status: truncated` only for blocked input,
+missing preload or an explicit stop.

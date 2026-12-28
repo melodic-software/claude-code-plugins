@@ -177,14 +177,14 @@ test("green on the first run: one runner, no fixers, zero rounds", async () => {
   );
 });
 
-test("green after one round: fixers, a re-run and the single final verifier (no intermediate LLM check)", async () => {
+test("green after one round: fixers, a re-run and the single weakening verifier by default (no redundant command re-run)", async () => {
   const { result, calls } = await run({ command: "npm test" }, makeReply(TWO_FILES));
   assert.equal(result.green, true);
   assert.equal(result.rounds, 1);
   assert.equal(result.stoppedBecause, "green");
   assert.deepEqual(
     calls.map((c) => c.opts.label),
-    ["run:0", "fix:1:1", "fix:1:2", "run:1", "verify"],
+    ["run:0", "fix:1:1", "fix:1:2", "run:1", "verify:weakening"],
   );
   assert.equal(result.changes.length, 1);
   assert.equal(result.changes[0].failuresBefore, 2);
@@ -257,7 +257,7 @@ test("non-green stops after fixer dispatch still run the cumulative-diff weakeni
 
 test("a final verifier that sees red turns the result red", async () => {
   const { result } = await run(
-    { command: "npm test" },
+    { command: "npm test", finalVerify: true },
     makeReply(TWO_FILES, { verify: { passed: false, weakened: [] } }),
   );
   assert.equal(result.green, false);
@@ -267,7 +267,7 @@ test("a final verifier that sees red turns the result red", async () => {
 test("a final verifier that finds weakening turns the result red and flags it", async () => {
   const w = [{ file: "a.test.js", kind: "skipped test", evidence: "+it.skip(" }];
   const { result } = await run(
-    { command: "npm test" },
+    { command: "npm test", finalVerify: true },
     makeReply(TWO_FILES, { verify: { passed: true, weakened: w } }),
   );
   assert.equal(result.green, false);
@@ -343,7 +343,7 @@ test("maxRounds is clamped to 1-5 and defaults to 3", async () => {
 });
 
 test("the fixer and final verify prompts forbid weakening tests and name testing:test-value", async () => {
-  const { calls } = await run({ command: "npm test" }, makeReply(TWO_FILES));
+  const { calls } = await run({ command: "npm test", finalVerify: true }, makeReply(TWO_FILES));
   const fixer = one(calls, "fix:1:1").prompt;
   assert.match(fixer, /Never weaken a test/);
   assert.match(fixer, /do not delete, skip/);
@@ -396,7 +396,7 @@ test("every fixer returning null still re-runs and the no-progress stop catches 
 
 test("a null fixer before a green re-run still gets the final verifier", async () => {
   const { result, calls } = await run(
-    { command: "x" },
+    { command: "x", finalVerify: true },
     makeReply([red(fail("a.test.js")), GREEN], { "fix:1:1": null }),
   );
   assert.deepEqual(
@@ -407,7 +407,7 @@ test("a null fixer before a green re-run still gets the final verifier", async (
 });
 
 test("final verify counts untracked files and judges their content", async () => {
-  const { calls } = await run({ command: "x" }, makeReply(TWO_FILES));
+  const { calls } = await run({ command: "x", finalVerify: true }, makeReply(TWO_FILES));
   assert.match(one(calls, "verify").prompt, /git ls-files --others --exclude-standard/);
   assert.match(one(calls, "verify").prompt, /Read each untracked file in full/);
 });
@@ -514,7 +514,7 @@ test("a fixer that needs an editable in-scope file gets it next round without a 
     const { result, calls } = await run({ command: "x" }, makeReply(runs, { "fix:1:1": ask }));
     assert.deepEqual(
       calls.map((c) => c.opts.label),
-      ["run:0", "fix:1:1", "git:1", "fix:2:1", "run:2", "verify"],
+      ["run:0", "fix:1:1", "git:1", "fix:2:1", "run:2", "verify:weakening"],
     );
     assert.deepEqual(allowed(one(calls, "fix:2:1").prompt), ["src/a.js", "test/a.test.js"]);
     assert.deepEqual(result.changes[0].widened, ["src/a.js"]);
@@ -727,12 +727,17 @@ test("a moved HEAD stops the run", async () => {
   assert.equal(result.green, false);
 });
 
-test("the final verifier's tree is judged too", async () => {
-  const v = { passed: true, weakened: [], head: SHA, changedFiles: ["a.test.js", "Makefile"] };
-  const { result } = await run({ command: "x" }, makeReply(TWO_FILES, { verify: v }));
-  assert.equal(result.green, false);
-  assert.equal(result.stoppedBecause, "outside-edit");
-});
+for (const label of ["verify", "verify:weakening"]) {
+  test(`${label} catches an outside edit missed by the re-run`, async () => {
+    const tree = { weakened: [], head: SHA, changedFiles: ["a.test.js", "Makefile"] };
+    const finalVerify = label === "verify";
+    const reply = makeReply(TWO_FILES, { [label]: finalVerify ? { ...tree, passed: true } : tree });
+    const { result } = await run({ command: "x", finalVerify }, reply);
+    assert.equal(result.green, false);
+    assert.equal(result.stoppedBecause, "outside-edit");
+    assert.deepEqual(result.outsideEdits, ["Makefile"]);
+  });
+}
 
 test("re-run still checks the tree when every fixer reports no changed file", async () => {
   const none = { status: "not-fixed", rootCause: "r", filesChanged: [] };
@@ -742,7 +747,7 @@ test("re-run still checks the tree when every fixer reports no changed file", as
   );
   assert.deepEqual(
     calls.map((c) => c.opts.label),
-    ["run:0", "fix:1:1", "fix:1:2", "run:1", "verify"],
+    ["run:0", "fix:1:1", "fix:1:2", "run:1", "verify:weakening"],
   );
 });
 
@@ -756,7 +761,7 @@ test("a red first run with no commit id stops before any fixer", async () => {
 });
 
 test("final verify diffs against the starting commit and fixers are barred from git writes", async () => {
-  const { calls } = await run({ command: "x" }, makeReply(TWO_FILES));
+  const { calls } = await run({ command: "x", finalVerify: true }, makeReply(TWO_FILES));
   assert.ok(one(calls, "verify").prompt.includes("git diff " + SHA));
   assert.match(one(calls, "fix:1:1").prompt, /Run no git command that writes/);
 });
@@ -785,7 +790,10 @@ test("a run that claims passed but lists failures is red", async () => {
 });
 
 test("frontier session: fixers on opus at medium; runner and final verifier keep their single variants", async () => {
-  const { calls } = await run({ command: "x", roles: FRONTIER_ROLES }, makeReply(TWO_FILES));
+  const { calls } = await run(
+    { command: "x", roles: FRONTIER_ROLES, finalVerify: true },
+    makeReply(TWO_FILES),
+  );
   for (const c of by(calls, "fix:")) {
     assert.equal(c.opts.model, "opus", c.opts.label);
     assert.equal(c.opts.effort, "medium", c.opts.label);
@@ -807,7 +815,7 @@ test("non-frontier session: fixers omit model and keep explicit effort", async (
 });
 
 test("session model unknown (no roles passed): fixers get opus and the fallback is logged", async () => {
-  const { calls, logs } = await run({ command: "x" }, makeReply(TWO_FILES));
+  const { calls, logs } = await run({ command: "x", finalVerify: true }, makeReply(TWO_FILES));
   const fixers = by(calls, "fix:");
   assert.ok(fixers.length > 0);
   for (const c of fixers) assert.equal(c.opts.model, "opus");
@@ -852,18 +860,30 @@ test("command and failure text reach prompts inside a fence they cannot close", 
 
 const TEST_AND_SRC = [red(fail("a.test.js", 1, ["src/a.js"])), GREEN];
 const sawBoth = { passed: true, weakened: [], head: SHA, changedFiles: ["a.test.js", "src/a.js"] };
-const runWithBase = (base) =>
+const runWithBase = (base, finalVerify = true) =>
   run(
-    { command: "x" },
+    { command: "x", finalVerify },
     makeReply(TEST_AND_SRC, {
       verify: sawBoth,
+      "verify:weakening": { weakened: [], head: SHA, changedFiles: sawBoth.changedFiles },
       "run:base": { changedFiles: sawBoth.changedFiles, ...base },
     }),
   );
 
+test("a test edit found by verify:weakening escalates on a red base re-run", async () => {
+  const { result, calls } = await runWithBase(red(fail("a.test.js")), false);
+  assert.equal(result.green, false);
+  assert.equal(result.stoppedBecause, "green-needs-test-edits");
+  assert.deepEqual(result.testEdits, ["a.test.js"]);
+  assert.deepEqual(calls.map((c) => c.opts.label).slice(-2), ["verify:weakening", "run:base"]);
+});
+
 test("a green run with no test file changed runs no base re-run", async () => {
   const v = { ...sawBoth, changedFiles: ["src/a.js"] };
-  const { result, calls } = await run({ command: "x" }, makeReply(TEST_AND_SRC, { verify: v }));
+  const { result, calls } = await run(
+    { command: "x", finalVerify: true },
+    makeReply(TEST_AND_SRC, { verify: v }),
+  );
   assert.equal(result.green, true);
   assert.deepEqual(result.testEdits, []);
   assert.equal(result.baseRerun, null);
@@ -911,7 +931,7 @@ test("snapshot, fixture and runner config files count as test edits; source file
   const failures = fail("a.test.js", 1, files);
   const v = { ...sawBoth, changedFiles: files };
   const { result } = await run(
-    { command: "x" },
+    { command: "x", finalVerify: true },
     makeReply([red(failures), GREEN], { verify: v, "run:base": { ...GREEN, changedFiles: files } }),
   );
   assert.deepEqual(result.testEdits, [
@@ -967,7 +987,10 @@ test("a base re-run whose tests ran and failed is not an environment failure", a
 });
 
 test("the base re-run links the main tree's ignored dependency directories", async () => {
-  const { calls } = await run({ command: "x" }, makeReply(TEST_AND_SRC, { verify: sawBoth }));
+  const { calls } = await run(
+    { command: "x", finalVerify: true },
+    makeReply(TEST_AND_SRC, { verify: sawBoth }),
+  );
   const c = one(calls, "run:base");
   assert.match(c.prompt, /git ls-files --others --ignored --exclude-standard --directory/);
   assert.match(c.prompt, /ln -s/);

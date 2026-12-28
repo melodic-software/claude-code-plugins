@@ -11,8 +11,10 @@ Dispatch each via `Agent(instruction-placement:placement-reviewer)`, which restr
 tools to `Read`, `Grep`, and `Glob` only. Never fall back to another agent type: if
 `instruction-placement:placement-reviewer` cannot be dispatched, leave the finding `pending` and
 report the block.
-When the reviewer will run on `claude-opus-5-5`, pass `effort: high` on the `Agent` call; otherwise
-omit `effort` so the agent's `medium` pin applies.
+Omit `effort` on the `Agent` call so the reviewer keeps its `medium` frontmatter pin; pass
+per-call `effort: high` only when dispatching on an older or weaker model tier where decline-guard
+evaluation under-performs at `medium` (current frontier-class models calibrated at `medium` hold
+zero decline-guard false-accepts).
 
 The brief carries exactly one finding: its repository and `IP-<n>`, the full record as the
 artifact holds it, the run's quote-check result for each record its `Mechanics` field names, and

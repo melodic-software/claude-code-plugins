@@ -195,7 +195,8 @@ lane = bad("lane")
 att = {"lane": lane, "ordinal": 1}
 site = {"surface": bad("surface"), "anchor": bad("anchor")}
 rows = [
-    {"record": "terminator", "attempt": att, "state": "complete", "inventory": [{bad("key"): bad("value")}]},
+    {"record": "terminator", "attempt": att, "state": "complete", "inventory": [{bad("key"): bad("value")}],
+     "suppressed": [{"finding_id": bad("id")}]},
     {"record": "finding", "attempt": att, "severity": bad("severity"), "finding_id": bad("id"), "group": bad("group"),
      "prose": " ", "detail": bad("detail"), "identity": {"check": bad("check"), "claim": bad("claim"), "sites": [site]}},
 ]
@@ -221,6 +222,8 @@ done
 for NAME in key value surface anchor check claim id group detail P1; do
   assert_contains "a row value or name is one line of code: $NAME" "$HOSTILE" "$(in_code "$NAME")"
 done
+assert_contains "the contradicted id is escaped in cross-lane checks" \
+  "$(sed -n '/^## Cross-lane checks$/,$p' <<<"$HOSTILE")" "$(in_code id)"
 # shellcheck disable=SC2001  # false-positive: a pattern with a repeat, which ${var//} cannot match
 assert_eq "no value anywhere holds a live image" "0" "$(sed 's/`[^`]*`//g' <<<"$HOSTILE" | grep -cF '![')"
 assert_eq "nor adds a heading to a list item" "0" "$(grep -cE '^ *- #' <<<"$HOSTILE")"
@@ -342,5 +345,65 @@ assert_exit "assemble with no partial exits 2" 2 "$rc"
 rc=0
 run --help >/dev/null 2>&1 || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
+
+CROSS_DIR="$TEST_TMPDIR/cross-lane"
+mkdir -p "$CROSS_DIR"
+cat >"$CROSS_DIR/findings.partial.1.jsonl" <<'EOF'
+{"record":"finding","attempt":{"lane":"lane-a","ordinal":1},"tier":"derived","severity":"warn","finding_id/v1":"fid-overlap-1","group":"grp-shared","identity":{"check":"a:c1","claim":"claim-1","sites":[{"surface":"CLAUDE.md","anchor/v1":"L10"}]}}
+{"record":"finding","attempt":{"lane":"lane-b","ordinal":1},"tier":"judged","severity":"warn","finding_id/v1":"fid-overlap-2","group":"grp-shared","identity":{"check":"b:c2","claim":"claim-2","sites":[{"surface":"CLAUDE.md","anchor/v1":"L10"}]}}
+{"record":"terminator","attempt":{"lane":"lane-a","ordinal":1},"state":"complete","verification":"verified","inventory":[{"surface":"CLAUDE.md"},{"surface":"blocked.md"}],"suppressed":[{"finding_id/v1":"fid-overlap-2","disposition":"SAME, UNCHANGED"},{"finding_id/v1":"fid-overlap-1","disposition":"personal-only, not applied","layer":"personal"},{"finding_id/v1":"fid-overlap-1","applied":false},{"finding_id/v1":"fid-overlap-1","disposition":"malformed"}],"skipped":[{"surface":"blocked.md","reason":"unreadable file"}]}
+{"record":"terminator","attempt":{"lane":"lane-b","ordinal":1},"state":"complete","verification":"verified","inventory":[],"suppressed":[],"skipped":[{"surface":"CLAUDE.md","reason":"unreadable file"}]}
+EOF
+run assemble --run-dir "$CROSS_DIR" >/dev/null 2>&1
+assert_eq "crossLaneChecks detects same-site cross-lane overlap" "1" \
+  "$(json_eval "$CROSS_DIR/findings.json" 'len(d["crossLaneChecks"]["overlaps"])')"
+assert_eq "crossLaneChecks detects only enacted suppression contradiction" "1 fid-overlap-2" \
+  "$(json_eval "$CROSS_DIR/findings.json" 'len(d["crossLaneChecks"]["suppressionContradictions"]),d["crossLaneChecks"]["suppressionContradictions"][0]["finding_id"]')"
+assert_eq "crossLaneChecks detects only cross-lane unreadable surface mismatch" "1 CLAUDE.md" \
+  "$(json_eval "$CROSS_DIR/findings.json" 'len(d["crossLaneChecks"]["unreadableMismatches"]),d["crossLaneChecks"]["unreadableMismatches"][0]["surface"]')"
+assert_eq "crossLaneChecks detects split group across lanes" "grp-shared" \
+  "$(json_eval "$CROSS_DIR/findings.json" 'd["crossLaneChecks"]["splitGroups"][0]["group"]')"
+
+CROSS_REPORT=$(cat "$CROSS_DIR/report.md")
+assert_contains "the report includes cross-lane checks" "$CROSS_REPORT" "## Cross-lane checks"
+assert_contains "the report names the lane that read the skipped surface" "$CROSS_REPORT" "\`readable_in\`: \`['lane-a']\`"
+assert_contains "an empty overlap list renders as none" "$REPORT" $'### overlaps\n\nnone'
+
+READ_DIR="$TEST_TMPDIR/read-evidence"
+mkdir -p "$READ_DIR"
+PARTIAL="$READ_DIR/findings.partial.1.jsonl"
+cat >"$PARTIAL" <<'EOF'
+{"record":"terminator","attempt":["a",1],"inventory":[{"surface":"CLAUDE.md"}],"skipped":[{"surface":"CLAUDE.md","reason":"unreadable"}]}
+EOF
+read_checks() {
+  run assemble --run-dir "$READ_DIR" >/dev/null || return 1
+  json_eval "$READ_DIR/findings.json" 'd["crossLaneChecks"]["unreadableCheckStatus"],len(d["crossLaneChecks"]["unreadableMismatches"]),d["crossLaneChecks"]["unreadableUnchecked"]'
+}
+assert_eq "one lane's inventory is no evidence of a read" "evaluated 0 []" "$(read_checks)"
+PERM_DIR="$TEST_TMPDIR/perm-denied"
+mkdir -p "$PERM_DIR"
+cat >"$PERM_DIR/findings.partial.1.jsonl" <<'EOF'
+{"record":"terminator","attempt":["lane-a",1],"read":["CLAUDE.md"],"skipped":[]}
+{"record":"terminator","attempt":["lane-b",1],"read":[],"skipped":[{"surface":"CLAUDE.md","reason":"Permission denied (EACCES)"}]}
+{"record":"terminator","attempt":["lane-c",1],"read":[],"skipped":[{"surface":"CLAUDE.md","reason":"class 2 exclusion"}]}
+EOF
+run assemble --run-dir "$PERM_DIR" >/dev/null
+assert_eq "Permission denied skip triggers unreadableMismatches while scope exclusion does not" "1 lane-b" \
+  "$(json_eval "$PERM_DIR/findings.json" 'len(d["crossLaneChecks"]["unreadableMismatches"]),d["crossLaneChecks"]["unreadableMismatches"][0]["lane"]')"
+for field in read scanned checked; do
+  printf '{"record":"terminator","attempt":["%s",1],"%s":["CLAUDE.md"]}\n' "$field" "$field" >>"$PARTIAL"
+done
+assert_eq "zero-finding lanes can confirm a mismatch" "evaluated 1 []" "$(read_checks)"
+assert_eq "each explicit read spelling identifies the actual readers" "checked read scanned" \
+  "$(json_eval "$READ_DIR/findings.json" '" ".join(d["crossLaneChecks"]["unreadableMismatches"][0]["readable_in"])')"
+cat >>"$PARTIAL" <<'EOF'
+{"record":"terminator","attempt":["read",2],"inventory":["CLAUDE.md"]}
+{"record":"terminator","attempt":["scanned",2],"scanned":[]}
+{"record":"terminator","attempt":["checked",2],"checked":["CLAUDE.md"],"skipped":[{"path":"CLAUDE.md","reason":"excluded"}]}
+EOF
+assert_eq "missing read evidence on the winning attempt requires verification" "not-evaluated 0 ['CLAUDE.md']" "$(read_checks)"
+assert_contains "the report shows incomplete evaluation" "$(cat "$READ_DIR/report.md")" "not-evaluated"
+printf '%s\n' '{"record":"terminator","attempt":["read",3],"read":[]}' >>"$PARTIAL"
+assert_eq "explicit empty lists and own skips rule out a read" "evaluated 0 []" "$(read_checks)"
 
 report_and_exit

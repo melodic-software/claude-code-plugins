@@ -136,8 +136,10 @@ Config locations across all plugins: [config locations](reference/config-locatio
 
 `verification` (`off | light | standard | strict`, default `light`) and `verification_skills`
 (per-skill levels; an entry beats `verification`) set whether `/testing:cleanup`'s Cannot-fail-only mode
-dispatches its fresh-context skeptic and whether `/testing:fix-failing` runs the `fix-until-green`
-final verifier: under `light` and `off` neither runs, and cleanup deletes nothing.
+dispatches its fresh-context skeptic (skipped under `light` and `off`, where cleanup deletes nothing)
+and whether `/testing:fix-failing` runs the `fix-until-green` final command re-run (`finalVerify`):
+only `strict` runs the final command re-run, while `standard`, `light`, and `off` skip it (the
+cumulative-diff weakening review and the base re-run still run at every level).
 Both keys
 are read from `docs/conventions/testing.yaml` on the default branch only, through
 `lib/read-verification.sh`; levels are in the marketplace's

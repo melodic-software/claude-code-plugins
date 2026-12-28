@@ -43,14 +43,14 @@
     "observer_enabled": {
       "type": "boolean",
       "title": "Session observer",
-      "description": "Watches interactive sessions for process mistakes: live checks write findings to the running-retro ledger and show them above the prompt, and each session start analyzes ended sessions that got none. Off by default. See reference/observer.md.",
+      "description": "Watches interactive sessions for process mistakes. Live checks need a trigger option such as observer_step_check (all off by default); ended sessions without live checks go to catch-up analysis (observer_analysis_enabled, billed). Off by default. See reference/observer.md.",
       "default": false
     },
     "observer_step_check": {
       "type": "boolean",
       "title": "Observer step checks",
-      "description": "While the observer is on, runs a live check every observer_step_every model steps of a long turn: a no-tools fork of the main conversation that reports at most one process fault. On by default. Each check bills the session's account; its usage is recorded.",
-      "default": true
+      "description": "While the observer is on, runs a live no-tools conversation fork every observer_step_every model steps of a long turn, reporting at most one process fault. Off by default to avoid mid-turn fork cost. Each check bills the session's account; usage is recorded.",
+      "default": false
     },
     "observer_turn_end_check": {
       "type": "boolean",

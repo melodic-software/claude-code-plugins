@@ -106,7 +106,7 @@ test('pointers with no fetchable URL return no-sources and name the unread sourc
 
 test('frontier session: every reader, finder and skeptic is a fan-out on opus, fetchers on sonnet; judges at high effort', async () => {
   const { calls } = await run({ mode: 'repo', targets: TARGETS, roles: FRONTIER_ROLES })
-  assert.ok(by(calls, 'read:').length === 2 && by(calls, 'find:').length === 2 && by(calls, 'skeptic:').length === 3)
+  assert.ok(by(calls, 'read:').length === 2 && by(calls, 'find:').length === 2 && by(calls, 'skeptic:').length === 1)
   assert.equal(by(calls, 'fetch:').length, 10, 'one fetcher per default upstream page')
   for (const c of calls) {
     assert.equal(c.opts.model, modelFor(c), c.opts.label)
@@ -266,7 +266,12 @@ test('repo findings dedup by file, line and kind across areas', async () => {
   ] })
   assert.equal(result.confirmed.length, 1)
   assert.deepEqual(result.confirmed[0].areas, ['one', 'two'])
-  assert.equal(by(calls, 'skeptic:').length, 3, 'one batch, one panel')
+  assert.equal(by(calls, 'skeptic:').length, 1, 'one batch, single skeptic under standard')
+  const strict = await run({ mode: 'repo', verification: 'strict', targets: [
+    { area: 'one', files: ['docs/a.md'] },
+    { area: 'two', files: ['docs/a.md'] },
+  ] })
+  assert.equal(by(strict.calls, 'skeptic:').length, 3, 'one batch, three-skeptic panel under strict')
 })
 
 test('repeat findings in one area dedup; defaults rows dedup by owner and key and drop invented keys', async () => {
@@ -303,7 +308,7 @@ function panelReply(verdictsFor, correctionFor = () => undefined) {
 }
 
 test('a majority refutation kills a finding; a split panel leaves it unverified', async () => {
-  const { result } = await run({ mode: 'repo', targets: TARGETS }, {
+  const { result } = await run({ mode: 'repo', targets: TARGETS, skeptics: 3 }, {
     reply: panelReply((k, f) => (f.file === 'docs/a.md' ? (k === 1 ? 'upheld' : 'refuted')
       : f.file === 'docs/b.md' ? ['upheld', 'refuted', 'unverifiable'][k - 1] : 'upheld')),
   })
@@ -314,7 +319,7 @@ test('a majority refutation kills a finding; a split panel leaves it unverified'
 })
 
 test('a null skeptic counts as unverified and is named in nulls', async () => {
-  const { result } = await run({ mode: 'repo', targets: [{ area: 'a', files: ['docs/a.md'] }] }, {
+  const { result } = await run({ mode: 'repo', targets: [{ area: 'a', files: ['docs/a.md'] }], skeptics: 3 }, {
     reply: (p, o, d) => (o.label === 'skeptic:1:1' || o.label === 'skeptic:1:2' ? null : d(p, o)),
   })
   assert.equal(result.confirmed.length, 0)
@@ -363,7 +368,7 @@ test('a current row without vetted evidence is unverified, not current', async (
 })
 
 test('a defaults row an upholding skeptic corrected is unverified and kept out of the diff', async () => {
-  const { result } = await run({ pointers: POINTERS }, {
+  const { result } = await run({ pointers: POINTERS, skeptics: 3 }, {
     reply: panelReply((k) => 'upheld', (k) => (k === 2 ? 'xhigh' : undefined)),
   })
   assert.equal(result.confirmed.length, 0)
@@ -481,7 +486,7 @@ test('a pointer that does not state its value is reported unsupported and the di
       ? { rows: [{ key: 'roles.worker.effort', verdict: 'unsupported', evidenceUrl: MC, evidence: 'q', reason: 'the section names no level for this' }] }
       : d(p, o)),
   })
-  assert.equal(by(calls, 'skeptic:').length, 3, 'an unsupported finding goes to the skeptic panel')
+  assert.equal(by(calls, 'skeptic:').length, 1, 'an unsupported finding goes to the skeptic')
   assert.deepEqual(result.confirmed.map(f => [f.key, f.verdict, f.proposed]), [['roles.worker.effort', 'unsupported', 'medium']])
   assert.doesNotMatch(result.diff, /\+roles\.worker\.effort:/, 'the value itself is unchanged')
   assert.match(result.diff, /-roles\.worker\.basis_effort: upstream\n\+roles\.worker\.basis_effort: judgment\n\+roles\.worker\.reason_effort: /)

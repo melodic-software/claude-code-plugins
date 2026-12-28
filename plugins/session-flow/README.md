@@ -315,17 +315,19 @@ tracker filing is offered not automatic, the session is never scored, and it is 
 /session-flow:running-retro phase-3    # same, naming the ledger topic slug
 ```
 
-**Session observer.** With `observer_enabled` on, session-flow watches each session without being
-asked. Its hooks module runs a live check every `observer_step_every` model steps (default 6) of a long turn (and, when
-`observer_turn_end_check` is on, at the end of each tool-using turn): a no-tools fork of the main
+**Session observer.** With `observer_enabled` on, session-flow watches sessions without being
+asked. Live mid-turn checks require enabling a trigger option such as `observer_step_check` (every
+`observer_step_every` model steps, default 6) or `observer_turn_end_check` (end of each tool-using
+turn); all live triggers default to off to avoid automatic mid-turn fork cost. When a live trigger
+is enabled, its hooks module runs a no-tools fork of the main
 conversation that reports at most one process fault tied to a written rule or owner decision, with
 the session text that shows it quoted as evidence; a finding with no evidence is dropped. A
 finding goes to this session's running-retro ledger and to one row above the prompt, marked
 `urgent` or `minor` when its route is `now` or `digest`, where `5` sends it to Claude, `6` notes it,
 `7` disputes it, `8` shows why and `9` dismisses it. A finding already sent or queued shows as a
 receipt with only `6` Not relevant, `8` Details and `9` Dismiss, which clears it without marking it not relevant. At each session
-start an async (`"async": true`, background catch-up for ended sessions) SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
-no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
+start an async (`"async": true`, background catch-up for ended sessions, controlled by `observer_analysis_enabled`) SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
+no live checks (including interactive sessions run with live triggers off and headless lanes). The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
 Mechanism, cost and config: `reference/observer.md` and `reference/observer-analysis.md`; prerequisites: `/session-flow:setup`.
 
@@ -587,7 +589,7 @@ night start, report-by times, days off, watched folders and orchestrator posture
 | Key | Default | Effect |
 |---|---|---|
 | `observer_enabled` | `false` | Turns on the live checks and the catch-up. Off = installing the plugin changes nothing. |
-| `observer_step_check` | `true` | Live check every `observer_step_every` model steps of a turn. |
+| `observer_step_check` | `false` | Live check every `observer_step_every` model steps of a turn; off by default to avoid mid-turn fork cost. |
 | `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn; off for its measured cost (see `reference/observer.md`, "Cost"). |
 | `observer_analysis_enabled` | `true` | Run the catch-up for ended sessions with no live checks. Off = no catch-up; live checks unaffected. |
 | `observer_analysis_model` | see options reference | Catch-up analysis model, chosen for faithful findings; with effort, the dominant cost lever. |
@@ -692,8 +694,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `observer_enabled` | boolean | `false` | Watches interactive sessions for process mistakes: live checks write findings to the running-retro ledger and show them above the prompt, and each session start analyzes ended sessions that got none. Off by default. See reference/observer.md. |
-| `observer_step_check` | boolean | `true` | While the observer is on, runs a live check every observer_step_every model steps of a long turn: a no-tools fork of the main conversation that reports at most one process fault. On by default. Each check bills the session's account; its usage is recorded. |
+| `observer_enabled` | boolean | `false` | Watches interactive sessions for process mistakes. Live checks need a trigger option such as observer_step_check (all off by default); ended sessions without live checks go to catch-up analysis (observer_analysis_enabled, billed). Off by default. See reference/observer.md. |
+| `observer_step_check` | boolean | `false` | While the observer is on, runs a live no-tools conversation fork every observer_step_every model steps of a long turn, reporting at most one process fault. Off by default to avoid mid-turn fork cost. Each check bills the session's account; usage is recorded. |
 | `observer_turn_end_check` | boolean | `false` | While the observer is on, also checks at the end of each turn that ran tools, most turns of a working session. Off by default for its measured cost: median 7.5 s and mean 413k cache-read tokens per check, 17.5% of turn-end checks stale; checks per hour unmeasured. See reference/observer.md. |
 | `observer_step_every` | number, *min 1* | `6` | Model steps between live step checks; default 6. |
 | `observer_auto_send` | boolean | `false` | Deliver live-check findings to the agent without pressing Send: mid-turn as a reminder on its next request, while idle as one observer turn. Idle delivery needs the turn-end check on. Off by default; see reference/observer.md. |
