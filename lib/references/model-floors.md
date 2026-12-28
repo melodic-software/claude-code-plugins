@@ -14,7 +14,7 @@ models, so it passes `model: opus` in every session.
 |---|---|
 | `plugin-quality:auditor` | `/plugin-quality:audit` step 2 |
 | `planning:upload-reader` | `/planning:interview`'s shared lane, Trust section |
-| `review:brief-reviewer` | `/review:merge-risk`, when its caller names no model; `/review:fanout`'s default mode, on every slice; `tier2Route` in the `/review:fanout-sweep` workflow, which raises any model below `opus` |
+| `review:brief-reviewer` | `/review:merge-risk`, when its caller names no model; `/review:fanout`'s default mode, on every slice; `tier2Route` in `plugins/review/workflows/fanout-sweep.js`, which raises any model below `opus` |
 | `review:doc-drift-detector` | `tier2Route`, the same way |
 | `review:ci-log-auditor` | Its definition, which pins `model: opus`: it reads untrusted CI logs with Bash, and no skill dispatches it, so no site can hold the floor |
 
