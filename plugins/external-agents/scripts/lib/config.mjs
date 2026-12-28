@@ -10,6 +10,7 @@ import {
   readOperatorOptions,
   resolveInstall,
 } from "../../lib/plugin-options.mjs";
+import { runGit, withoutRepositoryOverrides } from "./git.mjs";
 
 export const pluginRoot = join(
   dirname(realpathSync.native(fileURLToPath(import.meta.url))),
@@ -30,17 +31,7 @@ const OPERATOR_ONLY = new Map([
 const UNVERIFIED = "cannot verify that the settings file is untracked";
 
 function trackedFiles(dir, gitDir, path) {
-  const git = (...args) =>
-    spawnSync(
-      "git",
-      ["-C", dir, "--git-dir", gitDir, "--work-tree", dir, "--literal-pathspecs", ...args],
-      {
-        cwd: pluginRoot,
-        env: { ...process.env, GIT_INDEX_FILE: undefined },
-        encoding: "utf8",
-        windowsHide: true,
-      },
-    );
+  const git = (...args) => runGit(dir, ["--git-dir", gitDir, "--work-tree", dir, ...args]);
   const file = relative(dir, path);
   const result = git("ls-files", "--with-tree=HEAD", "--", file);
   if (result.error || result.status !== 128) return result;
@@ -99,32 +90,21 @@ function resolveFutureDirectory(dir) {
 
 const overlaps = (left, right) => contains(left, right) || contains(right, left);
 
-function holdsExecutable(root, executable) {
-  return [
-    dirname(executable),
-    realpathSync.native(dirname(executable)),
-    dirname(realpathSync.native(executable)),
-  ].some((dir) => contains(root, dir));
-}
-
-export function binaryWorkspaceProblem(workspace, executable) {
+export function binaryWorkspaceProblem(workspace, executable, addDirs = []) {
   if (!isAbsolute(executable)) return "the CLI executable path is not absolute";
   try {
-    return workspace.some((dir) => holdsExecutable(realpathSync.native(dir), executable))
-      ? "the workspace contains the CLI executable or its link. Choose an installation outside the workspace, or run from another directory"
+    const folder = dirname(executable);
+    const folders = [folder, realpathSync.native(folder), dirname(realpathSync.native(executable))];
+    const holdsExecutable = (root) => folders.some((dir) => contains(root, dir));
+    if (workspace.some((dir) => holdsExecutable(realpathSync.native(dir))))
+      return "the workspace contains the CLI executable or its link. Choose an installation outside the workspace, or run from another directory";
+    const extra = addDirs.find(holdsExecutable);
+    return extra
+      ? `--add-dir ${JSON.stringify(extra)} contains the CLI executable or its link. Choose a separate directory for writes`
       : null;
   } catch {
     return "cannot verify that the workspace is separate from the CLI executable";
   }
-}
-
-export function binaryWriteProblem(workspace, addDirs, executable) {
-  const problem = binaryWorkspaceProblem(workspace, executable);
-  if (problem) return problem;
-  const extra = addDirs.find((dir) => holdsExecutable(dir, executable));
-  return extra
-    ? `--add-dir ${JSON.stringify(extra)} contains the CLI executable or its link. Choose a separate directory for writes`
-    : null;
 }
 
 export const repoConfigDirs = (workspace, prefix) =>
@@ -142,11 +122,7 @@ function linkedPaths(path, seen = new Set()) {
   return seen;
 }
 
-const WITHOUT_REPOSITORY_HOOK = ["-c", "core.fsmonitor=false"];
 const STATUS_ARGS = [
-  ...WITHOUT_REPOSITORY_HOOK,
-  "--no-optional-locks",
-  "--literal-pathspecs",
   "status",
   "--porcelain=v1",
   "-z",
@@ -155,28 +131,81 @@ const STATUS_ARGS = [
   "--ignore-submodules=none",
   "--",
 ];
+const MAX_CAUSE_LENGTH = 200;
 
-function uncommittedFile(path) {
-  const result = spawnSync("git", ["-C", dirname(path), ...STATUS_ARGS, basename(path)], {
-    cwd: pluginRoot,
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  if (result.error || result.status !== 0) throw new Error("git status failed");
-  return result.stdout.split("\0")[0].slice("XY ".length);
+function firstLine(text) {
+  const lines = text.trim().split(/[\r\n]+/);
+  const line = lines.find((entry) => entry.startsWith("fatal:")) ?? lines[0];
+  return line.replace(/\p{Cc}/gu, " ").slice(0, MAX_CAUSE_LENGTH);
 }
+
+function gitFailure(path, { error, stderr, status }) {
+  const cause = error?.message ?? (firstLine(stderr) || `exit ${status}`);
+  return new Error(`${cause}, in ${JSON.stringify(path)}`);
+}
+
+function topLevelOf(dir) {
+  const result = runGit(dir, ["rev-parse", "--show-toplevel"]);
+  if (result.error || result.status !== 0) throw gitFailure(dir, result);
+  return realpathSync.native(result.stdout.replace(/\r?\n$/, ""));
+}
+
+function pathspecsByRepository(configDirs) {
+  const repositories = new Map();
+  const topLevels = new Map();
+  const topLevel = (dir) => {
+    if (!topLevels.has(dir)) topLevels.set(dir, topLevelOf(dir));
+    return topLevels.get(dir);
+  };
+  const add = (path, dir, workspaceRoot) => {
+    const root = topLevel(dir);
+    if (!contains(root, path))
+      throw new Error(`${JSON.stringify(path)} is outside its Git work tree`);
+    const pathspecs = repositories.get(root) ?? new Set();
+    repositories.set(root, pathspecs);
+    const pathspec = relative(root, path).split(sep).join("/") || ".";
+    if (pathspecs.has(pathspec)) return;
+    pathspecs.add(pathspec);
+    const mustBeCommittedInWorkspace = root !== workspaceRoot && contains(workspaceRoot, root);
+    if (mustBeCommittedInWorkspace) add(root, dirname(root), workspaceRoot);
+  };
+  const seen = new Set();
+  for (const configDir of configDirs) {
+    const parent = realpathSync.native(dirname(configDir));
+    const entry = join(parent, basename(configDir));
+    const workspaceRoot = topLevel(parent);
+    add(entry, parent, workspaceRoot);
+    for (const path of linkedPaths(entry, seen))
+      add(path, statSync(path).isDirectory() ? path : dirname(path), workspaceRoot);
+  }
+  return repositories;
+}
+
+function firstUncommitted(configDirs) {
+  for (const [root, pathspecs] of pathspecsByRepository(configDirs)) {
+    const result = runGit(root, [...STATUS_ARGS, ...pathspecs]);
+    const [entry] = (result.stdout ?? "").split("\0");
+    if (entry) return { code: entry.slice(0, 2), file: join(root, entry.slice("XY ".length)) };
+    if (result.error || result.status !== 0) throw gitFailure(root, result);
+  }
+  return null;
+}
+
+const UNCOMMITTED_STATES = {
+  "??": { state: "untracked", fix: "Commit it, stash it with git stash push -u, or remove it" },
+  "!!": { state: "ignored", fix: "Commit it with git add -f, or remove it" },
+};
+const MODIFIED = { state: "modified", fix: "Commit, stash or restore it" };
 
 export function repoConfigProblem(workspace, prefixes = []) {
   for (const prefix of prefixes) {
-    for (const dir of repoConfigDirs(workspace, prefix)) {
-      try {
-        const own = join(realpathSync.native(dirname(dir)), basename(dir));
-        const file = [...new Set([own, ...linkedPaths(own)])].map(uncommittedFile).find(Boolean);
-        if (file)
-          return `the workspace has uncommitted configuration in ${prefix} (${JSON.stringify(file)}), and the CLI can load hooks and MCP servers from there. Commit, stash or remove untracked, ignored and modified files, then run again`;
-      } catch {
-        return `cannot verify that the configuration in ${prefix} is committed, and the CLI can load hooks and MCP servers from there. Remove it, or run from a Git repository where it is committed`;
-      }
+    try {
+      const found = firstUncommitted(repoConfigDirs(workspace, prefix));
+      if (!found) continue;
+      const { state, fix } = UNCOMMITTED_STATES[found.code] ?? MODIFIED;
+      return `the workspace has uncommitted configuration in ${prefix} (${state}: ${JSON.stringify(found.file)}), and the CLI can load hooks and MCP servers from there. ${fix}, then run again`;
+    } catch (error) {
+      return `cannot verify that the configuration in ${prefix} is committed (${firstLine(error.message)}), and the CLI can load hooks and MCP servers from there. Fix the cause, or remove the configuration. It must be committed in a Git repository`;
     }
   }
   return null;
@@ -292,6 +321,7 @@ export function conventionHome(
 ) {
   const done = spawnSync("bash", [helper, "--root", projectRoot], {
     cwd: pluginRoot,
+    env: withoutRepositoryOverrides(),
     encoding: "utf8",
     timeout: 15_000,
     windowsHide: true,

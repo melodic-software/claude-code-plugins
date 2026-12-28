@@ -53,6 +53,12 @@ describe("workspace containment of the CLI executable", () => {
   test("a relative path is a problem", () => {
     assert.match(binaryWorkspaceProblem(workspace, "codex"), /absolute/);
   });
+
+  test("an executable inside an added directory is a problem", () => {
+    const executable = join(outside, "codex");
+    writeFileSync(executable, "");
+    assert.match(binaryWorkspaceProblem(workspace, executable, [outside]), /^--add-dir/);
+  });
 });
 
 describe("config", () => {

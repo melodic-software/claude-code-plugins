@@ -546,6 +546,17 @@ describe("a workspace executable on PATH", () => {
       assert.equal(got.code, 0, got.stdout);
       assert.equal(got.job.argv[0], join(outside(w, "system"), cli.name));
     });
+
+    test(`${cli.name}: usage reports a refused executable as unavailable JSON with exit 2`, async () => {
+      const w = world(answers);
+      gitRepo(w.cwd);
+      const got = await usage(lookup(w, cli, plantFile));
+      const { status: state, reason } = JSON.parse(got.stdout);
+      assert.equal(got.code, 2);
+      assert.equal(state, "unavailable");
+      assert.match(reason, /^the workspace contains the CLI executable or its link\./);
+      assert.deepEqual(w.calls(), []);
+    });
   }
 });
 
@@ -615,8 +626,33 @@ describe("uncommitted repo-local agent configuration", () => {
       put(w, "shared/planted", "planted");
     },
   };
-  const refusal = ({ config }) =>
-    new RegExp(`${folderOf({ config }).replace(".", "\\.")}/.*Commit, stash or remove`);
+  const refusal = (cli) =>
+    new RegExp(`uncommitted configuration in ${folderOf(cli).replace(".", "\\.")}/ \\(`);
+  const separateRepo = (w, files) => {
+    const cwd = join(dirname(w.cwd), "separate");
+    mkdirSync(cwd);
+    gitRepo(cwd, files);
+    return { cwd };
+  };
+  const linkedToRepoRoot = (w, cli) => {
+    const separate = separateRepo(w, { "hooks.json": "{}" });
+    gitRepo(w.cwd);
+    linkIn(w, separate.cwd, folderOf(cli));
+    commitAll(w);
+    return separate;
+  };
+  async function withGitEnv(vars, act) {
+    const before = Object.keys(vars).map((name) => [name, process.env[name]]);
+    Object.assign(process.env, vars);
+    try {
+      return await act();
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  }
   const inDocs = (w, cli) => optsFor(w, cli, { cwd: join(w.cwd, "docs", "conventions") });
 
   for (const cli of PRODUCTS) {
@@ -643,7 +679,11 @@ describe("uncommitted repo-local agent configuration", () => {
       const w = world(answers);
       put(w, cli.config, "planted");
       for (const name of ["an investigation", "a write task"])
-        refusedBeforeStart(w, await LAUNCHES[name](optsFor(w, cli)), /cannot verify.*committed/);
+        refusedBeforeStart(
+          w,
+          await LAUNCHES[name](optsFor(w, cli)),
+          /cannot verify.*committed \(fatal: not a git repository/,
+        );
     });
 
     test(`${cli.name}: committed configuration runs read-only without a notice`, async () => {
@@ -663,6 +703,108 @@ describe("uncommitted repo-local agent configuration", () => {
       commitAll(w);
       const got = await LAUNCHES["an investigation"](optsFor(w, cli));
       assert.equal(got.code, 0, got.stdout);
+    });
+
+    test(
+      `${cli.name}: a committed link to the root of a clean separate checkout runs`,
+      posixOnly,
+      async () => {
+        const w = world(answers);
+        linkedToRepoRoot(w, cli);
+        const got = await LAUNCHES["an investigation"](inDocs(w, cli));
+        assert.equal(got.code, 0, got.stdout);
+      },
+    );
+
+    for (const [state, dirty] of [
+      ["untracked", "planted"],
+      ["modified", "hooks.json"],
+    ])
+      test(
+        `${cli.name}: a committed link to a separate checkout with ${state} files is refused`,
+        posixOnly,
+        async () => {
+          const w = world(answers);
+          const separate = linkedToRepoRoot(w, cli);
+          put(separate, dirty, "changed");
+          const got = await LAUNCHES["an investigation"](inDocs(w, cli));
+          refusedBeforeStart(w, got, refusal(cli));
+          const file = join(realpathSync.native(separate.cwd), dirty);
+          assert.ok(got.stdout.includes(`(${state}: ${JSON.stringify(file)})`), got.stdout);
+        },
+      );
+
+    test(`${cli.name}: a repository planted as the configuration folder is refused`, async () => {
+      const w = world(answers);
+      gitRepo(w.cwd);
+      const planted = { cwd: join(w.cwd, folderOf(cli)) };
+      mkdirSync(planted.cwd);
+      gitRepo(planted.cwd, { "hooks.json": "{}" });
+      refusedBeforeStart(w, await LAUNCHES["an investigation"](inDocs(w, cli)), refusal(cli));
+    });
+
+    for (const target of ["shared", "shared/hooks.json"])
+      test(
+        `${cli.name}: a committed link to ${target} in a planted repository is refused`,
+        posixOnly,
+        async () => {
+          const w = world(answers);
+          gitRepo(w.cwd);
+          linkIn(w, join("..", target), join(folderOf(cli), "linked"));
+          commitAll(w);
+          mkdirSync(join(w.cwd, "shared"));
+          gitRepo(join(w.cwd, "shared"), { "hooks.json": "{}" });
+          refusedBeforeStart(w, await LAUNCHES["an investigation"](inDocs(w, cli)), refusal(cli));
+        },
+      );
+
+    test(`${cli.name}: inherited Git variables neither break nor bypass the check`, async () => {
+      const w = world(answers);
+      gitRepo(w.cwd, committed(cli));
+      const decoy = separateRepo(w, { ...committed(cli), [cli.config]: "planted" });
+      const overrides = [
+        { GIT_INDEX_FILE: join(w.dataDir, "no-such-index") },
+        { GIT_DIR: join(decoy.cwd, ".git") },
+        { GIT_DIR: join(decoy.cwd, ".git"), GIT_WORK_TREE: w.cwd },
+      ];
+      const launch = () => LAUNCHES["an investigation"](inDocs(w, cli));
+      for (const vars of overrides) {
+        const got = await withGitEnv(vars, launch);
+        assert.equal(got.code, 0, `${Object.keys(vars)}: ${got.stdout}`);
+      }
+      put(w, cli.config, "planted");
+      const started = w.calls().length;
+      for (const vars of overrides) {
+        const got = await withGitEnv(vars, launch);
+        assert.equal(got.code, 2, `${Object.keys(vars)}: ${got.stdout}`);
+        assert.match(got.stdout, refusal(cli));
+      }
+      assert.equal(w.calls().length, started, "the CLI is never started");
+    });
+
+    test(`${cli.name}: the refusal keeps repeated spaces in a file name`, async () => {
+      const w = world(answers);
+      gitRepo(w.cwd);
+      put(w, join(folderOf(cli), "team  defaults.toml"), "planted");
+      const got = await LAUNCHES["an investigation"](optsFor(w, cli));
+      refusedBeforeStart(w, got, /team {2}defaults\.toml"/);
+    });
+
+    test(`${cli.name}: the remedy fits the state of the file`, async () => {
+      const remedies = {
+        "untracked beside committed files": /\(untracked: .*git stash push -u/,
+        modified: /\(modified: .*Commit, stash or restore it/,
+      };
+      for (const [state, remedy] of Object.entries(remedies)) {
+        const w = world(answers);
+        STATES[state](w, cli);
+        refusedBeforeStart(w, await LAUNCHES["an investigation"](inDocs(w, cli)), remedy);
+      }
+      const w = world(answers);
+      gitRepo(w.cwd, { ".gitignore": `${folderOf(cli)}/\n` });
+      put(w, cli.config, "planted");
+      const got = await LAUNCHES["an investigation"](inDocs(w, cli));
+      refusedBeforeStart(w, got, /\(ignored: .*git add -f/);
     });
 
     test(`${cli.name}: a dirty repository without configuration runs read-only`, async () => {

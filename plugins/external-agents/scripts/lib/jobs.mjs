@@ -1,9 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-import { pluginRoot } from "./config.mjs";
+import { gitOutput } from "./git.mjs";
 import { readState, writeState } from "./state-file.mjs";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
@@ -20,16 +19,12 @@ const jobsDir = (dataDir, key) => {
 };
 
 export function repoKey(cwd) {
-  let common;
-  try {
-    common = execFileSync(
-      "git",
-      ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], cwd: pluginRoot },
-    ).trim();
-  } catch {
-    return "no-repo";
-  }
+  const common = gitOutput(cwd, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ])?.trim();
+  if (!common) return "no-repo";
   const absolute = isAbsolute(common) ? common : join(cwd, common);
   const real = realpathSync.native(absolute);
   return createHash("sha256")
