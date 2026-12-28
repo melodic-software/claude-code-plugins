@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.6.1] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `skills/implement-dispatch/reference/non-interactive-divergence.md`.
+
 ## [1.6.0] - 2026-12-28
 
 ### Changed

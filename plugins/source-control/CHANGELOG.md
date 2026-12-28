@@ -3,6 +3,19 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.1.2] - 2026-12-28
+
+### Changed
+
+- The pointer to the lane outcome contract names its JSON schema.
+
+### Fixed
+
+- Compare the recorded commit of shared files when checking whether the merge policy code changed.
+- Branch cleanup keeps a branch that a rebase or bisect in another worktree still uses, and writes a recovery ref (kept 90 days by default) before it deletes a branch whose remote is gone.
+
+- `babysit-prs` sends a Dependabot update to review when the policy lists `*` for its ecosystem and folder, and matches .NET SDK updates to their `dotnet-sdk` entries. It could merge both on a green check alone.
+
 ## [23.1.1] - 2026-12-28
 
 ### Changed

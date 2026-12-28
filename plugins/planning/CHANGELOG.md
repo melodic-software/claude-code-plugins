@@ -3,6 +3,16 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.14.0] - 2026-12-28
+
+### Added
+
+- Shared interviews can serve a live prototype on a dedicated sandbox domain through a separate named Cloudflare tunnel. Quick Tunnels remain the default.
+
+### Fixed
+
+- The live prototype watcher and session restart close a tunnel if its port now serves a session control listener or belongs to the interview.
+
 ## [8.13.0] - 2026-12-28
 
 ### Changed
