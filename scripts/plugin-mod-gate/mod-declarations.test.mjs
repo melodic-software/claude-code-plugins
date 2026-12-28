@@ -745,18 +745,20 @@ describe("git-subdir pins", () => {
 });
 
 describe("git-subdir pins in a check-affected.sh --uncommitted snapshot", () => {
-  const CLI_RUNTIME_FILES = [
-    CLI,
-    "scripts/plugin-mod-gate/mod-declarations.mjs",
-    "scripts/plugin-mod-gate/mod-policy.mjs",
-    "scripts/plugin-mod-gate/plugin-files.mjs",
-    "scripts/plugin-bundles/adapters.ts",
-    "scripts/plugin-bundles/assembler.ts",
-    "scripts/plugin-bundles/bundle-manifest.ts",
-    "scripts/plugin-bundles/package.json",
-  ];
+  const RUNTIME_IMPORT =
+    /^(?:import|export)\s+(?!type\b)(?:[^"';]*?\bfrom\s+)?["'](\.{1,2}\/[^"']+)["']/gm;
+  const runtimeFilesOf = (entry) => {
+    const files = new Set([entry]);
+    for (const file of files) {
+      const source = readFileSync(join(repositoryRoot, file), "utf8");
+      for (const [, specifier] of source.matchAll(RUNTIME_IMPORT))
+        files.add(join(dirname(file), specifier));
+    }
+    return files;
+  };
+  const gateFiles = runtimeFilesOf(CLI);
   const withGate = (checkout) => {
-    for (const file of CLI_RUNTIME_FILES) {
+    for (const file of gateFiles) {
       const target = join(checkout, file);
       mkdirSync(dirname(target), { recursive: true });
       copyFileSync(join(repositoryRoot, file), target);
