@@ -39,16 +39,15 @@ What the environment has to provide for the fleet's repositories:
   `DOTNET_FALLBACK_VERSIONS` and `NODE_FALLBACK_VERSION` in
   [`setup.sh`](https://github.com/melodic-software/standards/blob/main/components/cloud-environment/setup.sh).
   A pin replaces its fallback for the cache build rather than adding to it.
-- **Python 3.14**: claude-code-plugins pins it in `.python-version`, and
-  claude-code-proxy and dotfiles declare `requires-python = ">=3.14"` in `pyproject.toml`. See
-  the caveat below.
+- **Python 3.14** is pinned in this repo's `.python-version`. The dotfiles
+  repo declares `requires-python = ">=3.14"` in `pyproject.toml`. See the
+  caveat below.
 - **Go**, at the version in ci-runner's `go.mod`. The image's Go plus the module `toolchain`
   mechanism covers this.
 - **PowerShell** (`pwsh`), installed by the setup script when
   [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) lacks it.
-  Five repos carry `PSScriptAnalyzerSettings.psd1`
-  (provisioning, dotfiles, standards, claude-code-proxy, ci-workflows), and provisioning and
-  claude-code-proxy also carry Pester tests.
+  The provisioning, dotfiles, standards, and ci-workflows repos carry
+  `PSScriptAnalyzerSettings.psd1`. The provisioning repo also has Pester tests.
 
 ## Repository scope
 
@@ -180,7 +179,7 @@ session on this repo in the new environment and ask Claude to verify:
    narrower level can `403`-block the installer's redirect chain (#2654 Blocker 1), which Full
    moots. Then rebuild and re-verify. If it is already Full, the cause is not network access:
    read `/var/log/melodic-env-setup.log` for what the .NET track actually hit.
-6. Python: in a claude-code-proxy session, run `uv python install 3.14`. If the
+6. In the same claude-code-plugins session, run `uv python install 3.14`. If the
    download is `403`-blocked (release assets ride the GitHub proxy's repository scope, which
    applies at every network access level), fall back to the VM's system Python for tooling.
    `.github/requirements-ci.txt` is hash-locked with cp311 wheels so the cloud VM's system Python
