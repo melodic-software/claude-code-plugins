@@ -7,7 +7,7 @@ Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`).
 - **ADR:** [ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)
 - **Config:** [`automation.json`](../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md)
-- **`ci-workflows` modules:** [`capabilities`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/capabilities) and [`shared`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/shared) ([capability map](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-capability-map.md))
+- **`ci-workflows` modules:** [`capabilities`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/capabilities) and [`shared`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/shared) ([capability list](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/shared/kernel/capabilities.ts))
 - **Local (until Slice 4i):** [`pr-pipeline.yaml`](../../config/pr-pipeline.yaml), [`pr-pipeline.schema.json`](../../schemas/pr-pipeline/pr-pipeline.schema.json)
 
 ## Lanes
