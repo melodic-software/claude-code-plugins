@@ -75,7 +75,7 @@ test live in [triage.md](../../remove-comments/reference/triage.md).
 
 | Residue | Detection cue | Fix | In tidy-diff |
 |---|---|---|---|
-| One-call wrapper | A helper that only forwards its arguments to another function. | Inline it; extract again on a second caller or real logic to own. | pass 1 rule, when the wrapper and every caller sit in the listed lines and it is not public |
+| One-call wrapper | A helper that only forwards its arguments to another function. | Inline it; extract again when there is real logic to own. | pass 1 rule, when the wrapper and every caller sit in the listed lines and it is not public |
 | Speculative flexibility | An options object with one caller passing one value. An interface with a single implementation. Config flags for scenarios the task doesn't have. | Remove what nobody can name a use for. Keep the general contract of a unit in its shared home, even with one caller. | proposal |
 | Duplicate helper | A reimplemented formatter, validator, or permission check that already exists in the repository. | Use the existing owner of that job. | pass 1 rule (reuse), when the existing helper behaves the same for every input the listed lines pass it |
 | Unrequested compatibility shim | Deprecated aliases, re-exports, "keeping the old signature just in case" when every caller lives in this repository. | Update the callers instead. | proposal |

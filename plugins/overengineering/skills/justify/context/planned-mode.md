@@ -13,8 +13,8 @@ report's discussion; it changes no verdict, and planned mode still writes nothin
 ## The rule
 
 A mechanism that an existing control already covers, or that serves no stated requirement, is
-overengineering. An abstraction for a stated, known repetition is not, when the consuming
-repository's consolidation tests say the repetition is enough.
+overengineering. An abstraction for a named reuse is not, when the consuming repository's
+consolidation tests accept its shape or its standard shares from the first use.
 
 Read those standards where they live rather than from memory. Resolve the standards index: the
 repository's own (`docs/standards/README.md`, unless `docs/conventions/standards.yaml` sets `standards_dir`),
@@ -43,7 +43,8 @@ and its shape is namable and stable.
    - `drop: use <existing control>`: an existing control covers the same risk.
    - `drop: no stated requirement`: it serves a requirement nobody stated.
    - `needed`: it serves a stated requirement no existing control covers. An abstraction is
-     `needed` when T3 to T5 say its stated repetition is enough to extract now.
+     `needed` when its reuse is named and T3 to T5 accept its shape, even with one consumer when the
+     standard shares from the first use.
    - `unsettled: <what would settle it>`: the requirement or the coverage cannot be established.
      Attended, ask inline; unattended, report it as is.
 
