@@ -498,6 +498,13 @@ const reviewOnlyPolicy = (...entries) => ({
 });
 const listed = (policy, ref = ROOT, paths = ROOT_PATHS) => reviewOnly(policy, REPO, ref, UPDATES, paths).reasons;
 
+test("a star in reviewOnly covers every dependency of its ecosystem and folder", () => {
+  assert.deepEqual(listed(reviewOnlyPolicy({ dependency: "*" })), ["review-only:*"]);
+  for (const fields of [{ ecosystem: "pip" }, { directory: "/plugins/miro/server" }]) {
+    assert.deepEqual(listed(reviewOnlyPolicy({ dependency: "*", ...fields })), []);
+  }
+});
+
 test("a listed dependency is review-only", () => {
   const policy = reviewOnlyPolicy({}, { repository: "Melodic-Software/Claude-Code-Plugins" });
   assert.deepEqual(listed(policy), ["review-only:@anthropic-ai/claude-code"]);
@@ -509,6 +516,8 @@ test("each branch ecosystem maps to its dependabot.yml spelling", () => {
     ["npm_and_yarn", "npm"],
     ["pip", "pip"],
     ["github_actions", "github-actions"],
+    ["dotnet_sdk", "dotnet-sdk"],
+    ["go_modules", "gomod"],
   ]) {
     assert.deepEqual(listed(reviewOnlyPolicy({ ecosystem }), `dependabot/${segment}/x-1.0.1`), ["review-only:@anthropic-ai/claude-code"], segment);
   }

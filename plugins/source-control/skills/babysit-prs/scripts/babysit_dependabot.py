@@ -56,8 +56,6 @@ RED = frozenset(
 MARKER_PREFIX = "<!-- pr-unblock:review-dependency-round "
 STANDARDS_POLICY = "components/dependabot-policy/policy.json"
 POLICY_UNREADABLE = "dependabot-policy-unreadable"
-BRANCH_ECOSYSTEMS = {"npm_and_yarn": "npm", "github_actions": "github-actions"}
-_REVIEW_ONLY_KEYS = ("repository", "ecosystem", "directory", "dependency", "control")
 
 _PREFIX = re.compile(r"^[a-z]+(\([^)]*\))?!?:\s*", re.I)
 _SINGLE = re.compile(r"\bbump (\S+) from (\S+) to (\S+?)(?:\s+in\s.*)?$", re.I)
@@ -379,7 +377,7 @@ def _from_subject(message: str, update: Update) -> Update:
     return _jump_update(update.name, *jump)
 
 
-def _segment(head_ref: Any) -> str:
+def branch_ecosystem(head_ref: Any) -> str:
     found = _ECOSYSTEM.match(str(head_ref))
     return found.group(1) if found else ""
 
@@ -415,7 +413,7 @@ def classify(
     context: ClassifyContext = DEFAULT_CLASSIFY_CONTEXT,
 ) -> Classification:
     own = context.own
-    ecosystem = _segment(head_ref)
+    ecosystem = branch_ecosystem(head_ref)
     metadata = _dependabot_metadata(context.commits)
     titled = parse_title(title, body)
     reasons: list[str] = []
@@ -450,44 +448,6 @@ def classify(
         reasons.append("ci-status-red")
     return Classification(
         REVIEW if reasons else AUTO, tuple(reasons), tuple(updates), ecosystem
-    )
-
-
-def review_only(
-    policy: Any,
-    repository: str,
-    head_ref: str,
-    updates: Sequence[Update],
-    paths: Collection[str] | None,
-) -> tuple[str, ...]:
-    entries = dig(policy, "autoMerge", "reviewOnly")
-    if not isinstance(entries, list) or not all(
-        isinstance(e, dict)
-        and all(isinstance(e.get(k), str) for k in _REVIEW_ONLY_KEYS)
-        for e in entries
-    ):
-        return (POLICY_UNREADABLE,)
-    segment = _segment(head_ref)
-    ecosystem = BRANCH_ECOSYSTEMS.get(segment, segment)
-    names = {u.name for u in updates}
-    reasons: list[str] = []
-    for entry in entries:
-        reason = f"review-only:{entry['dependency']}"
-        if (
-            entry["repository"].casefold() == repository.casefold()
-            and entry["ecosystem"] == ecosystem
-            and entry["dependency"] in names
-            and (paths is None or any(_entry_covers(entry, p) for p in paths))
-            and reason not in reasons
-        ):
-            reasons.append(reason)
-    return tuple(reasons)
-
-
-def _entry_covers(entry: dict[str, str], path: str) -> bool:
-    ecosystem, directory = entry["ecosystem"], entry["directory"]
-    return _directory(path, directory) or (
-        ecosystem == "github-actions" and _actions_file(path, [(ecosystem, directory)])
     )
 
 
@@ -811,7 +771,7 @@ def glob_regex(pattern: str) -> re.Pattern[str]:
     return re.compile(f"^{out}$")
 
 
-def _directory(path: str, directory: str) -> bool:
+def in_directory(path: str, directory: str) -> bool:
     folder = posixpath.dirname(path)
     want = directory.strip("/")
     if "*" in want or "?" in want:
@@ -819,7 +779,7 @@ def _directory(path: str, directory: str) -> bool:
     return folder == want
 
 
-def _actions_file(path: str, config: Sequence[tuple[str, str]]) -> bool:
+def is_actions_file(path: str, config: Sequence[tuple[str, str]]) -> bool:
     for eco, folder in config:
         if eco != "github-actions":
             continue
@@ -828,7 +788,7 @@ def _actions_file(path: str, config: Sequence[tuple[str, str]]) -> bool:
                 path.startswith(".github/actions/") and _ACTION.match(path)
             ):
                 return True
-        elif _ACTION.match(path) and _directory(path, folder):
+        elif _ACTION.match(path) and in_directory(path, folder):
             return True
     return False
 
@@ -857,11 +817,11 @@ def content_refusal(
             manifest = any(
                 eco in MANIFESTS
                 and MANIFESTS[eco].match(name)
-                and _directory(path, folder)
+                and in_directory(path, folder)
                 for eco, folder in config
             )
             if manifest or (
-                _actions_file(path, config) and uses_only(entry.get("patch"))
+                is_actions_file(path, config) and uses_only(entry.get("patch"))
             ):
                 continue
             return f"dependabot-content:{path}"
@@ -970,7 +930,7 @@ def in_fix_scope(path: Any, config: Sequence[tuple[str, str]] | None) -> bool:
         eco in _FIX_MANIFESTS
         and _FIX_MANIFESTS[eco].fullmatch(name) is not None
         and isinstance(folder, str)
-        and _directory(text, folder)
+        and in_directory(text, folder)
         for eco, folder in config or ()
     )
 
