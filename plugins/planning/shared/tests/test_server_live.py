@@ -461,6 +461,12 @@ class TestStart(LiveCase):
 
 
 class TestControlListener(unittest.TestCase):
+    def test_control_listener_requires_both_identity_fields(self) -> None:
+        for body in (b'{"pid":1}', b'{"dataDir":"here"}'):
+            with self.subTest(body=body):
+                control, _ = self.probe("application/json", body=body)
+                self.assertFalse(control)
+
     def probe(
         self,
         content_type: str,

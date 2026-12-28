@@ -90,6 +90,13 @@ build_sync_map() {
           block_src+=("$value")
           block_patterns+=("")
           ;;
+        part-of)
+          if [[ ${#block_src[@]} -eq 0 || -z "$value" ]]; then
+            echo "error: $script --print-manifest gave a part-of row without a source or owner." >&2
+            exit 2
+          fi
+          SYNC_SCRIPT_SRC["${block_src[-1]}"]+="$value"$'\n'
+          ;;
         copy)
           if [[ ${#block_src[@]} -eq 0 ]]; then
             block_src+=("")

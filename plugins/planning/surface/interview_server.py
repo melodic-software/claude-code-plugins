@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from interview_lookup import latest_decision
@@ -52,6 +52,7 @@ from interview_store import (
 )
 from question_shape import restates, withheld
 from session_bridge import (
+    MAX_PORT,
     MAX_STREAMS,
     NO_WINDOW,
     PING_SECONDS,
@@ -138,8 +139,13 @@ DEFAULT_SETTINGS = {
     "requireDepends": False,
     "orderThreshold": 25,
 }
-SETTING_RULES = {
-    "port": ("int", 0, 65535),
+SettingRule = (
+    tuple[Literal["bool", "str"]]
+    | tuple[Literal["enum"], tuple[str, ...]]
+    | tuple[Literal["int", "num"], float, float]
+)
+SETTING_RULES: dict[str, SettingRule] = {
+    "port": ("int", 0, MAX_PORT),
     "openBrowser": ("bool",),
     "shortcuts": ("bool",),
     "undoSeconds": ("int", 0, 60),
@@ -162,30 +168,21 @@ TEAM_KEYS = set(DEFAULT_SETTINGS) - {"displayName"}
 USER_ONLY = {"browserCommand"}
 
 
-def setting_error(key, value):
-    kind, *rule = SETTING_RULES[key]
-    if kind == "bool":
-        ok = isinstance(value, bool)
-    elif kind in ("int", "num"):
-        ok = (
-            isinstance(value, int if kind == "int" else (int, float))
-            and not isinstance(value, bool)
-            and rule[0] <= value <= rule[1]
-        )
-    elif kind == "enum":
-        ok = value in rule[0]
-    else:
-        ok = isinstance(value, str) and bool(value.strip())
-    if ok:
-        return None
-    if kind in ("int", "num"):
-        noun = "an integer" if kind == "int" else "a number"
-        want = f"{noun} from {rule[0]} to {rule[1]}"
-    elif kind == "enum":
-        want = " or ".join(rule[0])
-    else:
-        want = {"bool": "true or false", "str": "a non-empty string"}[kind]
-    return f"{key} must be {want}, got {json.dumps(value)}"
+def setting_error(key: str, value: object) -> str | None:
+    match SETTING_RULES[key]:
+        case ("bool",):
+            ok, want = isinstance(value, bool), "true or false"
+        case ("enum", choices):
+            ok, want = value in choices, " or ".join(choices)
+        case (kind, low, high):
+            numeric = isinstance(value, int if kind == "int" else (int, float))
+            ok = numeric and not isinstance(value, bool) and low <= value <= high
+            noun = "an integer" if kind == "int" else "a number"
+            want = f"{noun} from {low} to {high}"
+        case ("str",):
+            ok = isinstance(value, str) and bool(value.strip())
+            want = "a non-empty string"
+    return None if ok else f"{key} must be {want}, got {json.dumps(value)}"
 
 
 def repo_root(data_dir):

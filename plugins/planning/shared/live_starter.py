@@ -1,70 +1,35 @@
 from __future__ import annotations
 
 import contextlib
-import http.client
-import json
 import shutil
 import socket
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, cast
 
 import detached
 import live_sandbox
 import liveserve
 import session
+import session_bridge as _bridge
 import share as share_cli
 import tunnel
 from session import DomainError
 
 LIVE_COPIES = "live"
 CONTROL_PING_SECONDS = 0.75
-CONTROL_PING_BYTES = 4096
 
 
-class _PingSocket(socket.socket):
-    def __init__(self) -> None:
-        super().__init__()
-        self.deadline = time.monotonic() + CONTROL_PING_SECONDS
-        self.settimeout(CONTROL_PING_SECONDS)
+class _SessionBridge(Protocol):
+    def ping(self, port: int, timeout: float) -> dict[str, Any] | None: ...
 
-    def remaining(self) -> float:
-        seconds = self.deadline - time.monotonic()
-        if seconds <= 0:
-            raise TimeoutError
-        return seconds
 
-    def recv_into(self, buffer, nbytes=0, flags=0):
-        self.settimeout(self.remaining())
-        return super().recv_into(buffer, nbytes, flags)
+session_bridge = cast(_SessionBridge, _bridge)
 
 
 def control_listener(port: int) -> bool:
-    try:
-        with _PingSocket() as sock:
-            sock.connect(("127.0.0.1", port))
-            sock.settimeout(sock.remaining())
-            sock.sendall(
-                f"GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode(
-                    "ascii"
-                )
-            )
-            with http.client.HTTPResponse(sock) as response:
-                response.begin()
-                if (
-                    response.status != 200
-                    or response.headers.get_content_type() != "application/json"
-                    or response.length is None
-                    or not 0 < response.length <= CONTROL_PING_BYTES
-                ):
-                    return False
-                body = response.read(CONTROL_PING_BYTES)
-                if response.length:
-                    return False
-                p = json.loads(body)
-    except (OSError, ValueError, RecursionError, http.client.HTTPException):
-        return False
+    p = session_bridge.ping(port, timeout=CONTROL_PING_SECONDS)
     return isinstance(p, dict) and "pid" in p and "dataDir" in p
 
 
@@ -515,6 +480,8 @@ class QuickTunnelStarter:
             if entry["status"]["url"] == rec.get("url"):
                 try:
                     self._sandbox(entry, running=rec)
+                except _SandboxTokenError as exc:
+                    self._handle_token_failure(lid, entry, exc)
                 except DomainError:
                     self.forget(lid, entry, "failed")
                 return

@@ -11,16 +11,20 @@ digest's author Q&A).
 | File | Role |
 |---|---|
 | `session_bridge.py` | The `Transport` port, the loopback adapter (`LoopbackWatcher`, `LoopbackHandler`, `start`, `serve`), the client half the app's control script runs, the channels adapter (`ChannelRelay`, `ChannelServer`) and `select_transport` |
+| `loopback_http.py` | Port validation and the bounded `/api/ping` client. One deadline covers connection, request, headers and body |
 | `watch.sh` | The watcher: long-polls `/api/wait` from a background Bash task and prints one JSON line when there are events |
 | `wake.sh` | One wake: the app's `apply` on `<data_dir>/ops.json`, then the app's `AFTER_APPLY` subcommand when its conf names one (output on stderr, exit code ignored), then `watch.sh` |
 | `test_session_bridge.py` | Tests against a toy app: port, guards, long-poll, lease, event stream, client, `watch.sh` and `wake.sh`, adapter selection, and the channel server over stdio |
+| `test_channel_relay.py` | Tests for relay shutdown, lease conflicts and channel messages |
 | `view_bridge.py` | The view app: serves a page built by `lib/view-builder.mjs --connect`, takes its actions, shows the session's replies, and lists unhandled actions as PageInput (`status`) |
 | `view-bridge.sh` | The view app's control script (`CONTROL` in its `session-bridge.conf`): runs `view_bridge.py` with the first Python on PATH that is 3.10 or later |
 | `test_view_bridge.py` | Tests for the view app on the loopback adapter, including the full `ensure-running`, `watch.sh` and `apply` loop |
 
-These are canonical sources. Each carrying plugin gets a generated copy through
-`scripts/shared-copies.txt` and `scripts/sync-shared-copies.sh`; edit here, then run the
-script. The copies sit together in one plugin directory, because `watch.sh` and `wake.sh` find
+Edit the sources here. The [bundle manifest](../../scripts/plugin-bundles.d/lib-shell.txt)
+maps them to plugin directories. The [companion list](../../scripts/plugin-bundle-parts.txt)
+keeps `loopback_http.py` beside every copy of `session_bridge.py`. Run
+`bash scripts/assemble-plugins.sh --plugin <name>` from the repository root to build a plugin
+under `.dist/plugins/`. The files sit together because `watch.sh` and `wake.sh` find
 `session-bridge.conf`, each other and the control script beside themselves.
 
 ## The port
@@ -274,5 +278,5 @@ the others are not checker kinds, and `select_transport` reports them.
 ## Tests
 
 ```bash
-cd lib/session-bridge && python3 -m unittest test_session_bridge test_view_bridge
+cd lib/session-bridge && python3 -m unittest test_session_bridge test_channel_relay test_view_bridge
 ```

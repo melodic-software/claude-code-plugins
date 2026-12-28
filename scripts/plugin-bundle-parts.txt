@@ -29,3 +29,4 @@ lib/docs-cache-notes.sh lib/docs-cache-notes.jq
 lib/hook-bash-parse.sh lib/hook-bash-bind.jq
 lib/hook-bash-parse.sh lib/hook-bash-parse.jq
 lib/hook-bash-parse.sh lib/hook-bash-parse-zsh.jq
+lib/session-bridge/session_bridge.py lib/session-bridge/loopback_http.py

@@ -738,7 +738,13 @@ class TestLoop(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        for f in ("session_bridge.py", "view_bridge.py", "watch.sh", "wake.sh"):
+        for f in (
+            "loopback_http.py",
+            "session_bridge.py",
+            "view_bridge.py",
+            "watch.sh",
+            "wake.sh",
+        ):
             shutil.copy(BRIDGE / f, self.bin / f)
         shutil.copy(
             HERE.parent / "claude_config_dir.py", self.bin / "claude_config_dir.py"
