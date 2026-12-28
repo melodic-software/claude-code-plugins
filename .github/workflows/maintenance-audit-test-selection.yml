@@ -48,14 +48,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Set up Node
+        if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
       - parallel:
-          - name: Set up Node
-            if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
-            uses: actions/setup-node@v7
-            with:
-              node-version-file: .node-version
-              cache: npm
-              cache-dependency-path: package-lock.json
           - name: Set up Python
             if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
             uses: actions/setup-python@v7
