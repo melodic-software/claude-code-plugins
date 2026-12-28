@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/python-format/git-hooks/entries.json plugins/python-format/git-hooks/adapters.sh
 # test-scope: plugins/python-format/lib/git-hooks/check-lib.sh plugins/python-format/lib/git-hooks/install.mjs
-# test-scope: plugins/python-format/lib/git-hooks/resolve-tool.sh plugins/python-format/git-hooks/lint.sh plugins/python-format/.claude-plugin/plugin.json
+# test-scope: plugins/python-format/lib/git-hooks/resolve-tool.sh plugins/python-format/lib/git-hooks/tool-format.sh plugins/python-format/lib/git-hooks/tool-lint.sh plugins/python-format/git-hooks/lint.sh plugins/python-format/.claude-plugin/plugin.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 

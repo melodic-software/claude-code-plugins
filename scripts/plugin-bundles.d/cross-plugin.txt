@@ -40,3 +40,5 @@ plugins/testing/skills/audit/adapters/py-unittest.yaml plugins/testing-hooks/ski
 plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json plugins/planning/evals/plan-explicit-one-sentence-asks/samples/no-bash-file-edit.json
 plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json plugins/planning/evals/plan-proactive-one-sentence-skip/samples/no-bash-file-edit.json
 plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json plugins/planning/evals/unilateral-decision-not-folded/samples/no-bash-file-edit.json
+plugins/knowledge/vendor/node-launcher/setup-deps-entry.mjs plugins/knowledge/skills/course-digest/extraction/setup-deps.mjs
+plugins/knowledge/vendor/node-launcher/setup-deps-entry.mjs plugins/knowledge/skills/video-digest/extraction/setup-deps.mjs

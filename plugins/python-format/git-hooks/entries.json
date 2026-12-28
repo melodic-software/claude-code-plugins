@@ -16,7 +16,12 @@
       "tools": ["ruff"],
       "rewrites": true,
       "resolved": true,
-      "assets": ["reference/ecosystem-org-record.sh", "lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+      "assets": [
+        "reference/ecosystem-org-record.sh",
+        "lib/git-hooks/resolve-tool.sh",
+        "lib/git-hooks/tool-format.sh",
+        "git-hooks/adapters.sh"
+      ]
     },
     {
       "name": "lint",
@@ -25,7 +30,12 @@
       "tools": ["ruff"],
       "rewrites": false,
       "resolved": true,
-      "assets": ["reference/ecosystem-org-record.sh", "lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+      "assets": [
+        "reference/ecosystem-org-record.sh",
+        "lib/git-hooks/resolve-tool.sh",
+        "lib/git-hooks/tool-lint.sh",
+        "git-hooks/adapters.sh"
+      ]
     }
   ]
 }

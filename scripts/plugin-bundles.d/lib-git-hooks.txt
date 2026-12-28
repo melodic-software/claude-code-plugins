@@ -1,0 +1,4 @@
+lib/git-hooks/tool-lint.sh plugins/javascript-format/lib/git-hooks/tool-lint.sh
+lib/git-hooks/tool-lint.sh plugins/python-format/lib/git-hooks/tool-lint.sh
+lib/git-hooks/tool-format.sh plugins/javascript-format/lib/git-hooks/tool-format.sh
+lib/git-hooks/tool-format.sh plugins/python-format/lib/git-hooks/tool-format.sh

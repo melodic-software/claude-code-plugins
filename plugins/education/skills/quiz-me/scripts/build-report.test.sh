@@ -146,7 +146,7 @@ for (const rel of [
   "lib/view-settings.mjs",
   "lib/yaml-subset.mjs",
   "reference/html-tokens.css",
-  "skills/quiz-me/scripts/build-report.mjs",
+  "skills/quiz-me/scripts/plugin-root.mjs", "skills/quiz-me/scripts/build-report.mjs",
 ]) {
   mkdirSync(dirname(`${cachedPlugin}/${rel}`), { recursive: true });
   copyFileSync(resolve(pluginDir, rel), `${cachedPlugin}/${rel}`);
