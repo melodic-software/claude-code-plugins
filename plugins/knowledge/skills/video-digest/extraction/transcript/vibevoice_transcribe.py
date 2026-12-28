@@ -21,6 +21,7 @@ import importlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -86,6 +87,10 @@ def load_runtime() -> Runtime:
         raise EngineUnavailableError(
             f"VibeVoice-ASR needs a GPU with {MIN_GPU_BYTES / 1e9:.0f} GB, "
             f"and this one has {gpu_bytes / 1e9:.0f} GB"
+        )
+    if shutil.which("ffmpeg") is None:
+        raise EngineUnavailableError(
+            "VibeVoice-ASR decodes audio with ffmpeg, and it is not on PATH"
         )
     return Runtime(torch, processor_class, model_class, str(transformers.__version__))
 

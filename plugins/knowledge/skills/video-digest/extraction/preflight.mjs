@@ -65,7 +65,9 @@ if (ytDlp) {
 }
 
 const ffmpeg = probe("ffmpeg", ["-version"]);
-lines.push(`ffmpeg: ${ffmpeg ?? "MISSING - install ffmpeg (watch action only)"}`);
+lines.push(
+  `ffmpeg: ${ffmpeg ?? "MISSING - install ffmpeg (watch action and VibeVoice transcripts)"}`,
+);
 
 const magick = probe("magick", ["-version"]);
 lines.push(`ImageMagick: ${magick ?? "MISSING - install ImageMagick 7 (watch action only)"}`);

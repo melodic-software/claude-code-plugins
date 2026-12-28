@@ -304,7 +304,7 @@ report of every tool the plugin declares; name it beside the preflight when a pr
    [Third-party package managers](https://github.com/yt-dlp/yt-dlp/wiki/Installation#third-party-package-managers)
    and [With pip](https://github.com/yt-dlp/yt-dlp/wiki/Installation#with-pip). X acquisition in
    particular tracks yt-dlp closely. See `reference/sources/x.md`.
-3. **ffmpeg**, required for `watch` only (scene-detect frame extraction). Floor 7.1+.
+3. **ffmpeg**, required for `watch` (scene-detect frame extraction) and for VibeVoice transcripts (audio decoding). Floor 7.1+.
 4. **ImageMagick 7**, required for `watch` only (contact sheets). `magick -version`
 
 If any prerequisite is missing or below its floor, stop and tell the user, naming the preflight

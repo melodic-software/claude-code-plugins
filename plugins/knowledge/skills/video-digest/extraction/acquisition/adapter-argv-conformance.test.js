@@ -9,7 +9,7 @@ import { buildPreflightArgs } from "./preflight-metadata.js";
 const YOUTUBE_URL = "https://www.youtube.com/watch?v=7zZy1QTvokM";
 const X_URL = "https://x.com/i/web/status/1720000000000000000";
 
-const MODES = ["full", "video-only", "transcript", "captions-only"];
+const MODES = ["full", "video-only", "transcript", "captions-only", "audio-only"];
 
 function buildAllArgv(adapter, url, env = {}) {
   const source = adapterSourceDeclarations(adapter);

@@ -70,6 +70,25 @@ class ToSegmentsCase(unittest.TestCase):
         )
 
 
+class LoadRuntimeCase(unittest.TestCase):
+    def test_a_capable_gpu_without_ffmpeg_is_unavailable(self):
+        torch = mock.MagicMock()
+        torch.cuda.is_available.return_value = True
+        torch.cuda.get_device_properties.return_value.total_memory = (
+            vibevoice_transcribe.MIN_GPU_BYTES
+        )
+        modules = {"torch": torch, "transformers": mock.MagicMock()}
+        with (
+            mock.patch.dict(sys.modules, modules),
+            mock.patch.dict("os.environ"),
+            mock.patch("shutil.which", return_value=None),
+            self.assertRaisesRegex(
+                vibevoice_transcribe.EngineUnavailableError, "ffmpeg"
+            ),
+        ):
+            vibevoice_transcribe.load_runtime()
+
+
 class MainCase(unittest.TestCase):
     def run_main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
