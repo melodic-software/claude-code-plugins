@@ -132,9 +132,8 @@ export const withoutInstalledCLIs = (w) => ({
   Path: w.dataDir,
 });
 
-export function fakeLauncher(w, name, product = "codex", fake = fakeCodex) {
+export function fakeLauncher(dir, name, fake = fakeCodex) {
   const windows = process.platform === "win32";
-  const dir = join(dirname(w.cwd), "tools");
   mkdirSync(dir, { recursive: true });
   const path = join(dir, windows ? `${name}.cmd` : name);
   const [script] = fake.args;
@@ -145,7 +144,7 @@ export function fakeLauncher(w, name, product = "codex", fake = fakeCodex) {
       : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`,
   );
   chmodSync(path, 0o755);
-  return { path, yaml: `schema: 1\n${product}:\n  binary_path: "${path.replace(/\\/g, "/")}"\n` };
+  return path;
 }
 export const launched = (w, verb = "exec") => w.calls().filter((c) => c.argv[0] === verb);
 export const cliArgs = (job) => job.argv.slice(2);

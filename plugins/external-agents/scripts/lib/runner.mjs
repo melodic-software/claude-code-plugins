@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { basename, isAbsolute, join, sep, win32 } from "node:path";
 
-import { resolveBinary, unavailableMessage } from "./binary.mjs";
+import { binarySetting, resolveBinary, unavailableMessage } from "./binary.mjs";
 import { blockedBy, closeBreaker, openBreaker, readBreaker } from "./breaker.mjs";
 import {
   binaryNames,
@@ -150,6 +150,7 @@ export function setup(opts) {
     workspace: projectRoot === ctx.cwd ? [ctx.cwd] : [ctx.cwd, projectRoot],
     addDirs: opts.addDirs,
     product: record.product,
+    use: opts.use,
   });
   const config = loadConfig({ projectRoot, home: bound.home, userConfig: user.userConfig });
   if (bound.problem) config.errors.push(`convention home: ${bound.problem}; reading ${bound.home}`);
@@ -158,6 +159,7 @@ export function setup(opts) {
     ctx,
     record,
     config,
+    binaryPath: user.binaryPath,
     unsandboxed: user.unsandboxed,
     writeProblem: user.writeProblem,
     settings: config.values[record.product] ?? {},
@@ -210,8 +212,10 @@ function fenceFor({ record, unsandboxed: grant }, opts, { mode, command }) {
       `${record.product} has no --unsandboxed ${JSON.stringify(unsandboxed)}${names.length ? `; it takes ${names.join(", ")}` : ""}`,
     );
   }
-  if (!grant.enabled)
-    throw refuse(`--unsandboxed requires ${grant.option} in user or managed settings`);
+  if (!grant.enabled) {
+    const reason = grant.reason ? `. Grant rejected (${grant.reason})` : "";
+    throw refuse(`--unsandboxed requires ${grant.option} in user or managed settings${reason}`);
+  }
   const variant = spec.unsandboxed[unsandboxed];
   const { unsandboxed: _variants, fallback_warning: _sandboxed, ...shared } = spec;
   return { spec: { ...shared, ...variant }, fence: `unsandboxed ${unsandboxed}` };
@@ -241,7 +245,7 @@ function buildArgs(record, binary, p) {
 }
 
 export function guardValues(record, binary, values, promptInArgv) {
-  const fix = `set ${record.product}.binary_path in <home>/external-agents.local.yaml to the real executable`;
+  const fix = `set ${binarySetting(record.product)} to the real executable`;
   if (binary.shell && shellUnsafe(binary.path))
     throw refuse(`${JSON.stringify(binary.path)} cannot be started safely through cmd.exe; ${fix}`);
   for (const [name, value] of Object.entries(values)) {
@@ -265,15 +269,14 @@ export function guardValues(record, binary, values, promptInArgv) {
   }
 }
 
-export function pickBinary(ctx, record, settings) {
+export function pickBinary({ ctx, record, binaryPath: chosen }) {
   if (ctx.binary) return { binary: ctx.binary, missing: null };
-  const chosen = settings.binary_path;
   const fileName =
     chosen &&
     (process.platform === "win32" ? win32.basename(chosen).toLowerCase() : basename(chosen));
   if (chosen && !binaryNames(record.binary.name).includes(fileName)) {
     throw refuse(
-      `${record.product}.binary_path ${JSON.stringify(chosen)} is not named ${record.binary.name}, so it is not run`,
+      `${record.product}_binary_path ${JSON.stringify(chosen)} is not named ${record.binary.name}, so it is not run`,
     );
   }
   const found = resolveBinary(record, { binaryPath: chosen, env: ctx.env });
@@ -292,7 +295,8 @@ function trip(ctx, record, config, { failureClass, reason, resetAt = null }) {
   });
 }
 
-async function launch({ ctx, record, config, settings, notices }, plan) {
+async function launch(state, plan) {
+  const { ctx, record, config, settings, notices } = state;
   const product = record.product;
   const open = blockedBy(ctx.dataDir, product, ctx.now());
   if (open) {
@@ -302,7 +306,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
     );
   }
   const breakerOnTrial = readBreaker(ctx.dataDir, product);
-  const { binary, missing } = pickBinary(ctx, record, settings);
+  const { binary, missing } = pickBinary(state);
   if (!binary) {
     trip(ctx, record, config, {
       failureClass: "binary-missing",
@@ -409,7 +413,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
     if (bad !== undefined) {
       rmSync(folder, { recursive: true, force: true });
       throw refuse(
-        `${JSON.stringify(bad)} cannot be passed safely to ${binary.path}, which runs through cmd.exe; set ${product}.binary_path in <home>/external-agents.local.yaml to the real executable`,
+        `${JSON.stringify(bad)} cannot be passed safely to ${binary.path}, which runs through cmd.exe; set ${binarySetting(product)} to the real executable`,
       );
     }
   }

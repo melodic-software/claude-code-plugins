@@ -303,7 +303,7 @@ describe("update", () => {
     });
     assert.match(
       got.stdout,
-      /^codex: unavailable: codex not found \(tried .*\)\. This command never installs anything: install codex through your dotfiles install, or set codex\.binary_path, then run: external-agents update codex\n$/,
+      /^codex: unavailable: codex not found \(tried .*\)\. This command never installs anything: install codex through your dotfiles install, or set codex_binary_path in user or managed settings, then run: external-agents update codex\n$/,
     );
     assert.equal(got.code, 4);
     assert.ok(!existsSync(join(w.dataDir, "cli-facts")));
@@ -679,9 +679,19 @@ describe("models", () => {
       assert.equal(got.code, 4);
       assert.equal(
         JSON.parse(got.stdout).reason,
-        "codex not found (tried PATH (codex)); install it, or set codex.binary_path",
+        "codex not found (tried PATH (codex)); install it, or set codex_binary_path in user or managed settings",
       );
     }
+  });
+
+  test("update, models and usage report ignored repository paths even when discovery fails", async () => {
+    const w = baseWorld({}, { local: "schema: 1\ncodex:\n  binary_path: /tmp/codex\n" });
+    for (const command of [update, models, usage]) {
+      const got = await command({ ...w.opts, binary: undefined, env: withoutInstalledCLIs(w) });
+      assert.equal(got.code, 4, got.stdout);
+      assert.match(got.stderr, /local .*codex\.binary_path.*ignored.*codex_binary_path/);
+    }
+    assert.deepEqual(w.calls(), []);
   });
 
   test("an unknown product is refused, exit 2, by update, models and usage", async () => {
@@ -716,15 +726,12 @@ describe("models", () => {
 });
 
 describe("usage", () => {
-  function cliWorld(scenario, ...launcher) {
+  function cliWorld(scenario, name, fake) {
     const w = baseWorld(scenario);
     const dataDir = join(dirname(w.cwd), "external-agents-cli-data");
     mkdirSync(dataDir);
-    writeFileSync(
-      join(w.cwd, "docs", "conventions", "external-agents.local.yaml"),
-      fakeLauncher(w, ...launcher).yaml,
-    );
-    const env = { ...withoutInstalledCLIs(w), CLAUDE_PLUGIN_DATA: dataDir };
+    const path = dirname(fakeLauncher(join(dirname(w.cwd), "tools"), name, fake));
+    const env = { ...withoutInstalledCLIs(w), PATH: path, Path: path, CLAUDE_PLUGIN_DATA: dataDir };
     return { options: { cwd: w.cwd, env }, calls: w.calls };
   }
 
@@ -853,7 +860,6 @@ describe("usage", () => {
         },
       },
       "agy",
-      "antigravity",
       fakeAgy,
     );
     const got = cli(["usage", "antigravity"], w.options);

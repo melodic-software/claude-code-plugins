@@ -19,6 +19,11 @@
     "category": "workflow"
   },
   "userConfig": {
+    "antigravity_binary_path": {
+      "type": "string",
+      "title": "Antigravity executable",
+      "description": "Absolute path to agy. Only untracked user or managed settings outside the workspace can select the executable. Leave unset for automatic discovery."
+    },
     "antigravity_uses_task_mode": {
       "type": "string",
       "title": "Antigravity task mode",
@@ -44,6 +49,11 @@
       "title": "Allow unsandboxed agy runs",
       "description": "Permit --unsandboxed auto on agy write runs in any repository. Commands may reach host files and the network outside the sandbox. Off by default. Only untracked user or managed settings outside the workspace can grant this permission.",
       "default": false
+    },
+    "codex_binary_path": {
+      "type": "string",
+      "title": "Codex executable",
+      "description": "Absolute path to codex. Only untracked user or managed settings outside the workspace can select the executable. Leave unset for automatic discovery."
     },
     "codex_uses_task_mode": {
       "type": "string",

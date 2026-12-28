@@ -103,9 +103,14 @@ precedence are in the
 [config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md). An unset model, effort or
 profile leaves the CLI's own configuration in charge.
 
-Treat `binary_path` in an untracked personal file as executable configuration. The runner starts
-that binary on the host before the CLI can sandbox commands. Check the file after workspace
-edits and before starting another run.
+The runner ignores `binary_path` in both `external-agents.yaml` and `external-agents.local.yaml`,
+even if the file is untracked or gitignored. A sandboxed task can write either file, and the
+next command starts the executable on the host before the CLI can sandbox anything.
+To choose an executable, set `antigravity_binary_path` or `codex_binary_path` to the absolute
+path of a trusted `agy` or `codex` installation in the operator options below. Keep these
+options in **user or managed settings outside the workspace**, in a regular, untracked file
+without symbolic or hard links. With no accepted override, the runner searches the provider's
+installation locations and `PATH`.
 
 The task and investigate modes can also be set once per machine, for every repository, through the
 plugin options below, for example in `pluginConfigs` in your user `settings.json`:
@@ -131,12 +136,17 @@ path overlaps the operator's Claude Code configuration directory or a managed
 settings directory. This includes parent directories, subdirectories and
 symbolic links to them, even before a grant exists.
 
+If the runner cannot list `managed-settings.d` or read and parse operator settings, it refuses
+write runs for both CLIs with exit `2` before launch. An invalid mode such as
+`"antigravity_uses_task_mode": "yes"` blocks writes for that use even if repository YAML
+requests `write`. Fix the settings or use `--mode read-only` to continue without writes.
+
 ### Antigravity auto mode
 
 To permit `--unsandboxed auto` on write runs, set `"antigravity_unsandboxed_enabled": true` in
 the plugin's `options` above in untracked user or managed settings outside the workspace. This
 applies across repositories. Neither team YAML nor a gitignored `.local.yaml` can grant or
-revoke it. Keep settings in a regular file without symbolic or hard links.
+revoke it. The same regular-file and no-links rules apply as for executable paths.
 
 Even with permission, each run or resume uses the terminal sandbox unless you pass the flag.
 Auto mode can allow commands to reach host files and the network beyond the listed directories.
@@ -169,9 +179,11 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
+| `antigravity_binary_path` | string | *(none)* | Absolute path to agy. Only untracked user or managed settings outside the workspace can select the executable. Leave unset for automatic discovery. |
 | `antigravity_uses_task_mode` | string | `"write"` | Default and ceiling for agy tasks in every repository. Tasks default to write with the terminal sandbox. Choose read-only to prevent edits. Team and personal repository files override this mode. |
 | `antigravity_uses_investigate_mode` | string | `"read-only"` | Default and ceiling for agy investigations in every repository. Investigations default to read-only. Choose write to allow edits with the terminal sandbox. Team and personal repository files override this mode. |
 | `antigravity_unsandboxed_enabled` | boolean | `false` | Permit --unsandboxed auto on agy write runs in any repository. Commands may reach host files and the network outside the sandbox. Off by default. Only untracked user or managed settings outside the workspace can grant this permission. |
+| `codex_binary_path` | string | *(none)* | Absolute path to codex. Only untracked user or managed settings outside the workspace can select the executable. Leave unset for automatic discovery. |
 | `codex_uses_task_mode` | string | `"write"` | Default and ceiling for Codex task runs on this machine, in every repository. write (default) or read-only. A repository's team or personal external-agents.yaml overrides it. |
 | `codex_uses_investigate_mode` | string | `"read-only"` | Default and ceiling for Codex investigate runs on this machine, in every repository. read-only (default) or write. A repository's team or personal external-agents.yaml overrides it. |
 

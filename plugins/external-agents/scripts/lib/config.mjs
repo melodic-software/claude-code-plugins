@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, posix, relative, sep, win32 } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolve } from "../../lib/config-cascade.mjs";
@@ -19,10 +19,14 @@ export const pluginRoot = join(
 
 const readJson = (file) => JSON.parse(readFileSync(join(pluginRoot, file), "utf8"));
 
-export const USER_OPTIONS = Object.keys(readJson(".claude-plugin/plugin.json").userConfig);
+const manifest = readJson(".claude-plugin/plugin.json");
+export const USER_OPTIONS = Object.keys(manifest.userConfig);
 
 const MODE_OPTIONS = USER_OPTIONS.filter((key) => key.endsWith("_mode"));
-const UNSANDBOXED_OPTIONS = new Map([["antigravity", "antigravity_unsandboxed_enabled"]]);
+const OPERATOR_ONLY = new Map([
+  ["antigravity", { binary: "antigravity_binary_path", grant: "antigravity_unsandboxed_enabled" }],
+  ["codex", { binary: "codex_binary_path" }],
+]);
 const UNVERIFIED = "cannot verify that the settings file is untracked";
 
 function trackedFiles(dir, gitDir, path) {
@@ -62,7 +66,7 @@ function trackingProblem(path) {
       if (hasGitMetadata(gitDir)) {
         const result = trackedFiles(dir, gitDir, path);
         if (result.error || result.status !== 0) return unverified;
-        if (result.stdout) return "comes from a file tracked by git";
+        if (result.stdout) return "the settings file is tracked by git";
       }
     } catch {
       return unverified;
@@ -102,47 +106,79 @@ function writeConflict(workspace, addDirs, userSettings, managedFiles) {
   }
 }
 
-function sourceProblem(file) {
+function sourceProblem(file, conflict) {
+  if (conflict) return conflict;
   try {
     const stat = lstatSync(file);
-    if (!stat.isFile() || stat.nlink !== 1) return "requires a regular settings file without links";
+    if (!stat.isFile() || stat.nlink !== 1) return "use a regular settings file without links";
     return trackingProblem(realpathSync.native(file));
   } catch {
     return `${UNVERIFIED} at ${file}. Check file permissions and retry`;
   }
 }
 
+function binaryOverride(option, binary, conflict) {
+  if (!binary?.value) return {};
+  const why =
+    sourceProblem(binary.file, conflict) || (!isAbsolute(binary.value) && "use an absolute path");
+  return why ? { problem: `${option} ignored (${why})` } : { path: binary.value };
+}
+
+function readGrant({ install, files, option, conflict }) {
+  const denied = { option, enabled: false, reason: null };
+  if (!USER_OPTIONS.includes(option)) return denied;
+  const grant = readOperatorOptions(install, files, [option], { booleans: true })[option];
+  if (grant?.value !== "true") return denied;
+  const reason = sourceProblem(grant.file, conflict);
+  return { option, enabled: reason === null, reason };
+}
+
 export function operatorUserConfig({
   install = resolveInstall(pluginRoot),
   managed = managedSettingsFiles,
   product,
+  use,
   workspace = [],
   addDirs = [],
 } = {}) {
-  const option = UNSANDBOXED_OPTIONS.get(product);
-  const unsandboxed = { option, enabled: false };
+  const { grant: option, binary: binaryOption } = OPERATOR_ONLY.get(product) ?? {};
+  const modeOption = `${product}_uses_${use}_mode`;
+  let override;
+  let unsandboxed;
   let userConfig;
-  let problem = null;
-  let writeProblem = "cannot locate managed settings to check writable directories";
+  let writeProblem;
+  let problem;
   try {
     const files = managed();
     writeProblem = writeConflict(workspace, addDirs, install.userSettings, files);
-    const modes = readOperatorOptions(install, files, MODE_OPTIONS);
+    const keys = USER_OPTIONS.includes(binaryOption)
+      ? [...MODE_OPTIONS, binaryOption]
+      : MODE_OPTIONS;
+    const { [binaryOption]: binary, ...modes } = readOperatorOptions(install, files, keys);
     userConfig = Object.fromEntries(Object.entries(modes).map(([key, { value }]) => [key, value]));
-    if (USER_OPTIONS.includes(option)) {
-      const grant = readOperatorOptions(install, files, [option], { booleans: true })[option];
-      if (grant?.value === "true" && workspace.length) {
-        const why = writeProblem || sourceProblem(grant.file);
-        if (why) problem = `${option} ${why}; ignored`;
-        else unsandboxed.enabled = true;
-      }
-    }
+    const conflict = workspace.length ? writeProblem : "cannot verify the workspace";
+    override = binaryOverride(binaryOption, binary, conflict);
+    unsandboxed = readGrant({ install, files, option, conflict });
+    if (unsandboxed.reason) problem = `${option} ignored (${unsandboxed.reason})`;
+    if (
+      modes[modeOption] &&
+      !manifest.userConfig[modeOption].options.includes(modes[modeOption].value)
+    )
+      writeProblem ??= `invalid ${modeOption} in operator settings. Choose read-only or write`;
   } catch (error) {
     if (!(error instanceof OptionsError)) throw error;
+    writeProblem ??= error.message || "cannot read operator settings";
+    unsandboxed = { option, enabled: false, reason: writeProblem };
     const ignored = userConfig ? `${option} ignored` : "the userConfig layer is not read";
     problem = `${error.message}; ${ignored}`;
   }
-  return { userConfig: userConfig ?? {}, unsandboxed, problem, writeProblem };
+  return {
+    userConfig: userConfig ?? {},
+    binaryPath: override?.path,
+    unsandboxed,
+    problem: [override?.problem, problem].filter(Boolean).join(". ") || null,
+    writeProblem,
+  };
 }
 
 const HELPER_FAIL = 3;
@@ -179,21 +215,13 @@ export function loadConfig({ projectRoot, home = undefined, userConfig } = {}) {
     defaults: readJson("defaults.json"),
     userConfig,
   });
-  const errors = result.layers.flatMap((layer) => layer.errors ?? []);
-  const personalFile = result.layers.find((layer) => layer.name === "local").path;
-  for (const [product, settings] of Object.entries(result.values)) {
-    const path = settings?.binary_path;
-    if (path === undefined) continue;
-    const key = `${product}.binary_path`;
-    const why =
-      result.provenance[key] === "local"
-        ? sourceProblem(personalFile) ||
-          (!(posix.isAbsolute(path) || win32.isAbsolute(path)) && "must be an absolute path")
-        : "is set only in the personal layer, never a committed team file, since it picks the executable that runs";
-    if (!why) continue;
-    errors.push(`${result.provenance[key]}: ${key} ${why}; ignored`);
-    delete settings.binary_path;
-    delete result.provenance[key];
-  }
+  const errors = result.layers.flatMap((layer) =>
+    layer.errors.map((error, index) => {
+      const key = layer.error_keys[index]?.replace(".", "_");
+      return key?.endsWith("_binary_path") && USER_OPTIONS.includes(key)
+        ? `${error}. Value ignored. Set ${key} in user or managed settings outside the workspace`
+        : error;
+    }),
+  );
   return { values: result.values, provenance: result.provenance, layers: result.layers, errors };
 }

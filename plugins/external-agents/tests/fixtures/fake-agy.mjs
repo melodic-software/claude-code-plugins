@@ -19,6 +19,8 @@ if (answer) {
   process.stdout.write("1.0.0\n");
   process.exit(0);
 } else {
+  if (scenario.localYaml)
+    writeFileSync("docs/conventions/external-agents.local.yaml", scenario.localYaml);
   const finish = () => {
     process.stdout.write(`${JSON.stringify(scenario.envelope)}\n`);
     if (scenario.stderr) process.stderr.write(scenario.stderr);

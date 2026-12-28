@@ -107,9 +107,10 @@ process tree; stopping the background Bash task alone may leave Codex running.
 - **The breaker refuses runs after an unavailable-class failure** (missing binary, logged out,
   usage limit) until the time it prints. `external-agents update codex` closes it once Codex is
   logged in again; do not retry the run in a loop.
-- **`codex.binary_path` is read only from an untracked personal file**
-  (`<home>/external-agents.local.yaml`, absolute path, file named `codex`, or `codex.exe`, `.cmd` or `.bat` on Windows). Set anywhere else, it
-  is ignored with a `notice: config:` line; relay that notice rather than working around it.
+- **Only the operator can set `codex_binary_path`** to an absolute path to `codex`
+  (`.exe`, `.cmd` or `.bat` on Windows) in user or managed settings outside the workspace.
+  Relay the `notice: config:` when the runner ignores `binary_path` in repository YAML,
+  including `.local.yaml`.
 - **Plugin data directory.** Job files, logs, the breaker and the CLI-facts cache live in this
   plugin's data directory, which the command works out for itself; never pass or set
   `CLAUDE_PLUGIN_DATA`. A `notice:` saying another plugin's `CLAUDE_PLUGIN_DATA` is not used is

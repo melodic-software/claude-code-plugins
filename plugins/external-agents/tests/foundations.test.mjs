@@ -1,15 +1,30 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { describe, test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { resolveBinary, unavailableMessage } from "../scripts/lib/binary.mjs";
-import { loadConfig, pluginRoot, USER_OPTIONS } from "../scripts/lib/config.mjs";
+import {
+  loadConfig,
+  operatorUserConfig,
+  pluginRoot,
+  USER_OPTIONS,
+} from "../scripts/lib/config.mjs";
 import { listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "../scripts/lib/jobs.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
-import { scratch } from "./support/world.mjs";
+import { gitRepo, isolation, operatorSettings, scratch, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -46,50 +61,111 @@ describe("config", () => {
 
   test("the options read from the operator's settings are the ones plugin.json declares", () => {
     assert.deepEqual(USER_OPTIONS, [
+      "antigravity_binary_path",
       "antigravity_uses_task_mode",
       "antigravity_uses_investigate_mode",
       "antigravity_unsandboxed_enabled",
+      "codex_binary_path",
       "codex_uses_task_mode",
       "codex_uses_investigate_mode",
     ]);
   });
 
-  test("binary_path is taken only from the personal layer, and only when absolute", () => {
-    const root = dir("binary-path");
-    const home = dir("binary-path", "docs", "conventions");
-    writeFileSync(
-      join(home, "external-agents.yaml"),
-      "schema: 1\ncodex:\n  binary_path: /tmp/team-chosen\n",
+  test("each mode option's manifest default is the mode the cascade resolves with the option unset", () => {
+    const declared = JSON.parse(
+      readFileSync(join(pluginRoot, ".claude-plugin", "plugin.json"), "utf8"),
+    ).userConfig;
+    const { values, provenance } = loadConfig({ projectRoot: world().cwd, userConfig: {} });
+    const grant = declared.antigravity_unsandboxed_enabled;
+    assert.equal(grant.type, "boolean");
+    assert.equal(grant.default, false);
+    for (const [key, option] of Object.entries(declared)) {
+      if (!key.endsWith("_mode")) continue;
+      const [product, , use] = key.split("_");
+      assert.equal(option.default, values[product].uses[use].mode, key);
+      assert.equal(provenance[`${product}.uses.${use}.mode`], "defaults", key);
+    }
+  });
+
+  test("a spawned CLI under the test isolation finds no managed settings file and no user settings location", () => {
+    const options = pathToFileURL(join(pluginRoot, "lib", "plugin-options.mjs")).href;
+    const probe = (expr) =>
+      `import(${JSON.stringify(options)}).then((m) => process.stdout.write(JSON.stringify(${expr})))`;
+    const read = (args, expr) =>
+      JSON.parse(
+        spawnSync(process.execPath, [...args, "--input-type=module", "-e", probe(expr)], {
+          encoding: "utf8",
+        }).stdout,
+      );
+    const userSettings = 'm.resolveInstall("/x/plugins/cache/m/external-agents/1").userSettings';
+    assert.equal(read([], userSettings), join("/x", "settings.json"));
+    const isolated = ["--import", pathToFileURL(isolation).href];
+    assert.equal(read(isolated, userSettings), null);
+    assert.deepEqual(read(isolated, 'm.managedSettingsFiles("linux")'), []);
+  });
+
+  for (const tracked of [true, false]) {
+    test(`loadConfig ignores both CLI paths in each ${tracked ? "tracked" : "untracked"} YAML layer`, () => {
+      const yaml =
+        "schema: 1\ncodex:\n  binary_path: /tmp/codex\nantigravity:\n  binary_path: /tmp/agy\n";
+      const { cwd } = world({}, { team: yaml, local: yaml });
+      gitRepo(
+        cwd,
+        tracked
+          ? {
+              "docs/conventions/external-agents.yaml": yaml,
+              "docs/conventions/external-agents.local.yaml": yaml,
+            }
+          : undefined,
+      );
+      const config = loadConfig({ projectRoot: cwd });
+      for (const product of ["codex", "antigravity"]) {
+        assert.equal(config.values[product].binary_path, undefined);
+        assert.equal(config.provenance[`${product}.binary_path`], undefined);
+        for (const layer of ["team", "local"]) {
+          assert.match(
+            config.errors.join("\n"),
+            new RegExp(
+              `${layer} .*${product}.binary_path.*ignored.*${product}_binary_path.*user or managed settings`,
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  test("loadConfig ignores binary_path in a hard-linked local file without losing other keys", () => {
+    const { cwd } = world(
+      {},
+      { local: "schema: 1\ncodex:\n  binary_path: /tmp/codex\n  model: m1\n" },
     );
-    const team = loadConfig({ projectRoot: root });
-    assert.equal(
-      team.values.codex.binary_path,
-      undefined,
-      "a committed team file never picks the executable",
-    );
-    assert.ok(
-      team.errors.some((e) => e.includes("codex.binary_path")),
-      team.errors.join("\n"),
-    );
-    writeFileSync(
-      join(home, "external-agents.local.yaml"),
-      "schema: 1\ncodex:\n  binary_path: relative/codex\n",
-    );
-    const relative = loadConfig({ projectRoot: root });
-    assert.equal(relative.values.codex.binary_path, undefined);
-    assert.ok(
-      relative.errors.some((e) => e.includes("absolute")),
-      relative.errors.join("\n"),
-    );
-    const absolute = join(root, "bin", "codex");
-    writeFileSync(
-      join(home, "external-agents.local.yaml"),
-      `schema: 1\ncodex:\n  binary_path: "${absolute.replace(/\\/g, "/")}"\n`,
-    );
-    assert.equal(
-      loadConfig({ projectRoot: root }).values.codex.binary_path,
-      absolute.replace(/\\/g, "/"),
-    );
+    linkSync(join(cwd, "docs", "conventions", "external-agents.local.yaml"), join(cwd, "alias"));
+    const config = loadConfig({ projectRoot: cwd });
+    assert.equal(config.values.codex.binary_path, undefined);
+    assert.equal(config.values.codex.model, "m1");
+    assert.match(config.errors.join("\n"), /local .*binary_path.*ignored.*codex_binary_path/);
+  });
+
+  test("managed executable paths override user settings and must be absolute", () => {
+    const workspace = [world().cwd];
+    const product = "antigravity";
+    const path = join(scratch, "bin", "agy");
+    const user = operatorSettings({ antigravity_binary_path: join(scratch, "user", "agy") });
+    const read = (value) => {
+      const managed = operatorSettings({ antigravity_binary_path: value });
+      return operatorUserConfig({
+        ...user,
+        workspace,
+        product,
+        managed: () => [managed.install.userSettings],
+      });
+    };
+    const valid = read(path);
+    assert.equal(valid.binaryPath, path);
+    assert.deepEqual(valid.userConfig, {});
+    const relative = read("bin/agy");
+    assert.equal(relative.binaryPath, undefined);
+    assert.match(relative.problem, /antigravity_binary_path.*absolute/);
   });
 
   test("team layer refines a key and personal layer refines the team", () => {
@@ -317,6 +393,27 @@ describe("binary resolution", () => {
       assert.equal(found.path, join(second, "demo"));
     },
   );
+
+  test("a relative PATH entry is never searched", () => {
+    const windows = process.platform === "win32";
+    const local = mkdtempSync(join(pluginRoot, "tests", ".tmp-path-"));
+    try {
+      writeFileSync(join(local, windows ? "demo.exe" : "demo"), "", { mode: 0o755 });
+      const entry = relative(process.cwd(), local) || ".";
+      const record = { product: "demo", binary: { name: "demo" } };
+      const env = { PATH: entry, PATHEXT: ".EXE" };
+      assert.equal(
+        resolveBinary(record, { env }).path,
+        isAbsolute(entry) ? join(local, windows ? "demo.exe" : "demo") : null,
+      );
+      assert.equal(
+        resolveBinary(record, { env: { PATH: local, PATHEXT: ".EXE" } }).path,
+        join(local, windows ? "demo.exe" : "demo"),
+      );
+    } finally {
+      rmSync(local, { recursive: true, force: true });
+    }
+  });
 
   test("a missing binary gives the unavailable message that points to update", () => {
     const found = resolveBinary(record, { platform: "linux", env: { PATH: dir("empty-path") } });

@@ -66,9 +66,11 @@ export function resolveBinary(
   return { path: null, source: null, tried, shell: false };
 }
 
+export const binarySetting = (product) => `${product}_binary_path in user or managed settings`;
+
 export const notFoundReason = (record, result) =>
-  `${record.binary.name} not found (tried ${result.tried.join(", ")}); install it, or set ${record.product}.binary_path`;
+  `${record.binary.name} not found (tried ${result.tried.join(", ")}); install it, or set ${binarySetting(record.product)}`;
 
 export const unavailableMessage = (record, result) =>
   `${record.product}: unavailable: ${record.binary.name} not found (tried ${result.tried.join(", ")}). ` +
-  `Install it, or set ${record.product}.binary_path, then run: external-agents update ${record.product}`;
+  `Install it, or set ${binarySetting(record.product)}, then run: external-agents update ${record.product}`;

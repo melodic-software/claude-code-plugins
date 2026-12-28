@@ -115,9 +115,9 @@ process tree; stopping the background Bash task alone may leave agy running.
   findings.
 - **The breaker refuses runs after an unavailable-class failure** until the time it prints.
   `external-agents update antigravity` closes it once agy is ready again; do not retry in a loop.
-- **`antigravity.binary_path` is read only from an untracked personal file**
-  (`<home>/external-agents.local.yaml`, absolute path, file named `agy`, or `agy.exe` on
-  Windows). Set anywhere else, it is ignored with a `notice: config:` line; relay that notice.
+- **Only the operator can set `antigravity_binary_path`** to an absolute path to `agy` or
+  `agy.exe` in user or managed settings outside the workspace. Relay the `notice: config:`
+  when the runner ignores `binary_path` in repository YAML, including `.local.yaml`.
 - **Plugin data directory.** Job files, logs, the breaker and the CLI-facts cache live in this
   plugin's data directory, which the command works out for itself; never pass or set
   `CLAUDE_PLUGIN_DATA`. A `notice:` saying another plugin's `CLAUDE_PLUGIN_DATA` is not used is

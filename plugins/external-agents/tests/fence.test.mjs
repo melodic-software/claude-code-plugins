@@ -342,21 +342,60 @@ describe("the antigravity_uses_task_mode userConfig option", () => {
     );
     assert.equal(job.mode, "read-only");
   });
+});
 
-  test("an unreadable managed-settings directory reads as unset instead of aborting the run", () => {
-    const install = {
-      pluginId: "external-agents@melodic-software",
-      name: "external-agents",
-      userSettings: null,
+describe("invalid operator settings", () => {
+  test("an empty Codex investigate mode blocks a team write without restricting tasks", async () => {
+    const w = world(
+      { stdout: clean, final: "done" },
+      { team: "schema: 1\ncodex:\n  uses:\n    investigate:\n      mode: write\n" },
+    );
+    const opts = {
+      ...w.opts,
+      operatorSettings: operatorSettings({ codex_uses_investigate_mode: "" }),
+      prompt: "inspect",
     };
-    const unreadable = () => {
-      throw new OptionsError(
-        "managed settings directory /etc/claude-code/managed-settings.d cannot be read (EACCES)",
-      );
-    };
-    const got = operatorUserConfig({ install, managed: unreadable });
+    const blocked = await run({ ...opts, use: "investigate" });
+    assert.equal(blocked.code, 2, blocked.stdout);
+    assert.match(blocked.stdout, /codex_uses_investigate_mode/);
+    assert.deepEqual(w.calls(), []);
+    const task = await run({ ...opts, use: "task" });
+    assert.equal(task.job.mode, "write");
+  });
+
+  const unreadable = () => {
+    throw new OptionsError("managed settings directory managed-settings.d cannot be read (EACCES)");
+  };
+
+  test("an unreadable managed-settings directory leaves options unset and blocks writes", () => {
+    const got = operatorUserConfig({ ...operatorSettings({}), managed: unreadable });
     assert.deepEqual(got.userConfig, {});
     assert.match(got.problem, /EACCES.*userConfig layer is not read/);
+    assert.match(got.writeProblem, /managed-settings\.d.*EACCES/);
+  });
+
+  test("both CLIs refuse writes but allow read-only runs when managed settings cannot be listed", async () => {
+    for (const product of ["antigravity", "codex"]) {
+      const w = world({
+        envelope: { status: "SUCCESS", response: "done" },
+        stdout: clean,
+        final: "done",
+      });
+      const opts = {
+        ...(product === "antigravity" ? agyOpts(w) : w.opts),
+        operatorSettings: { ...operatorSettings({}), managed: unreadable },
+        use: "task",
+        prompt: "inspect",
+      };
+      const write = await run({ ...opts, mode: "write" });
+      assert.equal(write.code, 2, write.stdout);
+      assert.match(write.stdout, /managed-settings\.d.*EACCES/);
+      assert.deepEqual(w.calls(), []);
+      const read = await run({ ...opts, mode: "read-only" });
+      assert.equal(read.code, 0, read.stdout);
+      assert.equal(read.job.mode, "read-only");
+      assert.match(read.stderr, /EACCES/);
+    }
   });
 });
 

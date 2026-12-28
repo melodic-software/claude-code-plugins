@@ -11,7 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
-import { loadConfig } from "../scripts/lib/config.mjs";
+import { operatorUserConfig } from "../scripts/lib/config.mjs";
 import { review, run } from "../scripts/lib/runner.mjs";
 import { agyOpts, cliArgs, gitRepo, operatorSettings, world } from "./support/world.mjs";
 
@@ -20,6 +20,9 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const ok = { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } };
 const grant = { antigravity_unsandboxed_enabled: true };
+const withPath = (w) => ({ ...grant, antigravity_binary_path: join(w.dataDir, "agy") });
+const operator = (w, settings, addDirs = []) =>
+  operatorUserConfig({ ...settings, product: "antigravity", workspace: [w.cwd], addDirs });
 const writable = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: write\n";
 const task = (w, extra) =>
   agyOpts(w, { use: "task", prompt: "fix it", unsandboxed: "auto", ...extra });
@@ -149,9 +152,12 @@ describe("operator permission for --unsandboxed", () => {
   });
 
   test("the grant file must also be outside additional writable directories", async () => {
-    const settings = operatorSettings(grant);
+    const w = world(ok);
+    const settings = operatorSettings(withPath(w));
     const addDirs = [dirname(settings.install.userSettings)];
-    await denied(world(ok), { operatorSettings: settings, addDirs });
+    assert.equal(operator(w, settings, addDirs).binaryPath, undefined);
+    const got = await denied(w, { operatorSettings: settings, addDirs });
+    assert.match(got.stdout, /--add-dir.*overlaps/);
   });
 
   test("a sandboxed task cannot use --add-dir to authorize its next run", async () => {
@@ -249,7 +255,10 @@ describe("operator permission for --unsandboxed", () => {
   test("a settings file inside the workspace cannot grant auto even if untracked", async () => {
     const w = world(ok);
     gitRepo(w.cwd);
-    const got = await denied(w, { operatorSettings: operatorSettings(grant, w.cwd) });
+    const settings = operatorSettings(withPath(w), w.cwd);
+    assert.equal(operator(w, settings).binaryPath, undefined);
+    const got = await denied(w, { operatorSettings: settings });
+    assert.match(got.stdout, /workspace.*overlaps/);
     assert.match(got.stderr, /workspace/);
   });
 
@@ -258,20 +267,34 @@ describe("operator permission for --unsandboxed", () => {
     const settings = operatorSettings(grant);
     const file = settings.install.userSettings;
     gitRepo(dirname(file), { "settings.json": readFileSync(file, "utf8") });
-    assert.match((await denied(w, { operatorSettings: settings })).stderr, /tracked/);
+    assert.match((await denied(w, { operatorSettings: settings })).stdout, /tracked by git/);
     execFileSync("git", ["-C", dirname(file), "rm", "--cached", "settings.json"]);
     assert.match((await denied(w, { operatorSettings: settings })).stderr, /tracked/);
   });
 
   test("an empty .git directory is not an index, but a linked settings file is never trusted", async () => {
     const w = world(ok);
-    const settings = operatorSettings(grant);
+    const settings = operatorSettings(withPath(w));
     const file = settings.install.userSettings;
     mkdirSync(join(dirname(file), ".git"));
+    assert.equal(operator(w, settings).binaryPath, withPath(w).antigravity_binary_path);
     const got = await run(task(w, { operatorSettings: settings }));
     assert.equal(got.code, 0, got.stdout + got.stderr);
     linkSync(file, join(w.cwd, "settings.json"));
-    assert.match((await denied(w, { operatorSettings: settings })).stderr, /without links/);
+    assert.equal(operator(w, settings).binaryPath, undefined);
+    assert.match((await denied(w, { operatorSettings: settings })).stdout, /without links/);
+  });
+
+  test("a symbolic link to operator settings cannot select a binary or grant auto", {
+    skip: process.platform === "win32",
+  }, async () => {
+    const w = world(ok);
+    const settings = operatorSettings(withPath(w));
+    const alias = join(dirname(settings.install.userSettings), "linked.json");
+    symlinkSync(settings.install.userSettings, alias);
+    settings.install.userSettings = alias;
+    assert.equal(operator(w, settings).binaryPath, undefined);
+    assert.match((await denied(w, { operatorSettings: settings })).stdout, /without links/);
   });
 
   test("a grant authorizes only declared variants", async () => {
@@ -284,21 +307,19 @@ describe("operator permission for --unsandboxed", () => {
     assert.deepEqual(w.calls(), []);
   });
 
-  test("before the first commit only untracked settings and binary_path are accepted", async () => {
-    const w = world(ok, { local: "schema: 1\nantigravity:\n  binary_path: /tmp/agy\n" });
-    const settings = operatorSettings(grant);
+  test("before the first commit only untracked operator settings can grant auto or select agy", async () => {
+    const w = world(ok);
+    const settings = operatorSettings(withPath(w));
     const root = dirname(settings.install.userSettings);
-    for (const dir of [w.cwd, root]) execFileSync("git", ["-C", dir, "init", "-q"]);
-    const config = () => loadConfig({ projectRoot: w.cwd });
-    assert.equal(config().values.antigravity.binary_path, "/tmp/agy");
+    execFileSync("git", ["-C", root, "init", "-q"]);
+    assert.equal(operator(w, settings).binaryPath, withPath(w).antigravity_binary_path);
     const got = await run(task(w, { operatorSettings: settings }));
     assert.equal(got.code, 0, got.stdout + got.stderr);
     assert.equal(got.job.fence, "unsandboxed auto");
 
-    execFileSync("git", ["-C", w.cwd, "add", "docs/conventions/external-agents.local.yaml"]);
     execFileSync("git", ["-C", root, "add", "settings.json"]);
-    assert.equal(config().values.antigravity.binary_path, undefined);
-    assert.match(config().errors.join("\n"), /binary_path.*tracked by git/);
+    assert.equal(operator(w, settings).binaryPath, undefined);
+    assert.match(operator(w, settings).problem, /binary_path.*tracked by git/);
     assert.match((await denied(w, { operatorSettings: settings })).stderr, /tracked by git/);
   });
 
@@ -309,21 +330,20 @@ describe("operator permission for --unsandboxed", () => {
     execFileSync("git", ["-C", root, "init", "-q"]);
     writeFileSync(join(root, ".git", "HEAD"), `${"1".repeat(40)}\n`);
     const got = await denied(w, { operatorSettings: settings });
-    assert.match(got.stderr, /verify.*repair/i);
+    assert.match(got.stdout, /verify.*repair/i);
     assert.ok(got.stderr.includes(realpathSync.native(root)), got.stderr);
   });
 
   test("a broken Git index fails closed for both a grant and binary_path", async () => {
-    const w = world(ok, { local: "schema: 1\nantigravity:\n  binary_path: /tmp/agy\n" });
-    const settings = operatorSettings(grant);
-    for (const root of [w.cwd, dirname(settings.install.userSettings)]) {
-      gitRepo(root);
-      writeFileSync(join(root, ".git", "index"), "corrupt");
-    }
-    const config = loadConfig({ projectRoot: w.cwd });
-    assert.equal(config.values.antigravity.binary_path, undefined);
-    assert.match(config.errors.join("\n"), /binary_path.*verify.*repair/i);
-    assert.ok(config.errors.join("\n").includes(realpathSync.native(w.cwd)));
+    const w = world(ok);
+    const settings = operatorSettings(withPath(w));
+    const root = dirname(settings.install.userSettings);
+    gitRepo(root);
+    writeFileSync(join(root, ".git", "index"), "corrupt");
+    const config = operator(w, settings);
+    assert.equal(config.binaryPath, undefined);
+    assert.match(config.problem, /binary_path.*verify.*repair/i);
+    assert.ok(config.problem.includes(realpathSync.native(root)));
     assert.match(
       (await denied(w, { operatorSettings: settings })).stderr,
       /unsandboxed_enabled.*verify/,
@@ -338,6 +358,6 @@ describe("operator permission for --unsandboxed", () => {
     execFileSync("git", ["-C", w.cwd, "worktree", "add", "-q", "--detach", linked, "main"]);
     const got = await denied(w, { cwd: linked });
     assert.match(got.stderr, /local .*unsandboxed_enabled.*unknown key/);
-    assert.match(got.stderr, /binary_path.*tracked/);
+    assert.match(got.stderr, /binary_path.*ignored.*antigravity_binary_path/);
   });
 });

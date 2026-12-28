@@ -15,4 +15,10 @@ bump: minor
   write run. Repository YAML cannot grant permission, even in a gitignored personal file.
 - Both CLIs refuse write runs when the workspace or an `--add-dir` path
   overlaps the operator's configuration or managed settings directories.
-- The runner ignores `binary_path` when it cannot verify that the personal file is untracked.
+- **Breaking:** Both CLIs ignore `binary_path` in all repository YAML, including untracked
+  `external-agents.local.yaml`. Move the absolute path to `antigravity_binary_path` or
+  `codex_binary_path` in user or managed settings outside the workspace. Executable overrides
+  and auto grants require regular, untracked settings files without symbolic or hard links.
+- Both CLIs refuse write runs with exit `2` if the runner cannot read or parse operator settings
+  or list `managed-settings.d`. An invalid mode blocks writes for that use. Read-only runs
+  remain available.
