@@ -97,7 +97,7 @@ skill always STOPS after emitting the save-point. Continuing would defeat the pu
 save-point machinery itself (destination resolution, path choice, redaction, rails prompt) lives in
 the shared `reference/save-point.md` engine doc that `continue-in-background` also delivers from.
 
-The handoff is **shape 3** (`handoff_shape: 3`): a small handoff file per hop that a resume reads,
+The handoff is **shape 5** (`handoff_shape: 5`): a small handoff file per hop that a resume reads,
 plus one archive file per hop under `.work/handoffs/<archive>` holding, verbatim, what that hop
 moved out of the handoff file. The handoff file carries the user's verbatim goal, intent and vision, the
 current rules with stable `[R<n>]` ids, a one-line-per-change direction trail, the remaining
@@ -110,8 +110,8 @@ finished file, its size cap and its carry from the predecessor before the rails 
 rails and the file are the same bytes. The model supplies only the reasoning slot values. The
 resume prompt tells the next session to invoke this skill for its own save-point rather than
 writing a handoff file free-hand. Shape-2 files (one self-contained file per hop carrying the
-whole chain) and older shape-1 files are read as before and never rewritten; a shape-2 chain's
-next hop writes shape 3. Update session-flow before resuming a shape-3 chain: an older
+whole chain) and older shape-1 files are read as before and never rewritten; an older chain's
+next hop writes shape 5. Update session-flow before resuming a shape-5 chain: an older
 `save_point.py` refuses to validate or build on one.
 
 The response opens with a **"You are here" position panel** for the operator, a vertical rail with
@@ -188,8 +188,8 @@ project directories the `transcript_scope` option allows (this worktree first by
 before any other project; see "Option details") (excluding the current session's own file, since `/clear` opens a new transcript in the same project
 dir and the pre-clear content is a sibling) for the handoff directive and dashed-rail markers, which
 `reference/save-point-resume.md` documents as a stable detection contract, then a confirm-before-resume
-gate. Handles both output modes (file-based and prompt-only, which writes no file). A shape-2 or
-shape-3 handoff file stores its own resume prompt as its final section, so the known-location
+gate. Handles both output modes (file-based and prompt-only, which writes no file). A
+handoff file of shape 2 or later stores its own resume prompt as its final section, so the known-location
 rung hands
 it back from the file alone via `scripts/save_point.py emit`, no transcript needed; an unfinished
 skeleton (one still carrying fill slots) is named and skipped, never presented as the lost

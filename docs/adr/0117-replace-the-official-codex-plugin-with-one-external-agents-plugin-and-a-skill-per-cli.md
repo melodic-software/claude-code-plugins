@@ -10,7 +10,7 @@ the command's fixed status line.
 ## Considered options
 
 - **Keep the official plugin and work around it.** Its hooks cost every session, and its repository
-  took no push between 2026-07-08 and 2026-12-22.
+  took no push for over five months.
 - **One plugin per vendor CLI.** Each would copy the runner, job store and breaker, and the copies
   would drift.
 - **A forwarding agent, or a council member that loads the skill.** Either way a model shapes the
