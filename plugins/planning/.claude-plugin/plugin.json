@@ -98,6 +98,24 @@
       "description": "Absolute path, or one starting with ~/, of a file holding a Cloudflare API token with Cloudflare One Connector: cloudflared Write (it can change every tunnel in the account), readable only by you; sessions check connectors and route the tunnel to their port. Empty: port 8765. See shared/README.md.",
       "default": ""
     },
+    "live_sandbox_hostname": {
+      "type": "string",
+      "title": "Live prototype sandbox hostname",
+      "description": "Leave empty for a Quick Tunnel per live prototype (default). For one live prototype at a time, use a dedicated hostname such as proto.sandbox-example.net on a separate site and a separate named Cloudflare tunnel from the interview.",
+      "default": ""
+    },
+    "live_sandbox_token_file": {
+      "type": "string",
+      "title": "Live sandbox tunnel token file",
+      "description": "Private file holding the dedicated named tunnel's run token. Use an absolute path or a path starting with ~/ and a different tunnel from the interview. Leave empty for Quick Tunnels.",
+      "default": ""
+    },
+    "live_sandbox_api_token_file": {
+      "type": "string",
+      "title": "Live sandbox API token file",
+      "description": "Optional private Cloudflare API token file for routing the sandbox tunnel to the approved port, including changing build folder ports. Use an absolute path or a path starting with ~/. Without it, configure ingress yourself. Quick Tunnels need no token.",
+      "default": ""
+    },
     "plan_store": {
       "type": "string",
       "title": "Plan store",

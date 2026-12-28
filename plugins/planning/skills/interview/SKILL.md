@@ -38,6 +38,8 @@ Arguments: `$ARGUMENTS`. `time_units` user layer for [`problem-framing.md`](../.
 
 Shared-session tunnel for [`context/lane-shared.md`](context/lane-shared.md): `tunnel_hostname`: `${user_config.tunnel_hostname}`; `tunnel_token_file`: `${user_config.tunnel_token_file}`; `tunnel_api_token_file`: `${user_config.tunnel_api_token_file}` (an empty hostname means no named tunnel: a quick tunnel).
 
+Live prototypes use Quick Tunnels by default. For a dedicated site on a separate named tunnel, pass only the operator's `live_sandbox_hostname` (`${user_config.live_sandbox_hostname}`), `live_sandbox_token_file` (`${user_config.live_sandbox_token_file}`) and optional `live_sandbox_api_token_file` (`${user_config.live_sandbox_api_token_file}`) as described in the shared lane. Use file paths only.
+
 **Settings.** User layers (unexpanded or empty = unset): `question_pacing` `${user_config.question_pacing}`, `questions_per_round` `${user_config.questions_per_round}`, `citation_links` `${user_config.citation_links}`, `question_detail` `${user_config.question_detail}`, `ask_when` `${user_config.ask_when}` (defaults `round`, `4`, `plain`, `standard`, `decision`, resolved after the survey per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"); `use_emoji_question_markers` `${user_config.use_emoji_question_markers}`, `use_ask_user_question` `${user_config.use_ask_user_question}`, `shared_session_open_browser` `${user_config.shared_session_open_browser}` (defaults `true`, `false`, `true`). Settings rules: [`context/survey.md`](context/survey.md) "Settings resolution". Put these values in place of their tokens in every spoke.
 
 ## Purpose

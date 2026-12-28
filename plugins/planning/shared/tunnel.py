@@ -16,20 +16,19 @@ if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import detached
+from live_sandbox import QUICK_URL as URL
+from live_sandbox import LiveSandbox, is_allowed_live_url
+from live_sandbox import hostname_problem as hostname_problem
 
 RECORD = ".shared-tunnel.json"
 LOG = "cloudflared.log"
 LOCK = ".shared-tunnel.lock"
 # https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/
-URL = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 BANNER = re.compile(r"\|\s+(" + URL.pattern + r")/?\s+\|")
 # https://github.com/cloudflare/cloudflared/blob/2026.9.3/connection/observer.go
 READY = re.compile(r"Registered tunnel connection")
 CONNECTOR = re.compile(
     r"Generated Connector ID: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
-)
-HOSTNAME = re.compile(
-    r"(?=.{4,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]"
 )
 START_SECONDS = 30.0
 RETIRE_SECONDS = 600.0
@@ -67,15 +66,9 @@ def child_env():
     return {k: v for k, v in os.environ.items() if k.upper() not in TOKEN_ENV}
 
 
-def hostname_problem(hostname):
-    if not HOSTNAME.fullmatch(hostname or ""):
-        return f"the tunnel hostname must be a DNS name such as interview.example.com, got {hostname!r}"
-    if hostname == "trycloudflare.com" or hostname.endswith(".trycloudflare.com"):
-        return "a trycloudflare.com address is a quick tunnel's: leave the tunnel hostname empty for one"
-    return None
-
-
-def token_file_problem(path, what="tunnel token file", option="tunnel_token_file"):
+def token_file_problem(
+    path: str, what: str = "tunnel token file", option: str = "tunnel_token_file"
+) -> str | None:
     if not path:
         return f"a named tunnel needs its {what} (the {option} option)"
     p = Path(path)
@@ -211,7 +204,7 @@ def _windows_acl(path):
     return me, sids
 
 
-def config(rec):
+def config(rec: dict[str, Any] | None) -> tuple[str, str]:
     rec = rec or {}
     return rec.get("hostname") or "", rec.get("tokenFile") or ""
 
@@ -278,8 +271,10 @@ def alive(data_dir, held=False):
     return rec if rec and _ours(data_dir, rec, held) else None
 
 
-def host(url):
-    return url.split("://", 1)[1].rstrip("/") if "://" in url else ""
+def host(url: object) -> str:
+    if not isinstance(url, str) or "://" not in url:
+        return ""
+    return url.split("://", 1)[1].rstrip("/")
 
 
 def _wait_url(proc, log, seconds, pattern=BANNER):
@@ -423,7 +418,14 @@ def ensure(data_dir, port, named=("", ""), *, verify=None, fields=None):
         if keep and verify is not None:
             entry = {
                 k: keep[k]
-                for k in ("pid", "url", "marker", "processStart", "adopted")
+                for k in (
+                    "pid",
+                    "url",
+                    "marker",
+                    "processStart",
+                    "adopted",
+                    "tokenFile",
+                )
                 if k in keep
             } | {"until": time.time() + _retire_seconds()}
         elif rec:
@@ -561,16 +563,16 @@ def stop(data_dir):
 LIVE_DIR = ".shared-live"
 
 
-def live_path(data_dir, lid):
+def live_path(data_dir: str | Path, lid: str) -> Path:
     return Path(data_dir) / LIVE_DIR / f"{lid}.json"
 
 
-def read_live(path):
+def read_live(path: Path) -> dict[str, Any] | None:
     rec = _load(path)
     return rec if isinstance(rec, dict) and isinstance(rec.get("id"), str) else None
 
 
-def live_records(data_dir):
+def live_records(data_dir: str | Path) -> list[tuple[Path, dict[str, Any]]]:
     folder = Path(data_dir) / LIVE_DIR
     found = (
         ((p, read_live(p)) for p in sorted(folder.glob("*.json")))
@@ -602,17 +604,26 @@ def _server(rec):
     return _identity(srv, "liveserve") if _has_pid(srv) else None
 
 
-def tunnel_running(rec):
+def tunnel_running(rec: dict[str, Any] | None) -> bool:
     return _has_pid(rec) and detached.alive(*_identity(rec))
 
 
-def server_running(rec):
+def server_running(rec: dict[str, Any] | None) -> bool:
     srv = _server(rec or {})
     return bool(srv) and detached.alive(*srv)
 
 
-def start_live(path, port, server=None, fresh=False):
+def start_live(
+    path: Path,
+    port: int,
+    server: dict[str, Any] | None = None,
+    fresh: bool = False,
+    sandbox: LiveSandbox | None = None,
+) -> dict[str, Any]:
     path = Path(path)
+    hostname = sandbox.hostname if sandbox else ""
+    if sandbox and (problem := hostname_problem(hostname)):
+        raise TunnelDown(problem)
     if not binary():
         raise TunnelDown(MISSING)
     with _live_lock(path):
@@ -628,13 +639,21 @@ def start_live(path, port, server=None, fresh=False):
             path.parent,
             port,
             StartOptions(
+                hostname=hostname,
+                token_file=sandbox.token_file if sandbox else "",
                 path=path,
                 log_name=f"{path.stem}.cloudflared.log",
                 fields=fields,
             ),
         )
-    if not URL.fullmatch(new["url"]):
+    if not is_allowed_live_url(new["url"], hostname) or (
+        sandbox and new["url"] != f"https://{hostname}"
+    ):
         end_live(path, "failed")
+        if sandbox:
+            raise TunnelDown(
+                "The live tunnel did not return the configured sandbox origin."
+            )
         raise TunnelDown(f"{new['url']} is not a trycloudflare.com address")
     return new
 

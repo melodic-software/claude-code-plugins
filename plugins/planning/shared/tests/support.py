@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import os
@@ -360,3 +361,64 @@ class ShareCase(unittest.TestCase):
     def control(self, method, path, body=None):
         s = self.session_record()
         return call(s["port"], method, path, body, {"X-Shared-Token": s["token"]})
+
+
+class NamedTunnelLeaseCase(ShareCase):
+    HOST = "interview.example.com"
+    ACCOUNT = "fedcba9876543210fedcba9876543210"
+    TUNNEL = "c0ffee00-0000-4000-8000-000000000001"
+    SECRET = base64.b64encode(b"fake-tunnel-secret-for-tests-32b").decode()
+    API_TEXT = "fake-api-token-for-tests"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.args = self.root / "cf-args.txt"
+        self.token = self.root / "tunnel.token"
+        self.token.write_text(
+            base64.b64encode(
+                json.dumps(
+                    {"a": self.ACCOUNT, "t": self.TUNNEL, "s": self.SECRET}
+                ).encode()
+            ).decode(),
+            encoding="utf-8",
+        )
+        self.api = self.root / "api.token"
+        self.api.write_text(self.API_TEXT + "\n", encoding="utf-8")
+        for f in (self.token, self.api):
+            Path(f).chmod(0o600)
+
+    def argv(
+        self,
+        *extra: str,
+        run_file: str | None = None,
+        api_file: str | None = None,
+        routed: bool = True,
+    ) -> list[str]:
+        return [
+            "ensure-running",
+            *extra,
+            "--tunnel-hostname",
+            self.HOST,
+            "--tunnel-token-file",
+            str(run_file or self.token),
+            *(["--tunnel-api-token-file", str(api_file or self.api)] if routed else []),
+        ]
+
+    def cf_env(self, cf: FakeCloudflare, **extra: str) -> dict[str, str]:
+        return env(
+            **{
+                "FAKE_CF_ARGS": str(self.args),
+                "SHARED_LEASE_ORIGIN": cf.url,
+                "SHARED_CF_API": cf.url,
+                **extra,
+            }
+        )
+
+    def ensure(self, cf: FakeCloudflare, *, lease: str | None = None, api: bool = True):
+        environ = self.cf_env(
+            cf,
+            SHARED_LEASE_ORIGIN=lease or cf.url,
+            SHARED_PROBE_ORIGIN=cf.url,
+            SHARED_PROBE_SECONDS="3",
+        )
+        return share(self.d, *self.argv(routed=api), environ=environ)

@@ -135,6 +135,10 @@ unrecognized value, so a repo that declares nothing sees no change in output.
 
 **`surface`.** A value other than `terminal` or `page` falls back to `terminal`.
 
+**Live prototypes.** Shared interviews use a new Quick Tunnel for each approved prototype by
+default. For a stable address or Server-Sent Events, [configure a dedicated sandbox](shared/live-transport.md#dedicated-sandbox)
+on a separate site and named tunnel. One prototype can use that hostname at a time.
+
 **`plan_store`.** A repository sets it for everyone with `plan_store: local` or `plan_store: tracker`
 in `docs/conventions/planning.yaml` (schema: `schemas/planning.schema.json`), which wins over this
 option. Any other value resolves `local`. `tracker` needs the work-items plugin and a claimed item.
@@ -206,6 +210,9 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `tunnel_hostname` | string | *(none)* | Hostname of a named Cloudflare tunnel for /planning:interview shared sessions (such as interview.example.com), so the guest link survives a restart. One session serves it at a time; others get a quick tunnel. Empty (default): a quick tunnel, whose link changes on restart. Setup: shared/README.md. |
 | `tunnel_token_file` | string | *(none)* | Absolute path, or one starting with ~/, of a file holding the named tunnel's token, readable only by you; cloudflared runs from it. Used only when tunnel_hostname is set. Default: empty. |
 | `tunnel_api_token_file` | string | *(none)* | Absolute path, or one starting with ~/, of a file holding a Cloudflare API token with Cloudflare One Connector: cloudflared Write (it can change every tunnel in the account), readable only by you; sessions check connectors and route the tunnel to their port. Empty: port 8765. See shared/README.md. |
+| `live_sandbox_hostname` | string | *(none)* | Leave empty for a Quick Tunnel per live prototype (default). For one live prototype at a time, use a dedicated hostname such as proto.sandbox-example.net on a separate site and a separate named Cloudflare tunnel from the interview. |
+| `live_sandbox_token_file` | string | *(none)* | Private file holding the dedicated named tunnel's run token. Use an absolute path or a path starting with ~/ and a different tunnel from the interview. Leave empty for Quick Tunnels. |
+| `live_sandbox_api_token_file` | string | *(none)* | Optional private Cloudflare API token file for routing the sandbox tunnel to the approved port, including changing build folder ports. Use an absolute path or a path starting with ~/. Without it, configure ingress yourself. Quick Tunnels need no token. |
 | `plan_store` | string | `"local"` | Where /planning:plan keeps an approved plan: local (default, PLAN.md in the memory slice only) or tracker (also posted as one comment on the claimed work item). A repository's docs/conventions/planning.yaml plan_store key overrides this value. |
 | `plan_reader` | string | `"step-by-step"` | How much of an approved plan /planning:plan publishes: step-by-step (default, the whole plan), standard (Brief, design, phase outline) or guardrails (Brief and design). A --reader argument overrides it per run; a repository's docs/conventions/planning.yaml plan_reader key overrides this value. |
 | `phase_order` | string | `"composed"` | How /planning:plan orders phases: composed (default: dead-code removal, integration slice, riskiest unknown, scaffold, features), subtraction-first (removal, scaffold, features) or riskiest-first. A repository's docs/conventions/planning.yaml phase_order key overrides this value. |

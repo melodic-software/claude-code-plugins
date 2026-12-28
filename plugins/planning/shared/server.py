@@ -13,7 +13,6 @@ import logging
 import os
 import re
 import secrets
-import shutil
 import signal
 import socket
 import ssl
@@ -32,11 +31,12 @@ if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import detached
-import liveserve
 import session
 import session_bridge
 import share as share_cli
 import tunnel
+from live_starter import LIVE_COPIES as LIVE_COPIES
+from live_starter import QuickTunnelStarter, control_listener
 from session import DomainError
 
 NAME = "shared"
@@ -397,274 +397,9 @@ def client_fields(body):
     return out
 
 
-LIVE_COPIES = "live"
 LIVE_RESTARTS = 5
 LIVE_BACKOFF = 2.0
 LIVE_BACKOFF_MAX = 32.0
-
-
-def control_listener(port):
-    p = session_bridge.ping(port, timeout=1.0)
-    return isinstance(p, dict) and "pid" in p and "dataDir" in p
-
-
-class QuickTunnelStarter:
-    def __init__(self, app):
-        self.app, self.d = app, app.dir
-        self.retry = {}
-
-    def path(self, lid):
-        return tunnel.live_path(self.d, lid)
-
-    def check_port(self, port):
-        if port in (self.app.guest_port, self.app.control_port):
-            raise DomainError(
-                400,
-                "bad-field",
-                "A live prototype never runs on the session's own guest or control port.",
-                field="port",
-            )
-        if control_listener(port):
-            raise DomainError(
-                400,
-                "bad-field",
-                f"Port {port} answers as a shared session's control listener, which is never tunneled.",
-                field="port",
-            )
-
-    def serve(self, entry, fresh=True):
-        target = entry["target"]
-        if target["kind"] == "port":
-            self.check_port(target["port"])
-            return target["port"], None
-        lid = entry["id"]
-        if (self.d / LIVE_COPIES).is_symlink():
-            raise DomainError(
-                502,
-                "live-failed",
-                f"{LIVE_COPIES}/ in the data folder is a link, so no copy is made.",
-            )
-        dest = detached.make_private_dir(self.d / LIVE_COPIES) / lid
-        if fresh:
-            src = session._live_folder(str(self.d / target["folder"]), self.d)
-            try:
-                liveserve.copy_build(self.d / src, dest)
-            except (liveserve.BuildRefused, OSError) as exc:
-                raise DomainError(
-                    400,
-                    "bad-field",
-                    f"The build folder cannot be served: {exc}",
-                    field="folder",
-                ) from None
-        log = self.path(lid).with_suffix(".serve.log")
-        detached.make_private_dir(log.parent)
-        proc, port = liveserve.spawn(dest, log, env=tunnel.child_env())
-        start = detached.started(proc.pid) if port else None
-        if start is None:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-            raise DomainError(
-                502, "live-failed", "The live prototype's static server did not start."
-            )
-        detached.release(proc)
-        return port, {
-            "pid": proc.pid,
-            "marker": liveserve.MARKER,
-            "processStart": start,
-            "port": port,
-        }
-
-    def start(self, entry):
-        if not tunnel.binary():
-            raise DomainError(
-                503,
-                "live-unavailable",
-                f"A live prototype needs cloudflared: {tunnel.MISSING}",
-            )
-        lid, path = entry["id"], self.path(entry["id"])
-        tunnel.end_live(path, "stopped")
-        port, srv = self.serve(entry)
-        try:
-            tunnel.write_live(
-                path, {"id": lid, "port": port, **({"server": srv} if srv else {})}
-            )
-            rec = tunnel.start_live(path, port, fresh=True)
-        except (tunnel.TunnelDown, TimeoutError, OSError) as exc:
-            if srv:
-                detached.stop(srv["pid"], srv["marker"], srv["processStart"])
-            self.end(entry, "failed")
-            self.app.log.warning(
-                "live %s: the tunnel did not start: %s", lid, loggable(str(exc), 300)
-            )
-            raise DomainError(
-                502,
-                "live-failed",
-                "The live prototype's tunnel did not start; it waits for Approve again.",
-            ) from None
-        self.retry.pop(lid, None)
-        return rec["url"]
-
-    def end(self, entry, reason):
-        done = tunnel.end_live(self.path(entry["id"]), reason)
-        if entry["target"]["kind"] == "folder":
-            shutil.rmtree(self.d / LIVE_COPIES / entry["id"], ignore_errors=True)
-        elif done is not None:
-            self.app.log.info(
-                "live %s: its tunnel ended; the server on port %d keeps running (the owner's own)",
-                entry["id"],
-                entry["target"]["port"],
-            )
-        return done
-
-    def stop(self, entry):
-        self.retry.pop(entry["id"], None)
-        self.end(entry, "stopped")
-
-    def forget(self, lid, entry, reason, *, record=True):
-        app = self.app
-        with app._live_lock:
-            app._live_begun.pop(lid, None)
-        self.end(entry, reason)
-        if record and app.session.live_ended(lid, reason):
-            app.changed()
-
-    def restart(self, entry, rec, server_ok):
-        path = self.path(entry["id"])
-        if entry["target"]["kind"] == "port":
-            port, _ = self.serve(entry)
-        elif server_ok:
-            port = rec["server"]["port"]
-        else:
-            tunnel.end_live(path, "failed")
-            port, srv = self.serve(entry, fresh=False)
-            try:
-                return tunnel.start_live(path, port, server=srv)["url"]
-            except BaseException:
-                detached.stop(srv["pid"], srv["marker"], srv["processStart"])
-                raise
-        return tunnel.start_live(path, port)["url"]
-
-    @staticmethod
-    def listening(port):
-        try:
-            socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
-            return True
-        except OSError:
-            return False
-
-    def _handle_restart_failure(
-        self, lid: str, entry: dict[str, Any], fails: int, exc: Exception
-    ) -> None:
-        app = self.app
-        with app._live_lock:
-            gone = (
-                lid not in app._live_begun or app.session.live_status(lid) != "running"
-            )
-        if gone:
-            self.retry.pop(lid, None)
-            self.end(entry, "stopped")
-            return
-        fails += 1
-        app.log.warning(
-            "live %s: restart %d of %d failed: %s",
-            lid,
-            fails,
-            LIVE_RESTARTS,
-            loggable(str(exc), 300),
-        )
-        if fails < LIVE_RESTARTS:
-            self.retry[lid] = (
-                time.monotonic()
-                + min(LIVE_BACKOFF_MAX, LIVE_BACKOFF * 2 ** (fails - 1)),
-                fails,
-            )
-            return
-        self.retry.pop(lid, None)
-        self.forget(lid, entry, "failed")
-
-    def _watch_one(self, lid: str, entry: dict[str, Any]) -> None:
-        app = self.app
-        rec = tunnel.read_live(self.path(lid)) or {}
-        if rec.get("reason") == "stopped":
-            self.forget(lid, entry, "stopped")
-            return
-        if entry["target"]["kind"] == "port" and not self.listening(
-            entry["target"]["port"]
-        ):
-            self.forget(lid, entry, "failed", record=False)
-            app.log.info(
-                "live %s: nothing listens on port %d any more, so it ended",
-                lid,
-                entry["target"]["port"],
-            )
-            if app.session.live_ended(lid, "failed"):
-                app.changed()
-            return
-        server_ok = entry["target"]["kind"] == "port" or tunnel.server_running(rec)
-        if "endedAt" not in rec and server_ok and tunnel.tunnel_running(rec):
-            self.retry.pop(lid, None)
-            return
-        when, fails = self.retry.get(lid, (0.0, 0))
-        if (
-            time.monotonic() < when
-            or app.session.live_status(lid) != "running"
-            or app._stop.is_set()
-        ):
-            return
-        try:
-            url = self.restart(entry, rec, server_ok)
-        except (DomainError, tunnel.TunnelDown, TimeoutError, OSError) as exc:
-            self._handle_restart_failure(lid, entry, fails, exc)
-            return
-        self.retry.pop(lid, None)
-        try:
-            moved = app.session.live_moved(lid, url)
-        except DomainError:
-            moved = None
-        if moved is None:
-            self.forget(lid, entry, "failed")
-        elif moved:
-            app.log.info("live %s: restarted at a new address", lid)
-            app.changed()
-        else:
-            self.forget(lid, entry, "stopped", record=False)
-
-    def watch(self):
-        with self.app._live_lock:
-            begun = dict(self.app._live_begun)
-        for lid, entry in begun.items():
-            self._watch_one(lid, entry)
-
-    def resume(self):
-        app = self.app
-        for e in app.session.live_entries():
-            lid, kind = e["id"], e["status"]["kind"]
-            rec = tunnel.read_live(self.path(lid))
-            if (
-                kind == "running"
-                and rec
-                and "endedAt" not in rec
-                and (tunnel.tunnel_running(rec) or tunnel.server_running(rec))
-            ):
-                app._live_begun[lid] = e
-                continue
-            if kind in ("starting", "running"):
-                self.end(e, "failed")
-                if kind == "starting":
-                    app.session.live_start_failed(lid)
-                else:
-                    app.session.live_ended(
-                        lid,
-                        "stopped"
-                        if (rec or {}).get("reason") == "stopped"
-                        else "failed",
-                    )
-        for path, rec in tunnel.live_records(self.d):
-            if "endedAt" not in rec and rec["id"] not in app._live_begun:
-                tunnel.end_live(path, "failed")
-
-
 LIVE_STARTER = None
 
 
@@ -1694,6 +1429,16 @@ class AppOptions:
 
 
 class App:
+    loggable = staticmethod(loggable)
+
+    @staticmethod
+    def is_control_listener(port: int) -> bool:
+        return control_listener(port)
+
+    @staticmethod
+    def live_restart_policy() -> tuple[int, float, float]:
+        return LIVE_RESTARTS, LIVE_BACKOFF, LIVE_BACKOFF_MAX
+
     def __init__(
         self,
         data_dir,

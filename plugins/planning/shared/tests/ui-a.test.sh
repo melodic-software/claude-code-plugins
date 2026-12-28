@@ -5,7 +5,7 @@
 # test-scope: automation.json plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/* plugins/planning/surface/schema/*
 # test-scope: plugins/planning/shared/server.py plugins/planning/shared/session.py plugins/planning/shared/session_lib/*.py plugins/planning/shared/session_bridge.py
 # test-scope: plugins/planning/shared/share.py plugins/planning/shared/share_summary.py plugins/planning/shared/share.sh plugins/planning/shared/tunnel.py
-# test-scope: plugins/planning/shared/cfdns.py plugins/planning/shared/detached.py plugins/planning/shared/liveserve.py
+# test-scope: plugins/planning/shared/cfdns.py plugins/planning/shared/detached.py plugins/planning/shared/live*.py
 # test-scope: plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
 # test-scope: plugins/planning/shared/tests/fixtures/fake-cloudflared.sh plugins/planning/shared/tests/fixtures/live_stub_server.py
 # test-scope: plugins/planning/lib/branding.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/reference/html-tokens.css

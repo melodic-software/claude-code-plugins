@@ -11,6 +11,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
@@ -20,7 +21,16 @@ import detached
 import liveserve
 import server
 import tunnel
-from support import FAKE, WINDOWS, call, raw_head, read_to_close, tmpdir, wait_for
+from support import (
+    FAKE,
+    WINDOWS,
+    QuietHandler,
+    call,
+    raw_head,
+    read_to_close,
+    tmpdir,
+    wait_for,
+)
 from test_server import ServerCase, text_q
 
 ADDRESS = re.compile(r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com$")
@@ -279,7 +289,7 @@ class LiveCase(ServerCase):
             "<!doctype html><p>first build</p>", encoding="utf-8"
         )
 
-    def add_live(self, label="Checkout app", **target):
+    def add_live(self, label: str = "Checkout app", **target: Any) -> str:
         code, _, out = self.ops(
             {
                 "op": "add-live",
@@ -290,7 +300,7 @@ class LiveCase(ServerCase):
         self.assertEqual(code, 200, out)
         return out["results"][0]["id"]
 
-    def add(self, **target):
+    def add(self, **target: Any) -> str:
         lid = self.add_live(**target)
         proto = {
             **text_q("Q1"),
@@ -315,7 +325,7 @@ class LiveCase(ServerCase):
         self.assertEqual(code, 200, out)
         return lid
 
-    def approve(self, lid, **extra):
+    def approve(self, lid: str, **extra: Any) -> tuple[int, dict[str, str], Any]:
         return self.post("/api/live/approve", {"id": lid, **extra}, self.owner)
 
     def runs(self):
@@ -325,15 +335,19 @@ class LiveCase(ServerCase):
             else []
         )
 
-    def record(self, lid):
-        return tunnel.read_live(tunnel.live_path(self.d, lid))
+    def record(self, lid: str) -> dict[str, Any]:
+        rec = tunnel.read_live(tunnel.live_path(self.d, lid))
+        assert rec is not None
+        return rec
 
-    def status(self, lid):
+    def status(self, lid: str) -> dict[str, Any]:
         return next(
             e["status"] for e in self.app.session.state["lives"] if e["id"] == lid
         )
 
-    def started(self, attest=None, **target):
+    def started(
+        self, attest: bool | None = None, **target: Any
+    ) -> tuple[str, dict[str, Any]]:
         lid = self.add(**target)
         extra = {} if attest is None else {"attest": attest}
         self.assertEqual(self.approve(lid, **extra)[0], 200)
@@ -346,7 +360,7 @@ class LiveCase(ServerCase):
         )
         self.assertEqual(self.status(lid)["reason"], reason)
 
-    def guest_entry(self, lid):
+    def guest_entry(self, lid: str) -> dict[str, Any]:
         guest = self.join("Ann")[1]
         lives = self.get("/api/state", guest)[2]["lives"]
         return next(e for e in lives if e["id"] == lid)
@@ -446,7 +460,96 @@ class TestStart(LiveCase):
         self.assertFalse((self.d / server.LIVE_COPIES / lid).exists())
 
 
+class TestControlListener(unittest.TestCase):
+    def probe(
+        self,
+        content_type: str,
+        *,
+        body: bytes | None = None,
+        status: int = 200,
+        slow_headers: bool = False,
+    ) -> tuple[bool, float]:
+        done = threading.Event()
+
+        class Reply(QuietHandler):
+            def do_GET(self) -> None:  # noqa: N802  # outside-limit: http.server dispatches to do_<METHOD>, https://docs.python.org/3/library/http.server.html
+                if self.path != "/api/ping":
+                    self.send_error(404)
+                    return
+                if body is not None:
+                    self.answer(status, body, content_type)
+                    return
+                try:
+                    if slow_headers:
+                        self.wfile.write(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+                    else:
+                        self.send_response(status)
+                        self.send_header("Content-Type", content_type)
+                        self.send_header("Content-Length", "1000")
+                        self.end_headers()
+                    for _ in range(28):
+                        if done.wait(0.05):
+                            return
+                        self.wfile.write(b" ")
+                except OSError:
+                    pass
+
+        httpd = serve_in_thread(
+            self, http.server.ThreadingHTTPServer(("127.0.0.1", 0), Reply)
+        )
+        try:
+            start = time.monotonic()
+            return server.control_listener(httpd.server_port), time.monotonic() - start
+        finally:
+            done.set()
+
+    def test_streaming_responses_cannot_extend_the_ping_deadline(self) -> None:
+        for status, content_type, slow_headers, limit in (
+            (200, "text/event-stream", False, 0.5),
+            (503, "application/json", False, 0.5),
+            (200, "application/json", False, 1.0),
+            (200, "application/json", True, 1.0),
+        ):
+            with self.subTest(
+                status=status, content_type=content_type, headers=slow_headers
+            ):
+                control, elapsed = self.probe(
+                    content_type, status=status, slow_headers=slow_headers
+                )
+                self.assertFalse(control)
+                self.assertLess(elapsed, limit)
+
+    def test_only_small_json_pings_identify_a_control_listener(self) -> None:
+        ping = b'{"pid":1,"dataDir":"here"}'
+        for padding, content_type, expected in (
+            (b"", "application/json; charset=utf-8", True),
+            (b"", "text/event-stream", False),
+            (b" " * 4096, "application/json", False),
+        ):
+            with self.subTest(content_type=content_type, size=len(padding)):
+                control, _ = self.probe(content_type, body=ping + padding)
+                self.assertEqual(control, expected)
+
+
 class TestPorts(LiveCase):
+    def check_rebound(self, *, resume: bool) -> None:
+        port = self.dev_server().server_address[1]
+        check = self.starter.resume if resume else self.starter.watch
+        with mock.patch.object(self.starter, "watch"):
+            lid, rec = self.started(port=port, attest=True)
+            with mock.patch.object(server, "control_listener", return_value=True):
+                check()
+        self.assertEqual(self.status(lid)["kind"], "ended")
+        self.assertEqual(self.status(lid)["reason"], "failed")
+        self.assertFalse(tunnel.tunnel_running(rec))
+        self.assertEqual(self.record(lid)["reason"], "failed")
+
+    def test_watch_ends_a_port_rebound_to_control(self) -> None:
+        self.check_rebound(resume=False)
+
+    def test_resume_ends_a_port_rebound_to_control(self) -> None:
+        self.check_rebound(resume=True)
+
     def dev_server(self):
         return serve_in_thread(
             self,
@@ -497,6 +600,63 @@ class TestPorts(LiveCase):
         self.assertEqual(self.post("/api/live/stop", {"id": lid}, self.owner)[0], 200)
         self.assertFalse(tunnel.tunnel_running(rec))
         self.assertEqual(call(port, "GET", "/")[0] // 100, 2)
+
+
+class TestTeardownRetry(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = mock.Mock(
+            dir=tmpdir(self), _live_lock=threading.Lock(), _live_begun={}
+        )
+        self.starter = server.QuickTunnelStarter(self.app)
+        self.entries: list[dict[str, Any]] = [
+            {
+                "id": lid,
+                "target": {"kind": "folder"},
+                "status": {
+                    "kind": "running",
+                    "url": f"https://{lid.lower()}.trycloudflare.com",
+                },
+            }
+            for lid in ("L1", "L2")
+        ]
+        self.app.session.live_entries.return_value = self.entries
+        for entry in self.entries:
+            lid = entry["id"]
+            tunnel.write_live(
+                self.starter.path(lid), {"id": lid, "url": entry["status"]["url"]}
+            )
+
+    def test_watch_retries_teardown_without_skipping_other_entries(self) -> None:
+        for entry in self.entries:
+            lid = entry["id"]
+            self.app._live_begun[lid] = entry
+            tunnel.write_live(self.starter.path(lid), {"id": lid, "reason": "stopped"})
+        with mock.patch.object(
+            tunnel, "end_live", side_effect=[OSError("busy"), None, None]
+        ) as end:
+            self.starter.watch()
+            self.assertEqual(list(self.app._live_begun), ["L1"])
+            self.app.session.live_ended.assert_called_once_with("L2", "stopped")
+            self.starter.watch()
+            self.assertEqual(self.app._live_begun, {})
+            self.assertEqual(
+                [c.args[0].stem for c in end.call_args_list], ["L1", "L2", "L1"]
+            )
+
+    def test_resume_keeps_supervising_after_a_teardown_failure(self) -> None:
+        tunnel.write_live(
+            self.starter.path("L1"), {"id": "L1", "url": "https://invalid.example"}
+        )
+        with (
+            mock.patch.object(tunnel, "tunnel_running", return_value=True),
+            mock.patch.object(tunnel, "server_running", return_value=True),
+            mock.patch.object(tunnel, "end_live", side_effect=[OSError("busy"), None]),
+        ):
+            self.starter.resume()
+            self.assertIn("L2", self.app._live_begun)
+            self.starter.watch()
+            self.app.session.live_ended.assert_called_once_with("L1", "failed")
+            self.assertEqual(list(self.app._live_begun), ["L2"])
 
 
 class TestSupervision(LiveCase):

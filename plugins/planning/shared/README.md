@@ -13,7 +13,9 @@ and the session-bridge watcher. Python 3.10 or later, standard library only.
 | `share.py` | The CLI: `ensure-running`, `stop`, `live-stop`, `restart`, `status`, `url`, `list`, `apply`, `lease`, `logs`. `share_summary.py` holds its argument parser, log parsing and the `logs --summary` text |
 | `server.py` | One process, two 127.0.0.1 listeners: the guest listener (the page and `/api/*`) and the control listener (session-bridge). Routes, auth, caps, headers and the snapshot; no domain rules |
 | `session.py` | Facade composing `session_lib/`, the domain rules over `state.json` (people, rounds, questions, votes, locks, proposals, requests, results, uploads, digest, ops); the limits are in `session_lib/constants.py` |
-| `tunnel.py` | cloudflared: start (quick or named), address parse, reattach, adopt, exit detection, a switch's retired tunnel, stop; a live prototype's own quick tunnel by record path (`.shared-live/<id>.json`), its end and the sweep. The only file that runs cloudflared |
+| `tunnel.py` | Starts and supervises Quick Tunnels and named tunnels, including each live prototype's connector in `.shared-live/<id>.json`. The only file that runs cloudflared |
+| `live_starter.py` | Starts, supervises and stops live prototypes and checks port targets for control listeners |
+| `live_sandbox.py` | Live origin validation, site and tunnel isolation, and private sandbox configuration |
 | `liveserve.py` | A live prototype's static server (127.0.0.1, GET and HEAD only) and the build-folder walk `add-live` and the start run; see [Live transport](#live-transport) |
 | `cfdns.py` | The owner's Cloudflare checks for a named tunnel: the zone listing, the planned DNS record and its confirm-gated write, the machines running the tunnel |
 | `detached.py` | Processes that outlive their starter, and liveness and stop by pid, on Windows, macOS and Linux |
@@ -35,7 +37,7 @@ Every command prints one JSON line on stdout (`logs --summary` prints plain text
 
 | Command | Args | Output |
 |---|---|---|
-| `ensure-running` | `[--open] [--defaults-file F] [--guest-port N] [--adopt-tunnel PID URL] [--tunnel-hostname H --tunnel-token-file F [--tunnel-api-token-file F]]` | `{ok, guestUrl, localUrl, ownerLinkFile, shareChanged, resumed, tunnel, watch[, tunnelFallback]}`: starts or reuses the server and the tunnel; `tunnel` is `quick`, `named` or `down`, and `tunnelFallback` says why a quick tunnel stands in for a requested named one. A running server whose session file records another plugin version or source hash than this copy's (it started before a plugin update) is restarted on its ports as `restart` does, and stderr says so. `--tunnel-hostname`: see [A stable guest link](#a-stable-guest-link-the-named-tunnel). A new session's `state.json` comes from `defaults.json` (`{"settings": {...}}`, state.schema field names). `--guest-port` applies only when the session is created; later starts reuse the recorded ports. `--adopt-tunnel`: see [Adopting a running cloudflared](#adopting-a-running-cloudflared) |
+| `ensure-running` | `[--open] [--defaults-file F] [--guest-port N] [--adopt-tunnel PID URL] [--tunnel-hostname H --tunnel-token-file F [--tunnel-api-token-file F]] [--live-sandbox-hostname H --live-sandbox-token-file F [--live-sandbox-api-token-file F]]` | `{ok, guestUrl, localUrl, ownerLinkFile, shareChanged, resumed, tunnel, watch[, tunnelFallback]}`: starts or reuses the server and the tunnel; `tunnel` is `quick`, `named` or `down`, and `tunnelFallback` says why a quick tunnel stands in for a requested named one. A running server whose session file records another plugin version or source hash than this copy's (it started before a plugin update) is restarted on its ports as `restart` does, and stderr says so. `--tunnel-hostname`: see [A stable guest link](#a-stable-guest-link-the-named-tunnel). A new session's `state.json` comes from `defaults.json` (`{"settings": {...}}`, state.schema field names). `--guest-port` applies only when the session is created; later starts reuse the recorded ports. `--adopt-tunnel`: see [Adopting a running cloudflared](#adopting-a-running-cloudflared) |
 | `stop` | `[--keep-tunnel]` | `{ok, stopped, lives?}`: ends every live prototype (`lives`, their ids), the armed watcher, the server and cloudflared (an adopted cloudflared keeps running; see [Adopting a running cloudflared](#adopting-a-running-cloudflared)); keeps the ports and the state. `--keep-tunnel` keeps the guest link for the next start |
 | `live-stop` | `ID` | `{ok, ended}`: ends one live prototype, its tunnel and the static server the plugin started, through the server when it runs, else from its record. A server the owner runs on a port keeps running, and stderr says so. Exit 1 for no such id |
 | `restart` | | Stops and starts the server only, on the same ports, with the same control token: the tunnel, the guest link, the state and an armed watcher all survive. Open pages see the new build and reload |
@@ -94,7 +96,7 @@ The skill passes them as `ensure-running --tunnel-hostname H --tunnel-token-file
 `ensure-running` without `--tunnel-hostname` keeps the tunnel the session already runs, and only an
 empty `--tunnel-hostname ''` goes back to the quick tunnel. share.py
 checks each file (it exists, is not empty, and no other user can read it); it reads the tunnel
-token only for the route's account and tunnel ids (below), and cloudflared runs from it, through
+token only for the account and tunnel ids used for routing and sandbox isolation, and cloudflared runs from it, through
 [`--token-file`](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/)
 (cloudflared 2025.4.0 or later), so the token is on no command line and in no output. Neither cloudflared nor the server inherits `TUNNEL_TOKEN`,
 `TUNNEL_TOKEN_FILE`, `CLOUDFLARE_API_TOKEN` or `CF_API_TOKEN` from the shell that starts them. The
@@ -370,7 +372,7 @@ Owner-only routes (`X-Owner-Token`); a leader cannot use them.
 | `/api/report/act` | `{id, action: seen\|resolved\|ask}` | Marks a problem report seen or resolved (409 `wrong-status` once resolved, or when it already is); either tells the reporter in a `report` notification. A resolved report leaves the owner's snapshot. `ask` sets `asked` on an open or seen report and writes `report-filed` for Claude (409 `wrong-status` on one that is resolved or already asked) |
 | `GET /api/owner/health` | | The Host Health panel's read ([Logs](#logs)): `{summary, sections}` for the whole kept log |
 | `GET /api/report/image?id=[&pic=P\|&add=N]` | | One report's first screenshot, its `P`th sent with it (`P` 1 to 4), or its Nth addition's (`N` 1 to 999); else, or with both, 400 `bad-field`. As `{id, image}`, a data: URL |
-| `/api/live/approve` | `{id, attest?}` | Starts a pending live prototype ([Prototype page](#prototype-page), "Live"): `starting`, then `running` with the https origin the server's live starter answers. A port needs `attest: true` (400 `bad-field`, field `attest`). 403 `live-off` while the live tier is off, 409 `wrong-status` unless it is pending or once the session ended, 404 `not-found` for no such entry; 503 `live-unavailable` while cloudflared is missing (it stays pending), 400 `bad-field` for a build folder that gained a link or hidden name or a refused port ([Live transport](#live-transport)), 502 `live-failed` when the start fails or answers no https origin (it stays pending, and what began is stopped) |
+| `/api/live/approve` | `{id, attest?}` | Starts a pending live prototype ([Prototype page](#prototype-page), "Live"): `starting`, then `running` with the https origin the server's live starter answers. A port needs `attest: true` (400 `bad-field`, field `attest`). 403 `live-off` while the live tier is off, 409 `live-busy` if the dedicated sandbox is in use, 409 `wrong-status` unless it is pending or once the session ended, 404 `not-found` for no such entry; 503 `live-unavailable` while cloudflared is missing (it stays pending), 400 `bad-field` for a build folder that gained a link or hidden name or a refused port ([Live transport](#live-transport)), 502 `live-failed` when the start fails or answers no https origin (it stays pending, and what began is stopped) |
 | `/api/live/stop` | `{id}` | Ends a live prototype, started or not: `ended`, reason `stopped`, its url gone; the server stops what its starter began. 409 `wrong-status` once ended |
 
 `POST /api/chat/react {id, emoji, on}` (any person) adds or takes back one's own emoji on a chat
@@ -507,10 +509,7 @@ for a free-form selector an earlier build took.
 
 ## Live transport
 
-Each approved live prototype runs on its own isolated `trycloudflare.com` quick tunnel serving a
-static build copy by default (or an attested sample-data port). See
-[live-transport.md](live-transport.md) for the origin-isolation rationale, folder/port rules,
-records, watch loop, and shutdown lifecycle.
+See [Live transport](live-transport.md) for Quick Tunnels, port checks and [dedicated sandbox setup](live-transport.md#dedicated-sandbox).
 
 ## Inbox
 
@@ -1034,7 +1033,8 @@ One folder per session: `<memory_dir>/<topic-slug>/shared/<session-slug>/`.
 | `staging/` | server (made at every start) | 0700 | Captures Claude saves for `add-asset` |
 | `.shared-session.json`, `.shared-session.env` | session-bridge `start` | 0600 | Control port, pid, control token, nonce |
 | `.shared-ports.json` | server | 0600 | The guest and control ports, reused on every start |
-| `.shared-tunnel.json` | `tunnel.py` | 0600 | `{pid, url, port, startedAt, marker, processStart, adopted}`, plus `hostname`, `tokenFile` and `apiTokenFile` (paths, never the tokens) and `connector` (the Connector ID cloudflared logged) for a named tunnel and `retired` (`{pid, url, marker, processStart, adopted, until}`) after a switch |
+| `.shared-live-sandbox.json` | `share.py ensure-running` | 0600 | Optional dedicated live hostname, run token file path and optional API token file path |
+| `.shared-tunnel.json` | `tunnel.py` | 0600 | `{pid, url, port, startedAt, marker, processStart, adopted}`, plus `hostname`, `tokenFile` and `apiTokenFile` (paths, never the tokens) and `connector` (the Connector ID cloudflared logged) for a named tunnel and `retired` (`{pid, url, marker, processStart, adopted, tokenFile?, until}`) after a switch |
 | `cloudflared.log` | cloudflared | 0600 | Its output, where a quick tunnel's address and a named tunnel's first connection are read |
 | `server.log` (+ `.1`..`.3`) | server | 0600 | One entry per request and per page error report ([Logs](#logs)); rotated at 1 MB, 3 kept |
 | `.shared-server.err` | the server's stderr | 0600 | Why a start failed |
@@ -1163,8 +1163,8 @@ Where each token can be seen:
 | Sign-in code | The owner's screen while it lasts (2 minutes, once), the QR code's link fragment on the device that scans it, taken out of the address bar at once; the request body of `/api/owner/pair/redeem`, which Cloudflare's edge sees |
 | Device credential | That device's `localStorage` (`ownerDevice`); the `X-Owner-Token` header it sends, which Cloudflare's edge sees. It acts as the owner, except for making codes and a new owner link |
 | Guest secret | The guest's browser storage and personal link (`#me=` fragment, also the one a page opens when a tunnel switch moves it); the `X-Session-Secret` header, which Cloudflare's edge sees because the tunnel terminates TLS there |
-| Tunnel token (named tunnel) | The file `tunnel_token_file` names, which cloudflared reads (`--token-file`) and, with `tunnel_api_token_file` set, `share.py` decodes for the account and tunnel ids only; its path, not the token, is on cloudflared's command line and in `.shared-tunnel.json` |
-| Tunnel API token (named tunnel) | The file `tunnel_api_token_file` names, which only `share.py` and the server's restart read, sending it in the Authorization header of the connector and route calls to Cloudflare's API; never on a command line, in output or in a log, and an API error quoting it prints `[token]` |
+| Tunnel token (named tunnel) | The private file named by `tunnel_token_file` or `live_sandbox_token_file`. Only the path goes in the private records and cloudflared's `--token-file` argument. The plugin decodes account and tunnel IDs to route ingress and check isolation |
+| Tunnel API token (named tunnel) | The private file named by `tunnel_api_token_file` or `live_sandbox_api_token_file`. Only `share.py` and the server read it, sending it in the Authorization header of the connector and route calls to Cloudflare's API; never on a command line, in output or in a log, and an API error quoting it prints `[token]` |
 | Cloudflare API token | The owner's secret store, and `cfdns.py`'s `Authorization` header to Cloudflare's API; never on a command line or in its output |
 | Watcher key | The guest's clipboard and their own Claude's context, where they paste it; the `X-Watcher-Key` header, which Cloudflare's edge sees. It reads and answers only that guest's own self requests |
 | Control token | `.shared-secrets.json`, `.shared-session.json`, `.shared-session.env` (0600); the header `watch.sh` hands `curl` on stdin (`-H @-`), never on its command line |
