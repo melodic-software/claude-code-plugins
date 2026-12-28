@@ -3,6 +3,13 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.14.2] - 2026-12-28
+
+### Fixed
+
+- Session checks now stop at the timeout even if another service keeps streaming data on the port.
+- Resuming a shared interview keeps a live prototype running during a brief sandbox token rewrite. Repeated read failures still close the tunnel, and configuration conflicts close it immediately.
+
 ## [8.14.1] - 2026-12-28
 
 ### Changed
