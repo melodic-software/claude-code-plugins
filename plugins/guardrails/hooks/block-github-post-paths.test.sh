@@ -152,6 +152,10 @@ gh gist create -
 gh gist create -- -
 gh gist create --title -- -F-
 gh pr merge 1 -sdF-
+gh pr merge 1 --subject ok -sdF-
+gh pr merge 1 -m -F-
+gh pr list -l bug -F-
+gh pr list -l= -F-
 gh pr revert 1 -dF-
 gh pr create -dt= -dF-
 gh pr create -t= -F -
@@ -182,6 +186,15 @@ gh gist create -- -F-
 gh pr list --search '-bF-'
 gh pr list --label -F-
 gh pr merge 1 -sbF-
+gh pr merge 1 --subject -sdF- -b ok
+gh pr merge 1 --match-head-commit -F- --author-email -F- -b ok
+gh pr list -l -F-
+gh pr list --search -F-
+gh pr list -S -F- -L -F- -s -F- -A -F- -a -F- -B -F- -H -F- -q -F- -t -F- -R -F-
+gh issue list -m -F-
+gh pr list --state -F- --limit -F- --author -F- --json -F- --jq -F- --template -F- --app -F-
+gh issue list --milestone -F- --mention -F-
+gh discussion list --after -F- --order -F- --sort -F-
 gh pr create -t Title -F=report=@-
 gh issue create -t Title --body-file report=@/dev/stdin
 gh release create v1 -F report=@-

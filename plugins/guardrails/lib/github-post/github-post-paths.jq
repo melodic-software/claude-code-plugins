@@ -71,7 +71,7 @@ def gh_call: .[1] as $group
       | {form: "gh-\($group)-\(.[0])", args: .[1:]} end;
 def file_operands($form; $values):
   def field_file: if $form == "gh-api" then sub("^[^=]*=@"; "") else . end;
-  (if $values == null then "^-" else "^-[A-Za-z]*?" end + "(?<flag>[" + ($values // "F") + "])(?:=(?=.))?(?<val>.*)$") as $short_flag # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  (if $values == null then "^-" else "^-[A-Za-z]*?" end + "(?<flag>[" + ($values // "FABHLRSalmqst") + "])(?:=(?=.))?(?<val>.*)$") as $short_flag # portability-ok: jq Oniguruma regex, not GNU grep or sed
   | reduce .[] as $a ({files: []};
     if .next then (if .next == "file" then .files += [$a] elif .next == "field" then .files += [$a | field_file] else . end) | .next = null
     elif .ended or $a == "-" or ($a | startswith("-") | not) then .files += [$a]
