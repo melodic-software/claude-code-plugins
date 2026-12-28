@@ -1,7 +1,7 @@
 // test-scope: plugins/evals/scripts/case_covers.py plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { after, test } from "node:test";
@@ -336,10 +336,9 @@ test("a bundled source missing from MAIN_SHA comes from the prepared base checko
   const repo = join(ROOT, `r${repos++}`);
   mkdirSync(repo);
   git(repo, "init", "-q", "-b", "main");
-  const evalScripts = ".github/scripts/plugin-eval";
-  const checkout = join(dirname(SCRIPT), "../../..");
-  for (const part of [evalScripts, ".github/scripts/lib", "plugins/evals"])
-    cpSync(join(checkout, part), join(repo, part), { recursive: true });
+  const evalScripts = join(repo, ".github/scripts/plugin-eval");
+  mkdirSync(dirname(evalScripts), { recursive: true });
+  symlinkSync(dirname(SCRIPT), evalScripts);
   const base = commit(
     repo,
     {
@@ -355,7 +354,7 @@ test("a bundled source missing from MAIN_SHA comes from the prepared base checko
     },
     "base",
   );
-  const script = join(repo, evalScripts, "compare-arms.sh");
+  const script = join(evalScripts, "compare-arms.sh");
   git(repo, "switch", "-q", "-c", "pr-skill-only");
   const headSkillOnly = commit(repo, NEW_RULE, "pr edits skill only");
   git(repo, "checkout", "-q", "--detach", base);

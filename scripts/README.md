@@ -21,7 +21,7 @@ For just that step, run `sh scripts/prepare-shared-files.sh` with Git and Node 2
 The first run needs access to standards. Later runs reuse the ignored `.shared-files/` checkout.
 To update it, follow the [fetcher instructions](https://github.com/melodic-software/standards/tree/main/components/shared-files).
 Edit destinations in `scripts/plugin-bundles.d/` and root helper aliases in `package.json` imports.
-Run `npm test -- path/to/test` for a single plugin test. Assembly and published hooks prepare their own inputs.
+Run `npm run test:file -- path/to/test` for a single plugin test. Assembly and published hooks prepare their own inputs.
 
 Setup also installs the test dependencies, and the git hooks when one is missing
 ([shared hooks: setup on a fresh clone](https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md#setup-on-a-fresh-clone)).

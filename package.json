@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "bash scripts/run-test-file.sh",
+    "test:file": "bash scripts/run-test-file.sh",
     "pretypecheck": "sh scripts/prepare-shared-files.sh",
     "typecheck": "tsc --noEmit",
     "prelint": "sh scripts/prepare-shared-files.sh",

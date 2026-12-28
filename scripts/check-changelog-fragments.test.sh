@@ -238,6 +238,23 @@ commit "$f" describe
 expect "--check-required treats a manifest edit beyond version as shipped" 1 "MISSING FRAGMENT" "$f" --check-required main
 
 base_fixture f alpha
+cp -R "$SELF_DIR/assemble-plugins.sh" "$SELF_DIR/plugin-bundles" "$f/scripts/"
+cp "$SELF_DIR/../package.json" "$f/"
+mkdir "$f/scripts/plugin-bundles.d"
+printf '.shared-files/standards/a.md plugins/alpha/skills/a.md\n' >"$f/scripts/plugin-bundles.d/standards.txt"
+printf '{}\n' >"$f/shared-files.json"
+printf 'v1\n' >"$f/plugins/alpha/skills/b.md"
+commit "$f" bundled
+git_test_config "$f" branch -qf main
+git_test_config "$f" checkout -qb feat/fetch
+rm "$f/plugins/alpha/skills/a.md"
+commit "$f" fetched
+expect "--check-required accepts a deleted file that is assembled from a fetched source" 0 "has a fragment" "$f" --check-required main
+rm "$f/plugins/alpha/skills/b.md"
+commit "$f" dropped
+expect "--check-required asks for a fragment when a deleted file has no fetched source" 1 "MISSING FRAGMENT" "$f" --check-required main
+
+base_fixture f alpha
 git_test_config "$f" checkout -qb feat/x
 fragment "$f" alpha feat-x-0123abcd patch
 commit "$f" mine

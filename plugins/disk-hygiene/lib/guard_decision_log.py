@@ -41,9 +41,10 @@ REDACTED = "<redacted>"
 def _github_token_shape() -> re.Pattern[str]:
     source = Path(__file__).with_name("github-token-pattern.txt")
     try:
-        return re.compile(source.read_text(encoding="utf-8").strip())
+        shape = re.compile(source.read_text(encoding="utf-8").strip())
     except (OSError, UnicodeDecodeError, re.error):
         return _EVERYTHING
+    return _EVERYTHING if shape.search("") else shape
 
 
 _EVERYTHING = re.compile(r".+", re.DOTALL)
