@@ -223,7 +223,7 @@ starts and reading the lane's review threads too; a lane job that ended on its o
 so it binds none. The lost-run reconciler still reruns no review run.
 
 - **Pointer**: the lane-outcome record contract in ci-workflows
-  [`docs/lane-outcome.md`](https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md),
+  [`schemas/lane-outcome.v1.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/lane-outcome.v1.schema.json),
   the `report-lane-outcome` failure-class classifier and reporter in ci-workflows
   [`.github/actions/report-lane-outcome/classify.cjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/classify.cjs)
   and
