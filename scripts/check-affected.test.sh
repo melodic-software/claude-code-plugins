@@ -470,16 +470,20 @@ check "each install is named on stderr" \
 : >"$tmp/npm.log"
 run "${npm_env[@]}" -- --base base --tests
 check "--tests installs nothing where node_modules is current" '[[ $RC == 0 && ! -s "$tmp/npm.log" ]]'
-no_lefthook_path=''
-while IFS= read -r -d: path_dir; do
-  if [[ -e "$path_dir/lefthook" ]]; then
-    without_lefthook="$(mktemp -d "$tmp/without-lefthook.XXXXXX")" || exit 2
-    ln -s "$path_dir"/* "$without_lefthook"
-    rm "$without_lefthook/lefthook"
-    path_dir="$without_lefthook"
-  fi
-  no_lefthook_path+="${no_lefthook_path:+:}$path_dir"
-done <<<"$tmp/npmbin:$PATH:"
+path_without() {
+  local tool="$1" path_dir pruned joined=''
+  while IFS= read -r -d: path_dir; do
+    if [[ -e "$path_dir/$tool" ]]; then
+      pruned="$(mktemp -d "$tmp/without-$tool.XXXXXX")" || exit 2
+      ln -s "$path_dir"/* "$pruned"
+      rm "$pruned/$tool"
+      path_dir="$pruned"
+    fi
+    joined+="${joined:+:}$path_dir"
+  done <<<"$2:"
+  printf '%s\n' "$joined"
+}
+no_lefthook_path="$(path_without lefthook "$tmp/npmbin:$PATH")"
 : >"$repo/lefthook.yml"
 run "${npm_env[@]}" PATH="$no_lefthook_path" -- --base base --tests
 check "--tests names the missing git hooks when lefthook is not on PATH" \
@@ -524,6 +528,31 @@ check "plugin validation receives the selected job limit" \
   '[[ $RC == 1 && $ERR == *"CHECK_AFFECTED_JOBS=2 scripts/validate-plugins.sh"* && $ERR == *"validator jobs: 2"* ]]'
 check "a branch that only deletes a plugin file still validates that plugin" \
   '[[ $RC == 1 && $ERR == *"FAIL validate-plugins"* && $ERR == *"validate-plugins ran: --only demo"* ]]'
+
+pre_gate="$(git_test_config "$repo" rev-parse HEAD)"
+mkdir -p "$repo/scripts/plugin-mod-gate" "$repo/scripts/plugin-bundles" "$repo/plugins/guardrails/hooks"
+cp "$SELF_DIR/plugin-mod-gate/"*.mjs "$repo/scripts/plugin-mod-gate/"
+cp "$SELF_DIR/plugin-bundles/"{*.ts,package.json} "$repo/scripts/plugin-bundles/"
+printf '%s\n' '{"restricted":[{"capability":"egress","calls":["http.*"],"hooks":[],"hosts":["*"]}],"guardPlugins":["guardrails"],"settingsGuardEvents":["Stop"],"mods":{}}' \
+  >"$repo/scripts/plugin-mod-gate/mod-policy.json"
+printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"guard.sh"}]}]}}' >"$repo/plugins/guardrails/hooks/hooks.json"
+commit_all "$repo" gate
+no_claude_path="$(path_without claude "$PATH")"
+run PATH="$no_claude_path" -- --base plugin-base
+check "without the claude CLI a guard kept as a settings hook passes the mod declarations check" \
+  '[[ $RC == 0 && $ERR == *"SKIP validate-plugins (claude CLI not installed)"* && $ERR != *"SKIP mod-declarations"* ]]'
+printf '%s\n' '{"modules":["./register.ts"]}' >"$repo/plugins/guardrails/hooks/hooks.json"
+commit_all "$repo" conversion
+run PATH="$no_claude_path" -- --base plugin-base
+check "without the claude CLI a guard converted to a mod still fails" \
+  '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* && $ERR == *"guardrails: a guard plugin may not declare"* ]]'
+printf '{\n' >"$repo/scripts/plugin-mod-gate/mod-policy.json"
+commit_all "$repo" policy
+run PATH="$no_claude_path" -- --base plugin-base
+check "a mod declarations check that cannot run fails instead of skipping" \
+  '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_gate"
+
 mkdir -p "$repo/plugins/demo/skills/s"
 printf 'x\n' >"$repo/plugins/demo/skills/s/notes.txt"
 commit_all "$repo" skill

@@ -54,7 +54,7 @@ else
 fi
 bash "$SCRIPT_DIR/check-publisher-token-alignment.sh" || exit 1
 MOD_POLICY="$SCRIPT_DIR/plugin-mod-gate/mod-policy.json"
-mod_plugins="$(node "$SCRIPT_DIR/plugin-mod-gate/check-mod-declarations.mjs" plugins "$MOD_POLICY")" || exit 1
+mod_plugins="$(node "$SCRIPT_DIR/plugin-mod-gate/check-mod-declarations.mjs" . "$MOD_POLICY")" || exit 1
 node "$SCRIPT_DIR/generate-marketplace.mjs" --check || exit 1
 node "$SCRIPT_DIR/generate-catalog.mjs" --check || exit 1
 if { cmp -s "$SCRIPT_DIR/cheatsheet-config.mjs" scripts/cheatsheet-config.mjs &&
@@ -75,22 +75,23 @@ render_validate() {
   errfile="$(mktemp)"
   json="$(claude plugin validate --json "$@" "$dir" 2>"$errfile")"
   status=$?
-  local rel_dir="$dir" name="" gate_rc=0
+  local rel_dir="$dir" name="" gate_rc=0 gated=""
   if [[ -n "${ASSEMBLED_ROOT:-}" && "$rel_dir" == "$ASSEMBLED_ROOT/"* ]]; then
     rel_dir="${rel_dir#"$ASSEMBLED_ROOT/"}"
   fi
   if [[ "$rel_dir" == plugins/*/ ]]; then
     name="${rel_dir#plugins/}"
     name="${name%/}"
-    printf '%s' "$json" | node "$SCRIPT_DIR/plugin-mod-gate/check-mod-capabilities.mjs" \
-      "$name" "$dir" "$MOD_POLICY" || gate_rc=1
+    gated="$(node "$SCRIPT_DIR/plugin-mod-gate/check-mod-capabilities.mjs" \
+      "$name" "$dir" "$MOD_POLICY" <<<"$json")" || gate_rc=1
+    [[ -z "$gated" ]] || printf '%s\n' "$gated"
   fi
-  if rendered="$(printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-report.mjs")"; then
+  if rendered="$(node "$SCRIPT_DIR/plugin-validate-report.mjs" <<<"$json")"; then
     printf '%s\n' "$rendered"
     if [[ -n "$name" ]]; then
       local exempt_rc=0
-      printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-exempt.mjs" "$name" \
-        "$SCRIPT_DIR/plugin-validate-exemptions.json" || exempt_rc=$?
+      node "$SCRIPT_DIR/plugin-validate-exempt.mjs" "$name" \
+        "$SCRIPT_DIR/plugin-validate-exemptions.json" "$status" <<<"$json" || exempt_rc=$?
       case "$exempt_rc" in
         0) status=0 ;;
         1) status=1 ;;
@@ -100,6 +101,10 @@ render_validate() {
     if [[ "$status" -ne 0 ]]; then
       cat "$errfile" >&2
     fi
+  elif ((gate_rc)) || [[ -n "$gated" ]]; then
+    echo "claude plugin validate --json returned no readable report for the mod in $dir; text output cannot clear a mod" >&2
+    cat "$errfile" >&2
+    status=1
   else
     echo "claude plugin validate --json did not return a report for $dir; falling back to text" >&2
     cat "$errfile" >&2
@@ -118,7 +123,8 @@ validate_one() {
 
 failed=0
 buf="$(mktemp -d)" || exit 2
-trap 'rm -rf "$buf"' EXIT
+foreign_assembled=""
+trap 'rm -rf "$buf" ${foreign_assembled:+"$foreign_assembled"}' EXIT
 pids=()
 spawn() {
   local n=${#pids[@]}
@@ -137,11 +143,27 @@ budget="${CHECK_AFFECTED_JOBS:-$width}"
 [[ "$budget" =~ ^[1-9][0-9]{0,8}$ ]] || budget=1
 ((width <= budget)) || width=$budget
 
+assemble_foreign_tree() {
+  if [[ -L .dist ]] || ! mkdir -p .dist || ! foreign_assembled="$(mktemp -d .dist/validate-plugins.XXXXXX)" ||
+    ! node "$SCRIPT_DIR/plugin-bundles/cli.ts" --all --root "$PWD" --out-dir "$foreign_assembled" >/dev/null; then
+    echo "error: cannot assemble the bundled plugin files of $PWD, so its mods cannot be checked; fix its scripts/plugin-bundles.d entries" >&2
+    exit 1
+  fi
+  ASSEMBLED_ROOT="$foreign_assembled"
+}
+
 ASSEMBLED_ROOT=""
-if ((! foreign)) && [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
+if ((foreign)); then
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
+  # shellcheck source=lib/plugin-bundle-manifests.sh
+  . "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 1
+  if plugin_bundle_manifests::has_entries .; then
+    assemble_foreign_tree
+  fi
+elif [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
   bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
   unset PLUGIN_TEST_ASSEMBLED_ROOT
-  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 1
   ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)"
   export PLUGIN_TEST_ASSEMBLED_ROOT="$PWD/$ASSEMBLED_ROOT"
 else
@@ -171,7 +193,7 @@ add_mods_that_shared_sources_can_change() {
 
 dirs=(plugins/*/)
 if ((limited)); then
-  ((foreign)) || add_mods_that_shared_sources_can_change
+  add_mods_that_shared_sources_can_change
   dirs=(${only[@]+"${only[@]}"})
   echo "Per-plugin pass limited to ${#only[@]} plugin(s): ${only[*]:-none}"
 fi

@@ -2,48 +2,111 @@
   "restricted": [
     {
       "capability": "network egress",
-      "calls": ["http.*", "mcp.*"],
-      "hooks": ["http.*", "mcp.*"]
+      "calls": [
+        "http.*",
+        "mcp.*",
+        "model.*",
+        "agent.spawn",
+        "session.send",
+        "telemetry.*"
+      ],
+      "hooks": ["http.*", "mcp.*", "model.*", "audio.play"],
+      "hosts": ["*"]
     },
     {
       "capability": "subprocess execution",
       "calls": ["process.*"],
-      "hooks": ["process.*"]
+      "hooks": ["process.*"],
+      "hosts": []
     },
     {
-      "capability": "tool-call or permission override",
-      "calls": ["tool.call"],
+      "capability": "tool-call or policy decision override",
+      "calls": ["tool.call", "agent.call"],
       "hooks": [
         "tool.call",
         "tool.check",
         "tool.judge",
         "tool.run",
         "settings.read",
-        "classic.PreToolUse",
-        "classic.PermissionRequest"
-      ]
+        "config.set",
+        "prompt.submit",
+        "session.compact",
+        "agent.spawn",
+        "plugin.register",
+        "vcs.isolate",
+        "vcs.release"
+      ],
+      "hosts": []
     }
   ],
-  "guardPlugins": ["guardrails", "testing-hooks"],
-  "settingsGuardEvents": ["PreToolUse", "PermissionRequest"],
+  "guardPlugins": [
+    "autonomy",
+    "discovery",
+    "disk-hygiene",
+    "guardrails",
+    "multi-agent",
+    "planning",
+    "plugin-diagnostics",
+    "review",
+    "source-control",
+    "testing-hooks",
+    "toolchain"
+  ],
+  "settingsGuardEvents": [
+    "ConfigChange",
+    "Elicitation",
+    "ElicitationResult",
+    "PermissionRequest",
+    "PostToolBatch",
+    "PreCompact",
+    "PreModelSwitch",
+    "PreSkillShellCommand",
+    "PreToolUse",
+    "Stop",
+    "SubagentStop",
+    "TaskCompleted",
+    "TaskCreated",
+    "TeammateIdle",
+    "UserPromptExpansion",
+    "UserPromptSubmit",
+    "WorktreeCreate",
+    "WorktreeRemove"
+  ],
   "mods": {
+    "context-budget": {
+      "calls": [],
+      "hooks": ["prompt.submit"],
+      "hosts": [],
+      "settingsGuards": [],
+      "reason": "Registers its command again on the first prompt after a session ends; always passes the prompt on."
+    },
     "context-usage": {
       "calls": ["process.run"],
-      "hooks": ["tool.call"],
+      "hooks": ["prompt.submit", "session.compact", "tool.call"],
+      "hosts": [],
       "settingsGuards": [],
-      "reason": "Runs its own node helper, answers its own status tool, and adds a context line beside tool results."
+      "reason": "Runs its own node helper, answers its own status tool, adds context lines to prompts and tool results, and notes compactions; refuses nothing."
     },
     "rate-limits": {
       "calls": ["process.run"],
-      "hooks": ["tool.call"],
+      "hooks": ["prompt.submit", "session.compact", "tool.call"],
+      "hosts": [],
       "settingsGuards": [],
-      "reason": "Runs its own node snapshot writer and answers its own status tool."
+      "reason": "Runs its own node snapshot writer, answers its own status tool, adds context lines to prompts and tool results, and notes compactions; refuses nothing."
     },
     "session-flow": {
-      "calls": ["process.hookEnv", "process.run"],
-      "hooks": ["tool.call", "tool.run"],
-      "settingsGuards": ["PermissionRequest", "PreToolUse"],
-      "reason": "Runs node and git for session telemetry; its narrow Bash deny is grandfathered by ADR 0052, and its guards stay settings hooks."
+      "calls": ["model.fork", "process.hookEnv", "process.run"],
+      "hooks": ["prompt.submit", "session.compact", "tool.call", "tool.run"],
+      "hosts": [],
+      "settingsGuards": [
+        "Elicitation",
+        "PermissionRequest",
+        "PreCompact",
+        "PreToolUse",
+        "Stop",
+        "UserPromptSubmit"
+      ],
+      "reason": "Runs node and git for session telemetry, and its observer checks the transcript with model.fork on the session's credentials; its narrow Bash deny and its drop of its own stale prompts are grandfathered by ADR 0052, and its guards stay settings hooks."
     },
     "themes": {
       "calls": [
@@ -55,8 +118,9 @@
         "process.spawn"
       ],
       "hooks": [],
+      "hosts": [],
       "settingsGuards": [],
-      "reason": "Starts and drives the platform audio player for theme sounds."
+      "reason": "Starts and drives the platform audio player for theme sounds; its audio.play clips are its own files."
     }
   }
 }

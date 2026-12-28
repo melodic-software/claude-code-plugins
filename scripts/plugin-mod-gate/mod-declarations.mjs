@@ -1,38 +1,49 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { posix } from "node:path";
 
 import { approvalFor, isRecord, isStringList } from "./mod-policy.mjs";
+import { effectivePlugins } from "./plugin-files.mjs";
 
 const PLUGIN_MANIFEST = ".claude-plugin/plugin.json";
 const DEFAULT_HOOKS_FILE = "hooks/hooks.json";
 const PLUGIN_ROOT_PREFIX = /^\$\{CLAUDE_PLUGIN_ROOT\}\//;
+const HANDLER_FIELDS = Object.freeze({
+  command: ["command"],
+  http: ["url"],
+  prompt: ["prompt"],
+  agent: ["prompt"],
+  mcp_tool: ["server", "tool"],
+});
 
-function readJson(pluginDir, file, problems) {
+const isText = (value) => typeof value === "string" && value.trim() !== "";
+
+function readSource(files, file, problems) {
   try {
-    return JSON.parse(readFileSync(join(pluginDir, file), "utf8"));
+    return files.readJson(file);
   } catch (error) {
-    problems.push(`${file} cannot be read as JSON, so its modules are unknown: ${error.message}`);
+    problems.push(
+      `${JSON.stringify(file)} cannot be read, so its modules are unknown: ${error.message}; make it a JSON file inside the plugin`,
+    );
     return null;
   }
 }
 
-function manifestHookSources(pluginDir, problems) {
-  if (!existsSync(join(pluginDir, PLUGIN_MANIFEST))) return [];
-  const hooks = readJson(pluginDir, PLUGIN_MANIFEST, problems)?.hooks;
+function hooksFileSource(files, file, problems) {
+  return { file, base: posix.dirname(file), config: readSource(files, file, problems) };
+}
+
+function manifestHookSources(files, problems) {
+  if (!files.has(PLUGIN_MANIFEST)) return [];
+  const hooks = readSource(files, PLUGIN_MANIFEST, problems)?.hooks;
   return [hooks].flat().flatMap((entry) => {
     if (entry === undefined || entry === null) return [];
     if (isRecord(entry)) return [{ file: PLUGIN_MANIFEST, base: ".", config: entry }];
     if (typeof entry === "string") {
       const file = posix.normalize(entry.replace(PLUGIN_ROOT_PREFIX, ""));
-      return file === DEFAULT_HOOKS_FILE ? [] : [hooksFileSource(pluginDir, file, problems)];
+      return file === DEFAULT_HOOKS_FILE ? [] : [hooksFileSource(files, file, problems)];
     }
     problems.push(`${PLUGIN_MANIFEST} \`hooks\` holds neither a path nor an object`);
     return [];
   });
-}
-
-function hooksFileSource(pluginDir, file, problems) {
-  return { file, base: posix.dirname(file), config: readJson(pluginDir, file, problems) };
 }
 
 function modulesOf({ file, base, config }, problems) {
@@ -44,27 +55,45 @@ function modulesOf({ file, base, config }, problems) {
   return modules.map((path) => ({ file, path: posix.normalize(posix.join(base, path)) }));
 }
 
-export function readDeclarations(pluginDir) {
+function isHandler(handler) {
+  if (!isRecord(handler) || !isText(handler.type)) return false;
+  const fields = Object.hasOwn(HANDLER_FIELDS, handler.type) ? HANDLER_FIELDS[handler.type] : [];
+  return fields.every((field) => isText(handler[field]));
+}
+
+function handledEvents({ config }) {
+  const events = isRecord(config?.hooks) ? config.hooks : (config ?? {});
+  return Object.keys(events).filter(
+    (event) =>
+      Array.isArray(events[event]) &&
+      events[event].some((group) => Array.isArray(group?.hooks) && group.hooks.some(isHandler)),
+  );
+}
+
+export function readDeclarations(files) {
   const problems = [];
-  const sources = manifestHookSources(pluginDir, problems);
-  if (existsSync(join(pluginDir, DEFAULT_HOOKS_FILE)))
-    sources.unshift(hooksFileSource(pluginDir, DEFAULT_HOOKS_FILE, problems));
+  const sources = manifestHookSources(files, problems);
+  if (files.has(DEFAULT_HOOKS_FILE))
+    sources.unshift(hooksFileSource(files, DEFAULT_HOOKS_FILE, problems));
   return {
     modules: sources.flatMap((source) => modulesOf(source, problems)),
-    settingsEvents: new Set(
-      sources.flatMap(({ config }) =>
-        Object.keys(isRecord(config?.hooks) ? config.hooks : (config ?? {})),
-      ),
-    ),
+    settingsEvents: new Set(sources.flatMap(handledEvents)),
     problems,
   };
 }
 
-export function readPluginTree(pluginsDir) {
+export function readPluginTree(root) {
   return new Map(
-    readdirSync(pluginsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map(({ name }) => [name, readDeclarations(join(pluginsDir, name))]),
+    effectivePlugins(root).map(({ plugin, isLink, files }) => [
+      plugin,
+      isLink
+        ? {
+            modules: [],
+            settingsEvents: new Set(),
+            problems: [`plugins/${plugin} is a symbolic link; replace it with the plugin itself`],
+          }
+        : readDeclarations(files),
+    ]),
   );
 }
 
@@ -72,8 +101,12 @@ export function modPlugins(tree) {
   return [...tree].filter(([, { modules }]) => modules.length).map(([plugin]) => plugin);
 }
 
-function settingsGuardFailures(policy, plugin, { settingsEvents }) {
-  const present = policy.settingsGuardEvents.filter((event) => settingsEvents.has(event));
+function guardEvents(policy, { settingsEvents }) {
+  return policy.settingsGuardEvents.filter((event) => settingsEvents.has(event));
+}
+
+function modFailures(policy, plugin, declared) {
+  const present = guardEvents(policy, declared);
   const approved = approvalFor(policy, plugin).settingsGuards;
   return [
     ...present
@@ -86,25 +119,46 @@ function settingsGuardFailures(policy, plugin, { settingsEvents }) {
       .filter((event) => !present.includes(event))
       .map(
         (event) =>
-          `${plugin}: stale approval: no ${event} settings hook is left; remove it from mods.${plugin}.settingsGuards`,
+          `${plugin}: stale approval: no ${event} settings hook is left; restore the guard, or remove it from mods.${plugin}.settingsGuards`,
       ),
   ];
 }
 
-export function declarationFailures(tree, policy) {
+function guardPluginFailures(policy, plugin, declared) {
   const failures = [];
-  for (const [plugin, declared] of tree) {
-    failures.push(...declared.problems.map((problem) => `${plugin}: ${problem}`));
-    if (!declared.modules.length) continue;
-    if (policy.guardPlugins.includes(plugin)) {
-      const files = [...new Set(declared.modules.map(({ file }) => file))].join(", ");
-      failures.push(
-        `${plugin}: a guard plugin may not declare \`modules\` (${files}); remove the entry and keep the guard a settings hook, so it also runs where mods are off`,
-      );
-      continue;
-    }
-    failures.push(...settingsGuardFailures(policy, plugin, declared));
+  if (declared.modules.length) {
+    const sources = [...new Set(declared.modules.map(({ file }) => file))].join(", ");
+    failures.push(
+      `${plugin}: a guard plugin may not declare \`modules\` (${sources}); remove the entry and keep the guard a settings hook, so it also runs where mods are off`,
+    );
   }
+  if (!guardEvents(policy, declared).length)
+    failures.push(
+      `${plugin}: no settings hook on a guard event is left; restore the guard, or have a reviewer remove ${plugin} from guardPlugins`,
+    );
+  return failures;
+}
+
+function unlistedGuardFailures(policy, plugin, declared) {
+  const events = guardEvents(policy, declared).join(", ");
+  return events
+    ? [
+        `${plugin}: has a settings hook that can refuse an action (${events}) but is not protected; add ${plugin} to guardPlugins`,
+      ]
+    : [];
+}
+
+function pluginFailures(policy, plugin, declared) {
+  if (policy.guardPlugins.includes(plugin)) return guardPluginFailures(policy, plugin, declared);
+  if (declared.modules.length) return modFailures(policy, plugin, declared);
+  return unlistedGuardFailures(policy, plugin, declared);
+}
+
+export function declarationFailures(tree, policy) {
+  const failures = [...tree].flatMap(([plugin, declared]) => [
+    ...declared.problems.map((problem) => `${plugin}: ${problem}`),
+    ...pluginFailures(policy, plugin, declared),
+  ]);
   for (const plugin of policy.guardPlugins) {
     if (!tree.has(plugin))
       failures.push(`${plugin}: stale guardPlugins entry: no such plugin; rename or remove it`);

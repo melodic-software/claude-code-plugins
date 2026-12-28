@@ -169,18 +169,36 @@ messages before debugging the mod.
 
 ## The mod gate
 
-[`mod-policy.json`](../../scripts/plugin-mod-gate/mod-policy.json) holds what a mod may not do
-without review, what each plugin is approved for, and the guard plugins that may not ship a mod.
-`scripts/validate-plugins.sh` enforces it, and each failure names its fix. A reviewer approves an
-exact name with a `reason`; an approval nothing uses fails too.
+`scripts/validate-plugins.sh` checks every mod against
+[`mod-policy.json`](../../scripts/plugin-mod-gate/mod-policy.json), and each failure names its fix.
+This section is the one explanation of that policy; the file is its data.
 
-The gate reads the report's `modules[].uses` and `hooks[]` fields, not the `hooks:` and `calls:`
-prose lines. Declare `modules` only in `hooks/hooks.json`: `validate` reports success and no modules
-for one declared inline in `plugin.json`, so the gate fails it.
+- **Restricted uses** (`restricted`): `$` calls, hooks and hosts that reach the network, start a
+  program, or override a tool call or policy decision. Model calls count as network use, because they
+  send the session's content on its credentials. `audio.play` of the plugin's own file is unrestricted;
+  with a URL, the host it names is not, and a host `validate` cannot read is `unresolved:audio.play`.
+- **Reviewed exceptions** (`mods`): a mod that needs a restricted use has an entry listing each exact
+  name and a `reason`. A name that nothing uses any more fails. A shipped mod without an entry uses
+  nothing restricted, so its first restricted use needs a review.
+- **Protected guards** (`guardPlugins`): plugins with a settings hook on an event that can refuse an
+  action (`settingsGuardEvents`). They may not ship a mod, even when the change also removes the
+  settings hook. A plugin that gains such a hook must be listed, and one that loses its last must be
+  unlisted by a reviewer. A mod plugin that keeps such hooks lists their events under
+  `settingsGuards`.
 
+The gate reads each plugin as shipped, with its bundled files, and refuses a hooks file outside the
+plugin or behind a symbolic link. The guard checks need no `claude`, so `scripts/check-affected.sh`
+runs them without it. From `claude plugin validate --json` it reads the `modules[].uses` and `hooks[]`
+fields, not the `hooks:` and `calls:` prose lines. A missing, malformed or failed report fails the
+mod. Declare `modules` only in `hooks/hooks.json`: `validate` reports success and no modules for one
+declared inline in `plugin.json`, so the gate fails it.
+
+- **Pointer**: for the events that can block, see
+  [hooks: exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event).
 - **As of**: 2026-12-27, Claude Code 2.1.358.
-- **Recheck trigger**: the gate reports that those fields are missing, or a release adds a `$`
-  method or event that reaches the network, starts a program, or decides a tool call.
+- **Recheck trigger**: the gate reports that those fields are missing, that table changes a "Can
+  block?" row, or a release adds a `$` method or event that reaches the network, starts a program, or
+  decides a tool call.
 
 ## Before relying on `$.process` or `session.start`
 

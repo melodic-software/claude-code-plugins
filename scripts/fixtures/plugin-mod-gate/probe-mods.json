@@ -1,0 +1,343 @@
+{
+  "capturedWith": "Claude Code 2.1.358",
+  "command": "claude plugin validate --json --strict <probe plugin>",
+  "reports": {
+    "audio-named-host": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/audio-named-host/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/audio-named-host/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/audio-named-host/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.ts",
+              "uses": {
+                "events": [
+                  "turn.complete"
+                ],
+                "calls": [
+                  "audio.play"
+                ],
+                "hosts": {
+                  "named": [
+                    "sounds.example.com"
+                  ],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.ts"
+          }
+        ]
+      }
+    },
+    "audio-own-file": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/audio-own-file/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/audio-own-file/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/audio-own-file/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.ts",
+              "uses": {
+                "events": [
+                  "turn.complete"
+                ],
+                "calls": [
+                  "audio.play"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.ts"
+          }
+        ]
+      }
+    },
+    "audio-unresolved-host": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/audio-unresolved-host/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/audio-unresolved-host/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/audio-unresolved-host/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.ts",
+              "uses": {
+                "events": [
+                  "turn.complete"
+                ],
+                "calls": [
+                  "audio.play"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": [
+                    "audio.play"
+                  ]
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.ts"
+          }
+        ]
+      }
+    },
+    "broken-import": {
+      "success": false,
+      "strict": true,
+      "target": "/checkout/broken-import/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/broken-import/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/broken-import/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [
+            {
+              "path": "modules../register.ts",
+              "message": "broken-import: cannot import \"./missing\" (from hooks/register.ts): no such file under /checkout/broken-import"
+            }
+          ],
+          "warnings": [],
+          "modules": null
+        }
+      ],
+      "provides": null
+    },
+    "http-fetch": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/http-fetch/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/http-fetch/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/http-fetch/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.ts",
+              "uses": {
+                "events": [
+                  "turn.complete"
+                ],
+                "calls": [
+                  "http.fetch"
+                ],
+                "hosts": {
+                  "named": [
+                    "api.example.com"
+                  ],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.ts"
+          }
+        ]
+      }
+    },
+    "model-complete": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/model-complete/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/model-complete/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/model-complete/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.ts",
+              "uses": {
+                "events": [
+                  "turn.complete"
+                ],
+                "calls": [
+                  "model.complete"
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "turn.complete",
+                  "isGate": false,
+                  "hasCatch": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.ts"
+          }
+        ]
+      }
+    },
+    "stop-guard": {
+      "success": true,
+      "strict": true,
+      "target": "/checkout/stop-guard/.claude-plugin/plugin.json",
+      "manifest": {
+        "file": "/checkout/stop-guard/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/stop-guard/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
+          "modules": [
+            {
+              "module": "./register.ts",
+              "uses": {
+                "events": [
+                  "classic.Stop"
+                ],
+                "calls": [],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
+              },
+              "hooks": [
+                {
+                  "pattern": "classic.Stop",
+                  "isGate": true,
+                  "hasCatch": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.ts"
+          }
+        ]
+      }
+    }
+  }
+}

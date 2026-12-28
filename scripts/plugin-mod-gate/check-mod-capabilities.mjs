@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { checkCapabilities } from "./mod-capabilities.mjs";
 import { readDeclarations } from "./mod-declarations.mjs";
 import { loadPolicy } from "./mod-policy.mjs";
+import { pluginFiles } from "./plugin-files.mjs";
 
 const [plugin, pluginDir, policyFile] = process.argv.slice(2);
 if (!plugin || !pluginDir || !policyFile) {
@@ -24,7 +25,7 @@ function parseReport(text) {
 try {
   const { isMod, failures, approved } = checkCapabilities({
     plugin,
-    declared: readDeclarations(pluginDir),
+    declared: readDeclarations(pluginFiles(pluginDir)),
     report: parseReport(readFileSync(0, "utf8")),
     policy: loadPolicy(policyFile),
   });

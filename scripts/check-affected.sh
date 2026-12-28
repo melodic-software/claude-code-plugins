@@ -753,6 +753,18 @@ bidi_check() {
 node_cli_gate "$bidi_touched" components/bidi-unicode/check-bidi-unicode.mjs bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
   run_check bidi-unicode "node $node_cli --root . ..." bidi_check
 
+mod_declarations() {
+  node "$tools/scripts/plugin-mod-gate/check-mod-declarations.mjs" . "$tools/scripts/plugin-mod-gate/mod-policy.json" || return 1
+}
+mod_gate_touched="$(grep -cE '^(plugins/|scripts/(plugin-mod-gate/|plugin-bundles))' <<<"$all_raw")"
+if parity_gate "$mod_gate_touched" "$tools/scripts/plugin-mod-gate/check-mod-declarations.mjs" mod-declarations "no changed plugin, bundle list or mod gate file, or checker absent"; then
+  if command -v node >/dev/null 2>&1; then
+    run_check mod-declarations "node scripts/plugin-mod-gate/check-mod-declarations.mjs . scripts/plugin-mod-gate/mod-policy.json" mod_declarations
+  else
+    skip mod-declarations "node not installed"
+  fi
+fi
+
 halt=${#failed[@]}
 halt_why="a static check failed above"
 

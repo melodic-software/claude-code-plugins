@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 const EVERY_EVENT = "*";
 const NAMESPACE_WILDCARD = ".*";
 const NEGATION = "!";
+const CLASSIC_NAMESPACE = "classic.";
+const SETTINGS_GUARD_CAPABILITY = "blocking settings-hook event";
 
-export const APPROVAL_KINDS = Object.freeze(["calls", "hooks"]);
+export const APPROVAL_KINDS = Object.freeze(["calls", "hooks", "hosts"]);
 
 export const isStringList = (value) =>
   Array.isArray(value) && value.every((item) => typeof item === "string" && item !== "");
@@ -23,8 +25,14 @@ export function reaches(used, restricted) {
 }
 
 export function restrictedCapability(policy, kind, name) {
-  return policy.restricted.find((rule) => rule[kind].some((pattern) => reaches(name, pattern)))
-    ?.capability;
+  const rule = policy.restricted.find((candidate) =>
+    candidate[kind].some((pattern) => reaches(name, pattern)),
+  );
+  if (rule) return rule.capability;
+  const isClassicGuard =
+    kind === "hooks" &&
+    policy.settingsGuardEvents.some((event) => reaches(name, CLASSIC_NAMESPACE + event));
+  return isClassicGuard ? SETTINGS_GUARD_CAPABILITY : undefined;
 }
 
 function requireKeys(record, keys, where) {
@@ -87,5 +95,5 @@ export function loadPolicy(file) {
 export function approvalFor(policy, plugin) {
   return Object.hasOwn(policy.mods, plugin)
     ? policy.mods[plugin]
-    : { calls: [], hooks: [], settingsGuards: [] };
+    : { calls: [], hooks: [], hosts: [], settingsGuards: [] };
 }

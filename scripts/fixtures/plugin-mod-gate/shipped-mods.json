@@ -4,13 +4,21 @@
   "reports": {
     "context-budget": {
       "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/context-budget/.claude-plugin/plugin.json",
       "manifest": {
         "file": "/checkout/plugins/context-budget/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
         "modules": []
       },
       "contents": [
         {
           "file": "/checkout/plugins/context-budget/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
           "modules": [
             {
               "module": "./register.tsx",
@@ -40,65 +48,47 @@
                   "ui.panes",
                   "ui.resolve",
                   "ui.toast"
-                ]
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
               },
               "hooks": [
                 {
                   "pattern": "session.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.end",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "prompt.submit",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "command.run",
-                  "matcher": {
-                    "has": {
-                      "command": {
-                        "is": "context-budget"
-                      }
-                    }
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.measure",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "Pane"
-                      },
-                      "requestId": {
-                        "is": "context-budget-live"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "AbovePrompt"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 }
               ]
             }
@@ -115,13 +105,21 @@
     },
     "context-usage": {
       "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/context-usage/.claude-plugin/plugin.json",
       "manifest": {
         "file": "/checkout/plugins/context-usage/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
         "modules": []
       },
       "contents": [
         {
           "file": "/checkout/plugins/context-usage/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
           "modules": [
             {
               "module": "./register.tsx",
@@ -167,76 +165,62 @@
                   "ui.log",
                   "ui.resolve",
                   "ui.toast"
-                ]
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
               },
               "hooks": [
                 {
                   "pattern": "session.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.end",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.compact",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "prompt.submit",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.measure",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "turn.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "turn.complete",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "command.run",
-                  "matcher": {
-                    "has": {
-                      "command": {
-                        "is": "context-usage"
-                      }
-                    }
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "AbovePrompt"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "tool.call",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 }
               ]
             }
@@ -253,13 +237,21 @@
     },
     "desktop-notification": {
       "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/desktop-notification/.claude-plugin/plugin.json",
       "manifest": {
         "file": "/checkout/plugins/desktop-notification/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
         "modules": []
       },
       "contents": [
         {
           "file": "/checkout/plugins/desktop-notification/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
           "modules": [
             {
               "module": "./register.ts",
@@ -269,14 +261,17 @@
                 ],
                 "calls": [
                   "ui.notify"
-                ]
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
               },
               "hooks": [
                 {
                   "pattern": "ui.toast",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": false
                 }
               ]
             }
@@ -293,13 +288,21 @@
     },
     "display-redaction": {
       "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/display-redaction/.claude-plugin/plugin.json",
       "manifest": {
         "file": "/checkout/plugins/display-redaction/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
         "modules": []
       },
       "contents": [
         {
           "file": "/checkout/plugins/display-redaction/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
           "modules": [
             {
               "module": "./register.tsx",
@@ -321,100 +324,62 @@
                   "state.set",
                   "ui.log",
                   "ui.resolve"
-                ]
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
               },
               "hooks": [
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "AssistantMessage"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "UserMessage"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "CommandOutput"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "ToolUse"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "ToolResult"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "AskUserQuestion"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "InfoNotice"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.end",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "command.run",
-                  "matcher": {
-                    "has": {
-                      "command": {
-                        "is": "display-redaction"
-                      }
-                    }
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 }
               ]
             }
@@ -431,13 +396,21 @@
     },
     "rate-limits": {
       "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/rate-limits/.claude-plugin/plugin.json",
       "manifest": {
         "file": "/checkout/plugins/rate-limits/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
         "modules": []
       },
       "contents": [
         {
           "file": "/checkout/plugins/rate-limits/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
           "modules": [
             {
               "module": "./register.tsx",
@@ -475,82 +448,67 @@
                   "ui.log",
                   "ui.resolve",
                   "ui.toast"
-                ]
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
               },
               "hooks": [
                 {
                   "pattern": "session.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.end",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.compact",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.measure",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "turn.step",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "prompt.submit",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "turn.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "turn.complete",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "tool.call",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "command.run",
-                  "matcher": {
-                    "has": {
-                      "command": {
-                        "is": "rate-limits"
-                      }
-                    }
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "AbovePrompt"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 }
               ]
             }
@@ -567,13 +525,21 @@
     },
     "session-flow": {
       "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/session-flow/.claude-plugin/plugin.json",
       "manifest": {
         "file": "/checkout/plugins/session-flow/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
         "modules": []
       },
       "contents": [
         {
           "file": "/checkout/plugins/session-flow/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
           "modules": [
             {
               "module": "./register.tsx",
@@ -619,88 +585,72 @@
                   "ui.invalidate",
                   "ui.resolve",
                   "ui.toast"
-                ]
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
               },
               "hooks": [
                 {
                   "pattern": "session.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "command.run",
-                  "matcher": {
-                    "has": {
-                      "command": {
-                        "is": "observer"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.end",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "turn.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "tool.call",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "turn.step",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "turn.complete",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "tool.run",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.measure",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "session.compact",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "prompt.submit",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "AbovePrompt"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": true
                 }
               ]
             }
@@ -717,13 +667,21 @@
     },
     "themes": {
       "success": true,
+      "strict": true,
+      "target": "/checkout/plugins/themes/.claude-plugin/plugin.json",
       "manifest": {
         "file": "/checkout/plugins/themes/.claude-plugin/plugin.json",
+        "type": "plugin",
+        "errors": [],
+        "warnings": [],
         "modules": []
       },
       "contents": [
         {
           "file": "/checkout/plugins/themes/hooks/hooks.json",
+          "type": "hooks",
+          "errors": [],
+          "warnings": [],
           "modules": [
             {
               "module": "./register.tsx",
@@ -774,134 +732,97 @@
                   "ui.place",
                   "ui.resolve",
                   "ui.toast"
-                ]
+                ],
+                "hosts": {
+                  "named": [],
+                  "unread": []
+                }
               },
               "hooks": [
                 {
                   "pattern": "turn.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "turn.complete",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.stop",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.measure",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.detach",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.attach",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.end",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.start",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.attach",
-                  "matcher": {
-                    "has": {
-                      "surface": {
-                        "is": "desktop"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "session.detach",
-                  "matcher": {
-                    "has": {
-                      "surface": {
-                        "is": "desktop"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "theme.clear",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "theme.set",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": true,
+                  "hasCatch": true
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "Backdrop"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "ui.pointer",
-                  "matcher": {
-                    "has": {}
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "command.run",
-                  "matcher": {
-                    "has": {
-                      "command": {
-                        "is": "bedroom"
-                      }
-                    }
-                  }
+                  "isGate": true,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "Placed"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 },
                 {
                   "pattern": "ui.render",
-                  "matcher": {
-                    "has": {
-                      "component": {
-                        "is": "AbovePrompt"
-                      }
-                    }
-                  }
+                  "isGate": false,
+                  "hasCatch": false
                 }
               ]
             }

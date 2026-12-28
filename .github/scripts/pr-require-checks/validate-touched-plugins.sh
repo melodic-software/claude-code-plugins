@@ -17,6 +17,8 @@ full_inputs=(
   scripts/plugin-mod-gate/mod-declarations.mjs
   scripts/plugin-mod-gate/mod-policy.json
   scripts/plugin-mod-gate/mod-policy.mjs
+  scripts/plugin-mod-gate/mod-report.mjs
+  scripts/plugin-mod-gate/plugin-files.mjs
   package.json
   package-lock.json
 )
