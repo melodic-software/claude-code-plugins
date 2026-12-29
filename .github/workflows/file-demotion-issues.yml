@@ -30,11 +30,12 @@ jobs:
   resolve-trigger:
     name: Resolve Demotion Trigger
     if: >-
-      github.event_name == 'workflow_dispatch'
+      (github.event_name == 'workflow_dispatch'
       || (github.event_name == 'workflow_run'
         && (contains(',failure,timed_out,startup_failure,cancelled,', format(',{0},', github.event.workflow_run.conclusion))
           || github.event.workflow_run.run_attempt != 1
-          || github.event.workflow_run.name == 'Post Merge Detect Silent Revert'))
+          || github.event.workflow_run.name == 'Post Merge Detect Silent Revert')))
+      && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
@@ -267,7 +268,8 @@ jobs:
       ${{ !cancelled()
       && github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule'
-      || (needs.resolve-trigger.outputs.run-close-cleared == 'true' && needs.verify-trigger.outputs.trigger-trusted == 'true')) }}
+      || (needs.resolve-trigger.outputs.run-close-cleared == 'true' && needs.verify-trigger.outputs.trigger-trusted == 'true'))
+      && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
     cache-mode: none

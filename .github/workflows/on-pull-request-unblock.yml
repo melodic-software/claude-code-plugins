@@ -31,19 +31,7 @@ jobs:
   resolve-unblock:
     name: Resolve Unblock
     needs: [verify-trigger]
-    if: >-
-      !cancelled()
-      && (needs.verify-trigger.outputs.proceed == 'true'
-        || (vars.AUTOMATION_LANES_ENABLED == 'true'
-          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && (github.event.workflow_run.path != '.github/workflows/pr-require-checks.yml'
-            || github.event.workflow_run.conclusion != 'success')
-          && contains(',success,failure,timed_out,action_required,startup_failure,', format(',{0},', github.event.workflow_run.conclusion))))
-    concurrency:
-      group: on-pull-request-unblock-resolve-${{ github.event_name }}-${{ github.event.workflow_run.workflow_id || 'dispatch' }}-${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha || github.run_id }}
-      cancel-in-progress: false
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
-    timeout-minutes: 5
+    if: ${{ !cancelled() && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     cache-mode: none
     permissions:
       actions: read
@@ -51,76 +39,11 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    env:
-      API_BUDGET_TOKEN: github-token
-    outputs:
-      proceed: ${{ steps.resolve.outputs.proceed }}
-      decision: ${{ steps.resolve.outputs.decision }}
-      pr-number: ${{ steps.resolve.outputs['pr-number'] }}
-      options-json: ${{ steps.resolve.outputs['options-json'] }}
-      escalation-json: ${{ steps.resolve.outputs['escalation-json'] }}
-      route-json: ${{ steps.resolve.outputs['route-json'] }}
-      tip: ${{ steps.tip.outputs.sha }}
-    steps:
-      - name: Load the API budget library
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-      - name: Resolve main's tip
-        id: tip
-        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
-        with:
-          branch: main
-      - name: Check out unblock resolver
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.tip.outputs.sha }}
-          path: .base
-          persist-credentials: false
-          sparse-checkout: |
-            /.node-version
-            /.gitignore
-            /shared-files.json
-            /shared-files.mjs
-            /.github/actions/log-api-budget/
-            /.github/capabilities/merge-queue/
-            /.github/scripts/lib/
-            /.github/scripts/pr-pipeline/
-            /config/pr-pipeline.yaml
-            /lib/yaml-subset.mjs
-          sparse-checkout-cone-mode: false
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-      - name: Resolve PR unblock eligibility
-        id: resolve
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_PR: ${{ inputs['pr-number'] }}
-          WR_RUN_ID: ${{ github.event.workflow_run.id }}
-          WR_RUN_PATH: ${{ github.event.workflow_run.path }}
-          WR_EVENT: ${{ github.event.workflow_run.event }}
-          WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          WR_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
-          WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
-          PIPELINE_CONFIG_FILE: .base/config/pr-pipeline.yaml
-          BROKER_URL: ${{ vars.LANES_BROKER_URL }}
-          BROKER_AUDIENCE: ${{ vars.LANES_BROKER_AUDIENCE }}
-          TRACEPARENT: ${{ needs.verify-trigger.outputs.traceparent }}
-        run: bash .base/.github/scripts/pr-pipeline/resolve-unblock.sh
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_resolve-unblock.yml
+    with:
+      pr-number: ${{ inputs['pr-number'] }}
+      verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
+      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
 
   unblock-pull-request:
     name: Unblock Pull Request

@@ -40,7 +40,7 @@ jobs:
   resolve-handoff:
     name: Resolve Handoff
     needs: [verify-trigger]
-    if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
+    if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none

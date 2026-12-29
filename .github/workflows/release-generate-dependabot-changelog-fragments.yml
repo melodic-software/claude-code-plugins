@@ -21,7 +21,7 @@ concurrency:
 jobs:
   generate-changelog-fragments:
     name: Generate Changelog Fragments
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || contains(join(github.event.commits.*.author.email, ','), '+dependabot[bot]@users.noreply.github.com'))
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'push' || contains(join(github.event.commits.*.author.email, ','), '+dependabot[bot]@users.noreply.github.com')) && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     environment:
       name: plugin-release
       deployment: false

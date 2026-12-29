@@ -23,6 +23,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
     cache-mode: none

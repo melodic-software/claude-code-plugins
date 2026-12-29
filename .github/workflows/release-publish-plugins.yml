@@ -39,6 +39,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && github.event_name != 'push'
       && inputs.action != 'build'
+      && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch')
     environment:
       name: plugin-release
       deployment: false
@@ -135,7 +136,8 @@ jobs:
       ${{ !cancelled() && github.ref == 'refs/heads/main'
       && (github.event_name == 'push'
       || inputs.action == 'build'
-      || needs.merge.outputs.rebuild == 'true') }}
+      || needs.merge.outputs.rebuild == 'true')
+      && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     environment:
       name: plugin-release
       deployment: false

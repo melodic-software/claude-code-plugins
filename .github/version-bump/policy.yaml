@@ -97,6 +97,25 @@ tools:
     version: {regex: '^GDTOOLKIT_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
     source: {type: pypi, package: gdtoolkit}
 
+  gh-preflight:
+    class: own
+    trustTier: own
+    file: .github/scripts/pr-require-checks/install-hook-linters.sh
+    version: {regex: '^GH_PREFLIGHT_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
+    source: {type: github-release, repo: melodic-software/gh-preflight, tagPrefix: v}
+    verify:
+      attestation:
+        repo: melodic-software/gh-preflight
+        signerWorkflow: melodic-software/gh-preflight/.github/workflows/release-publish-binaries.yml
+        assets: [linux-amd64, linux-arm64, windows-amd64.exe]
+    fields:
+      - path: {regex: '^GH_PREFLIGHT_LINUX_AMD64_SHA256="([0-9a-f]{64})"$'}
+        digest: {assetFile: linux-amd64}
+      - path: {regex: '^GH_PREFLIGHT_LINUX_ARM64_SHA256="([0-9a-f]{64})"$'}
+        digest: {assetFile: linux-arm64}
+      - path: {regex: '^GH_PREFLIGHT_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$'}
+        digest: {assetFile: windows-amd64.exe}
+
   sqruff:
     class: third-party
     line: minor

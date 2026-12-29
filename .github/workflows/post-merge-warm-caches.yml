@@ -15,6 +15,7 @@ concurrency:
 jobs:
   warm-caches:
     name: Warm Canonical CI Caches (${{ matrix.runner }})
+    if: vars.WORKFLOWS_DISABLED != 'true'
     strategy:
       fail-fast: false
       matrix:

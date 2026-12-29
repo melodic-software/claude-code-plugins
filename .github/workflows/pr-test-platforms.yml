@@ -31,7 +31,7 @@ concurrency:
 jobs:
   check-delta:
     name: Check Commit Delta
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'schedule' && vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
@@ -49,7 +49,7 @@ jobs:
   select-tests-windows:
     name: Select Tests Windows
     needs: [check-delta]
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && (github.event_name != 'schedule' || needs.check-delta.outputs.should-run == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (github.event_name != 'schedule' || needs.check-delta.outputs.should-run == 'true') && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     cache-mode: none

@@ -378,6 +378,8 @@ test("takeover-set actions and credentialed/gate workflows stay protected on ver
     ".github/workflows/pr-require-checks.yml",
     ".github/workflows/release-publish-plugins.yml",
     ".github/workflows/on-pull-request-merge.yml",
+    ".github/workflows/_resolve-merge.yml",
+    ".github/workflows/_resolve-unblock.yml",
   ]) {
     const res = classifyDependabotPolicy(checkoutBump([path]));
     assert.equal(res.tier, "review", `expected review tier for ${path}`);

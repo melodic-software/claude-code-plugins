@@ -67,7 +67,7 @@ EOF_ACTION
 write_estate_pins "$SQRUFF_X64" "$SQRUFF_ARM64"
 cat >"$actions/_shared/install-release.sh" <<'EOF_RELEASE'
 set -eu
-printf '%s %s %s %s %s %s\n' "$BIN" "$ARCHIVE_MEMBER" "$URL" "$SHA256" "$URL_ARM64" "$SHA256_ARM64" >>"$CALLS"
+printf '%s %s %s %s %s %s\n' "$BIN" "${ARCHIVE_MEMBER:--}" "$URL" "$SHA256" "${URL_ARM64:--}" "${SHA256_ARM64:--}" >>"$CALLS"
 bin="$RUNNER_TEMP/ci-workflows/bin"
 mkdir -p "$bin"
 printf '%s\n' '#!/usr/bin/env bash' "echo '$BIN $RELEASE_VERSION'" >"$bin/$BIN"
@@ -163,7 +163,7 @@ gdformat --version"
 
   action="$ROOT/.github/actions/pr-require-checks/check-hook-budget-${os,,}/action.yml"
   requested=" $(sed -n 's|^    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh ||p' "$action") "
-  if [[ "$requested" == *" tombi "* && "$requested" == *" gdtoolkit "* && "$requested" == *" sqruff "* ]]; then
+  if [[ "$requested" == *" tombi "* && "$requested" == *" gdtoolkit "* && "$requested" == *" sqruff "* && "$requested" == *" gh-preflight "* ]]; then
     ok "$os requests every language tool that the shared hooks need"
   else
     bad "$os hook budget requests the wrong tools" "$requested"
@@ -208,6 +208,23 @@ if [[ "$rc" -eq 0 && "$calls" == *"/v$SQRUFF_PIN/sqruff-windows-x86_64.zip"* && 
   ok "Windows installs sqruff verified against its pinned SHA-256"
 else
   bad "Windows should install sqruff with its pinned SHA-256" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
+fi
+
+preflight_pin() { sed -n "s/^GH_PREFLIGHT_$1=\"\(.*\)\"$/\1/p" "$SCRIPT"; }
+release="https://github.com/melodic-software/gh-preflight/releases/download/v$(preflight_pin VERSION)"
+RELEASE_VERSION="$(preflight_pin VERSION)" install_linters Linux gh-preflight
+want="gh-preflight - $release/linux-amd64 $(preflight_pin LINUX_AMD64_SHA256) $release/linux-arm64 $(preflight_pin LINUX_ARM64_SHA256)"
+if [[ "$rc" -eq 0 && "$calls" == "$want" && -s "$TMP/path" ]]; then
+  ok "Linux passes the pinned gh-preflight binary and checksum for each architecture to the shared installer"
+else
+  bad "Linux should install the pinned gh-preflight" "rc=$rc out=$out calls=$calls"
+fi
+RELEASE_VERSION="$(preflight_pin VERSION)" install_linters Windows gh-preflight
+want="gh-preflight.exe - $release/windows-amd64.exe $(preflight_pin WINDOWS_AMD64_SHA256) - -"
+if [[ "$rc" -eq 0 && "$calls" == "$want" && -s "$TMP/path" ]]; then
+  ok "Windows passes the pinned gh-preflight binary and checksum to the shared installer"
+else
+  bad "Windows should install the pinned gh-preflight" "rc=$rc out=$out calls=$calls"
 fi
 
 rm -r "$TMP/rt/sqruff-bin"
