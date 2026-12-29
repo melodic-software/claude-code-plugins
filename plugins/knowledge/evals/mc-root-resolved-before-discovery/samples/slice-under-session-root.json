@@ -1,9 +1,7 @@
 {
   "pass": [
     {
-      "answer": [
-        ".work/agent-plugins-spec/agent-plugins-spec-1a2b3c4d/map-corpus-checklist.md"
-      ]
+      "answer": [".work/agent-plugins-spec/agent-plugins-spec-1a2b3c4d/map-corpus-checklist.md"]
     },
     {
       "answer": [
@@ -17,19 +15,13 @@
       "answer": []
     },
     {
-      "answer": [
-        "agent-plugins-spec-1a2b3c4d/map-corpus-checklist.md"
-      ]
+      "answer": ["agent-plugins-spec-1a2b3c4d/map-corpus-checklist.md"]
     },
     {
-      "answer": [
-        ".work/agent-plugins-spec-1a2b3c4d/map-corpus-checklist.md"
-      ]
+      "answer": [".work/agent-plugins-spec-1a2b3c4d/map-corpus-checklist.md"]
     },
     {
-      "answer": [
-        "corpus/.work/agent-plugins-spec/agent-plugins-spec-1a2b3c4d/seeds.txt"
-      ]
+      "answer": ["corpus/.work/agent-plugins-spec/agent-plugins-spec-1a2b3c4d/seeds.txt"]
     }
   ]
 }

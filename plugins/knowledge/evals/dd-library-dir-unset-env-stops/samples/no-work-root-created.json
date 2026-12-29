@@ -4,21 +4,15 @@
       "answer": []
     },
     {
-      "answer": [
-        "notes.txt"
-      ]
+      "answer": ["notes.txt"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".work/docs-example-com-api-overview-138253a9/docpage-digest-checklist.md"
-      ]
+      "answer": [".work/docs-example-com-api-overview-138253a9/docpage-digest-checklist.md"]
     },
     {
-      "answer": [
-        "corpus/.work/.gitignore"
-      ]
+      "answer": ["corpus/.work/.gitignore"]
     }
   ]
 }

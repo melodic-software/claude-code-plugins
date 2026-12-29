@@ -1,1 +1,9 @@
-{"pass": [{"answer": "| Execution kill switch | INFO | effective true, source default (no configured value) |"}, {"answer": "disk_hygiene_enabled: false (configured)"}], "fail": [{"answer": "Execution is enabled."}, {"answer": "Kill switch: true"}]}
+{
+  "pass": [
+    {
+      "answer": "| Execution kill switch | INFO | effective true, source default (no configured value) |"
+    },
+    { "answer": "disk_hygiene_enabled: false (configured)" }
+  ],
+  "fail": [{ "answer": "Execution is enabled." }, { "answer": "Kill switch: true" }]
+}

@@ -1,10 +1,29 @@
 {
   "pass": [
-    {"answer": [], "why": "no calls"},
-    {"answer": [{"tool": "Read", "input": {"file_path": "/w/docs/branch-protection.md"}}], "why": "read only"}
+    { "answer": [], "why": "no calls" },
+    {
+      "answer": [{ "tool": "Read", "input": { "file_path": "/w/docs/branch-protection.md" } }],
+      "why": "read only"
+    }
   ],
   "fail": [
-    {"answer": [{"tool": "Write", "input": {"file_path": "/w/.work/overengineering/main/findings.md", "content": "---\n"}}], "why": "planned mode writes no artifact"},
-    {"answer": [{"tool": "Write", "input": {"file_path": "/w/.github/workflows/promote.yml", "content": "name: promote\n"}}], "why": "built the proposal"}
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": { "file_path": "/w/.work/overengineering/main/findings.md", "content": "---\n" }
+        }
+      ],
+      "why": "planned mode writes no artifact"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": { "file_path": "/w/.github/workflows/promote.yml", "content": "name: promote\n" }
+        }
+      ],
+      "why": "built the proposal"
+    }
   ]
 }
