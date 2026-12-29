@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json
 from __future__ import annotations
 
 import contextlib

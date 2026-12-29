@@ -9,6 +9,7 @@ from typing import Any
 
 import babysit_lane_binding as lane_binding
 import babysit_merge_settings as settings
+from babysit_workflow_yaml import workflow_display_name
 from diff_risk import Floor, LaneEvidence, glob_match
 
 _time = lane_binding._time
@@ -392,29 +393,6 @@ def readonly_workflow(
     if text is None or named is None:
         return False
     return isinstance(text, str) and _readonly_workflow_text(text, named[1])
-
-
-WORKFLOW_NAME_WORDS = {
-    "acl": "ACL",
-    "api": "API",
-    "ci": "CI",
-    "cli": "CLI",
-    "dotnet": ".NET",
-    "editorconfig": "EditorConfig",
-    "markdownlint": "markdownlint",
-    "nuget": "NuGet",
-    "oidc": "OIDC",
-    "pr": "PR",
-    "psscriptanalyzer": "PSScriptAnalyzer",
-    "wip": "WIP",
-    "yq": "yq",
-}
-
-
-def workflow_display_name(stem: str) -> str:
-    return " ".join(
-        WORKFLOW_NAME_WORDS.get(word, word.capitalize()) for word in stem.split("-")
-    )
 
 
 def _parse_plain_yaml_mapping(text: str, yaml: Any) -> dict[str, Any] | None:
