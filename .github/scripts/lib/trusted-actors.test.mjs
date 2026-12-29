@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { LIST_FIXTURE, listCommits } from "./trusted-actors.fixtures.mjs";
+import { listCommits, TRUSTED_LIST } from "./trusted-actors.fixtures.mjs";
 import {
   listBlob,
   listChangedAt,
@@ -10,8 +10,8 @@ import {
   STANDARDS_LIST_PATH,
 } from "./trusted-actors.mjs";
 
-test("on the captured standards list loadTrustedList matches the fixture JSON independently", () => {
-  const path = LIST_FIXTURE;
+test("loadTrustedList returns every id and every human of the standards list", () => {
+  const path = TRUSTED_LIST;
   const raw = JSON.parse(readFileSync(path, "utf8"));
   const expectedIds = raw.actors.map((actor) => actor.id).sort((a, b) => a - b);
   const expectedHumans = raw.actors
@@ -19,7 +19,7 @@ test("on the captured standards list loadTrustedList matches the fixture JSON in
     .map((actor) => actor.id)
     .sort((a, b) => a - b);
   const list = loadTrustedList(path);
-  assert.ok(expectedHumans.length > 0, "the fixture names a person");
+  assert.ok(expectedHumans.length > 0, "the list names a person");
   assert.deepEqual(
     [...list.ids].sort((a, b) => a - b),
     expectedIds,

@@ -583,7 +583,7 @@ test("a compare on a pull request a bot wrote stays on the key", async () => {
       writeFileSync(join(work, "bin/gh"), `#!/usr/bin/env bash\n${reply}\n`, { mode: 0o755 });
       return spawnSync(process.execPath, [authorScriptPath], {
         cwd: work,
-        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, API_BUDGET_SCRIPT: library, RUNNER_TEMP: work, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json" },
+        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, API_BUDGET_SCRIPT: library, RUNNER_TEMP: work, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.shared-files/standards/components/trusted-actors/trusted-actors.json" },
         encoding: "utf8",
       });
     };

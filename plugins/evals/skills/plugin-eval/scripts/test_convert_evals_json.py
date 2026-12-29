@@ -1,4 +1,4 @@
-# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py .github/standards/tsconfig/tsconfig.json tsconfig.json
+# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py shared-files.json tsconfig.json
 import importlib.util
 import json
 import shutil

@@ -1,4 +1,4 @@
-// test-scope: tsconfig.json .github/standards/tsconfig/tsconfig.json .github/package.json lib/package.json scripts/package.json .github/actions/*/package.json .github/scripts/*/package.json lib/cdn-pins/package.json scripts/ci-deps/package.json scripts/plugin-bundles/package.json scripts/lane-transcripts/package.json .github/scripts/lib/github-repo-root.mjs .github/scripts/lib/github-test-helpers.mjs lib/test-tmp.mjs
+// test-scope: tsconfig.json shared-files.json .github/package.json lib/package.json scripts/package.json .github/actions/*/package.json .github/scripts/*/package.json lib/cdn-pins/package.json scripts/ci-deps/package.json scripts/plugin-bundles/package.json scripts/lane-transcripts/package.json .github/scripts/lib/github-repo-root.mjs .github/scripts/lib/github-test-helpers.mjs lib/test-tmp.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -30,7 +30,8 @@ function plant(root: string, file: string, source: string): string {
 test("the root type check accepts an ES module in every package folder and rejects a type error in every tree", () => {
   const root = tempDir("root-tsconfig-");
   const packageFolders = trackedPackageFolders();
-  const config = ["tsconfig.json", ".github/standards/tsconfig/tsconfig.json", "package.json"];
+  const base = ".shared-files/standards/components/tsconfig/tsconfig.json";
+  const config = ["tsconfig.json", base, "package.json"];
   for (const file of [...config, ...packageFolders.map((folder) => `${folder}/package.json`)]) {
     cpSync(path.join(REPO_ROOT, file), path.join(root, file));
   }
