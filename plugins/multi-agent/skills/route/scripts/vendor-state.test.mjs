@@ -623,3 +623,16 @@ test("AC2/AC19: vendor-decide routes proven Outcome, excludes failed Outcome, an
   assert.equal(decideTrialEmpty.json.basis, "trial");
   assert.deepEqual(listFilesRecursive(emptyStateDir), []);
 });
+
+test("the vendor launchers start their script from any folder and keep arguments and exit code", () => {
+  for (const name of ["vendor-decide", "vendor-state"]) {
+    const run = (...args) =>
+      spawnSync("sh", [join(here, name), ...args], { cwd: tmpdir(), encoding: "utf8" });
+    const help = run("--help");
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, new RegExp(name, "u"));
+    const unknown = run("no such option");
+    assert.equal(unknown.status, 2);
+    assert.match(unknown.stderr, /no such option/u);
+  }
+});

@@ -543,3 +543,14 @@ describe("job store", () => {
     assert.throws(() => writeJob(dir("data2"), "../k", { id: "a" }), /invalid repo key/);
   });
 });
+
+test("the external-agents launcher starts the CLI from any folder and keeps arguments and exit code", () => {
+  const launcher = join(pluginRoot, "bin", "external-agents");
+  const run = (...args) => spawnSync("sh", [launcher, ...args], { cwd: scratch, encoding: "utf8" });
+  const help = run("--help");
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /^usage: external-agents/);
+  const unknown = run("no such command");
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /no such command: unknown command/);
+});
