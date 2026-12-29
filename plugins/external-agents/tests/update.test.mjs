@@ -385,7 +385,6 @@ describe("what update checks, from the provider record", () => {
     assert.match(problems, /help\.\.\.\/x/);
     assert.match(problems, /version\.markers\.pip/);
     assert.match(problems, /config_reference/);
-    assert.deepEqual(validateProvider(loadProvider("antigravity", fixtures)), []);
   });
 });
 

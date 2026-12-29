@@ -516,7 +516,7 @@ describe("use modes set once per machine through the plugin options", () => {
 });
 
 describe("a CLI that prints one JSON result (envelope)", () => {
-  const preface = loadProvider("antigravity", fixtures).modes["read-only"].prompt_preface;
+  const preface = loadProvider("antigravity").modes["read-only"].prompt_preface;
 
   test("a read-only run writes the mode's settings file and puts the prefaced prompt in argv", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "it is slow because", conversation_id: "conv-1" } });
@@ -812,11 +812,9 @@ describe("which executable runs", () => {
 });
 
 describe("provider record", () => {
-  test("the bundled codex and antigravity records validate, and the agy tests run on the shipped record", () => {
+  test("the bundled codex and antigravity records validate", () => {
     assert.deepEqual(validateProvider(codex), []);
     assert.deepEqual(validateProvider(loadProvider("antigravity")), []);
-    const copy = (root) => readFileSync(join(root, "providers", "antigravity.yaml"), "utf8");
-    assert.equal(copy(fixtures), copy(join(here, "..")), "tests/fixtures/providers/antigravity.yaml must match providers/antigravity.yaml");
   });
 
   test("a misspelled key is named wherever it sits", () => {
