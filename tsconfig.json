@@ -1,5 +1,5 @@
 {
-  "extends": "./.github/standards/tsconfig/tsconfig.json",
+  "extends": "./.shared-files/standards/components/tsconfig/tsconfig.json",
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
@@ -22,5 +22,10 @@
     "lib/**/*.mts",
     "lib/**/*.cts"
   ],
-  "exclude": [".shared-files", "**/node_modules", "lib/context-zone-reader.ts", "lib/mod-hook-enabled.ts"]
+  "exclude": [
+    ".shared-files",
+    "**/node_modules",
+    "lib/context-zone-reader.ts",
+    "lib/mod-hook-enabled.ts"
+  ]
 }

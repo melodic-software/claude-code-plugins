@@ -1,5 +1,5 @@
 // test-scope: .github/scripts/plugin-eval/resolve-models.sh .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/judge-compare.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/model_id.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
-// test-scope: vendor/gitleaks/gitleaks-rules.json plugins/evals/vendor/gitleaks/gitleaks-rules.json lib/redact.py plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs .github/scripts/plugin-eval/run-stage-hook.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/shared.ts
+// test-scope: vendor/gitleaks/gitleaks-rules.json plugins/evals/vendor/gitleaks/gitleaks-rules.json lib/redact.py plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs .github/scripts/plugin-eval/run-stage-hook.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/shared.ts scripts/plugin-bundles.d/*.txt
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -583,7 +583,7 @@ test("a compare on a pull request a bot wrote stays on the key", async () => {
       writeFileSync(join(work, "bin/gh"), `#!/usr/bin/env bash\n${reply}\n`, { mode: 0o755 });
       return spawnSync(process.execPath, [authorScriptPath], {
         cwd: work,
-        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, API_BUDGET_SCRIPT: library, RUNNER_TEMP: work, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json" },
+        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, API_BUDGET_SCRIPT: library, RUNNER_TEMP: work, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.shared-files/standards/components/trusted-actors/trusted-actors.json" },
         encoding: "utf8",
       });
     };

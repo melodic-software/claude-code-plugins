@@ -570,11 +570,7 @@ def _hold_patterns() -> list[str]:
 
 class TheScrutinyListsNameTheFloor(unittest.TestCase):
     def test_the_workflow_list_follows_the_path_holds_switch(self) -> None:
-        listed = (
-            ROOT
-            / ".github/scripts/lib/fixtures/standards/components"
-            / "trusted-actors"
-        )
+        listed = ROOT / ".shared-files/standards/components" / "trusted-actors"
         actors = json.loads(
             (listed / "trusted-actors.json").read_text(encoding="utf-8")
         )["actors"]
