@@ -554,7 +554,7 @@ assert_eq "the captured checks run before the FAIL's run judged a ready pull req
   "$(jq -r '.jobs[] | select(.name == "CI Status") | .conclusion' "$CAP/pr-require-checks-jobs.json")"
 pv_checks() {
   cp "$CAP/pr-require-checks-runs.json" "$FIX/checks_runs.json"
-  jq --arg c "$2" '(.jobs[] | select(.name == "CI Status") | .conclusion) = $c' \
+  jq --arg c "$2" 'if $c == "skipped" then .jobs[].conclusion = $c else . end' \
     "$CAP/pr-require-checks-jobs.json" >"$FIX/run_jobs_$1.json"
 }
 pv_real 2026-01-01T00:00:00Z
@@ -594,6 +594,12 @@ jq --arg id "$LATE_RUN" --arg at "$(shifted -60)" '(.workflow_runs[] | select(.i
   "$CAP/pr-require-checks-runs.json" >"$FIX/checks_runs.json"
 check "$REAL_REPO" "$REAL_PR"
 assert_verdict "one draft and one ready checks run before the verifier run -> the FAIL counts" "BLOCKED verify-fail"
+pv_real 2026-01-01T00:00:00Z
+pv_fail
+pv_checks "$EARLY_RUN" success
+jq_in_place "$FIX/run_jobs_$EARLY_RUN.json" '(.jobs[] | select(.name == "CI Status") | .conclusion) = "skipped"'
+check "$REAL_REPO" "$REAL_PR"
+assert_verdict "a cancelled checks run that skipped only CI Status -> the FAIL counts" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_checks "$EARLY_RUN" skipped

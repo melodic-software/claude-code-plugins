@@ -290,11 +290,9 @@ _mg_pv_conf() {
 _mg_draft_job_state() {
   _mg_api "repos/$MG_REPO/actions/runs/$1/jobs?filter=latest&per_page=100" || return 1
   MG_OUT="$(jq -r '
-    if (.jobs | type) != "array" or .total_count != (.jobs | length) then "x"
-    else (([.jobs[] | select(.name == "CI Status")] | if length > 0 then . else null end)
-        // [.jobs[] | select(.name == "ci-status")])
-      | if length == 1 then (.[0].conclusion // "x") else "x" end
-    end' <<<"$MG_OUT")" || return 1
+    if (.jobs | type) != "array" or .total_count != (.jobs | length) or .jobs == [] then "x"
+    elif all(.jobs[]; .conclusion == "skipped") then "skipped"
+    else "x" end' <<<"$MG_OUT")" || return 1
   [[ "$MG_OUT" == skipped ]]
 }
 _mg_draft_judged() {

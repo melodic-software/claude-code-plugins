@@ -327,13 +327,12 @@ class _ReaderRecordsMixin:
                 raise _UnreadableError(
                     f"the jobs of run {run_id} could not be read whole"
                 )
-            ci = _ve().merge_policy.gate_entries(list(map(json_object, jobs)))
-            conclusion = ci[0].get("conclusion") if len(ci) == 1 else None
-            if conclusion is None:
+            conclusions = {job.get("conclusion") for job in map(json_object, jobs)}
+            if not conclusions or None in conclusions:
                 raise _UnreadableError(
-                    f"run {run_id}'s draft state: it lists no conclusion for ci-status"
+                    f"run {run_id}'s draft state: a job of it lists no conclusion"
                 )
-            self._draft_runs[run_id] = conclusion == "skipped"
+            self._draft_runs[run_id] = conclusions == {"skipped"}
         return self._draft_runs[run_id]
 
 

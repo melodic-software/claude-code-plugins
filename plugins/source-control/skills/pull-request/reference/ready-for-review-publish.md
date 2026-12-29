@@ -223,8 +223,8 @@ PR worktree's HEAD. In every run, a result is recorded for the PR worktree's HEA
 
 When 2.5.3 committed anything, push it all in one push, then wait for the push's run (below)
 before flipping: that run is created seconds later with a payload that still says draft, and
-through the per-PR concurrency group it cancels a ready run that started first, leaving only a
-draft run whose lanes are skipped and `ci-status` red. Push through
+through a concurrency group per pull request it can cancel a ready run that started first, leaving
+only a draft run that tested nothing. Push through
 `push-branch.sh`, as [create-body-and-gate.md](create-body-and-gate.md) does: it pushes to the remote `resolve-remote.sh
 --push` resolves, so a fork or triangular checkout never pushes to the wrong remote. `--pr` pushes
 the pull request's head branch even when the session runs in another worktree, and exits non-zero

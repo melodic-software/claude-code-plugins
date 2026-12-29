@@ -794,7 +794,7 @@ test("pr-require-checks.yml wires require-review-verdict@main after Aggregate la
   const standardsBlock = ciStatus.slice(standardsIdx, holdOptsIdx);
   assert.match(
     standardsBlock,
-    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name == 'merge_group'\s*\|\|\s*\(github\.event_name == 'pull_request'\s*&&\s*github\.event\.pull_request\.draft != true\)\)\s*\}\}/u,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name == 'merge_group'\s*\|\|\s*github\.event_name == 'pull_request'\)\s*\}\}/u,
   );
   assert.doesNotMatch(standardsBlock, /continue-on-error:\s*true/u);
 
@@ -802,7 +802,7 @@ test("pr-require-checks.yml wires require-review-verdict@main after Aggregate la
   assert.match(resolveBlock, /id:\s*verdict_options/u);
   assert.match(
     resolveBlock,
-    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name == 'pull_request'\s*\|\|\s*github\.event_name == 'merge_group'\)\s*&&\s*github\.event\.pull_request\.draft != true\s*\}\}/u,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name == 'pull_request'\s*\|\|\s*github\.event_name == 'merge_group'\)\s*\}\}/u,
   );
   assert.match(resolveBlock, /EVENT_BASE_REF:/u);
   assert.match(resolveBlock, /STANDARDS_DIR:/u);

@@ -8050,21 +8050,23 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
         judged.assert_not_called()
 
 
-def ci_status_jobs(conclusion: str | None, count: int = 1) -> dict[str, Any]:
-    job = {"id": 9001, "name": "ci-status", "conclusion": conclusion}
-    return {"total_count": count, "jobs": [job] * count}
+def checks_jobs(**conclusions: str | None) -> dict[str, Any]:
+    jobs = [
+        {"id": 9001 + index, "name": name.replace("_", "-"), "conclusion": conclusion}
+        for index, (name, conclusion) in enumerate(conclusions.items())
+    ]
+    return {"total_count": len(jobs), "jobs": jobs}
 
 
-DRAFT_JOBS = ci_status_jobs("skipped")
-READY_JOBS = ci_status_jobs("success")
+DRAFT_JOBS = checks_jobs(select_tests="skipped", ci_status="skipped")
+READY_JOBS = checks_jobs(select_tests="success", ci_status="success")
+CANCELLED_JOBS = checks_jobs(select_tests="cancelled", ci_status="skipped")
 
 UNREADABLE_DRAFT_STATE: dict[str, dict[str, Any]] = {
-    "ci-status listed with no conclusion": ci_status_jobs(None),
-    "ci-status listed twice": ci_status_jobs("skipped", 2),
-    "no ci-status job": {
-        "total_count": 1,
-        "jobs": [{"id": 9002, "name": "lint-repo", "conclusion": "success"}],
-    },
+    "a job listed with no conclusion": checks_jobs(
+        select_tests="skipped", ci_status=None
+    ),
+    "no job listed": checks_jobs(),
 }
 DRAFT_CHECKS, READY_CHECKS = 41273054889, 41273113342
 FAIL_JUDGED = "2026-11-01T04:26:22Z"
@@ -8122,28 +8124,13 @@ class AFailJudgedFromADraftRunCountsAsNone(unittest.TestCase):
         with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
             return ve.Reader(REPO, "main")._draft_run(DRAFT_CHECKS)
 
-    def test_only_a_listed_draft_step_conclusion_reads_the_state(self) -> None:
+    def test_only_a_run_that_skipped_every_job_judged_a_draft(self) -> None:
         for label, jobs in UNREADABLE_DRAFT_STATE.items():
             with self.subTest(label), self.assertRaises(ve._Unreadable):
                 self.draft_run(jobs)
         self.assertTrue(self.draft_run(DRAFT_JOBS))
         self.assertFalse(self.draft_run(READY_JOBS))
-
-    def test_the_draft_state_is_ci_status_s_not_its_alias_s(self) -> None:
-        def renamed(jobs: dict[str, Any]) -> dict[str, Any]:
-            alias = {
-                "id": 9009,
-                "name": "ci-status",
-                "conclusion": "success",
-                "steps": [],
-            }
-            return {
-                "total_count": 2,
-                "jobs": [alias, {**jobs["jobs"][0], "name": "CI Status"}],
-            }
-
-        self.assertTrue(self.draft_run(renamed(DRAFT_JOBS)))
-        self.assertFalse(self.draft_run(renamed(READY_JOBS)))
+        self.assertFalse(self.draft_run(CANCELLED_JOBS))
 
     def test_an_unreadable_draft_state_keeps_the_fail(self) -> None:
         for label, jobs in UNREADABLE_DRAFT_STATE.items():
@@ -8159,7 +8146,7 @@ class AFailJudgedFromADraftRunCountsAsNone(unittest.TestCase):
             del fake.jobs[DRAFT_CHECKS]
 
         def jobs_cut(fake: FakeGitHub) -> None:
-            fake.jobs[DRAFT_CHECKS] = {**DRAFT_JOBS, "total_count": 2}
+            fake.jobs[DRAFT_CHECKS] = {**DRAFT_JOBS, "total_count": 3}
 
         def none_before(fake: FakeGitHub) -> None:
             fake.checks_runs[HEAD] = fake.checks_runs[HEAD][:1]

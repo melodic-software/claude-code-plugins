@@ -5,7 +5,7 @@ run-name: >-
 on: { workflow_dispatch: {}, schedule: [{ cron: '17 9 * * 1' }], pull_request: { types: [opened, synchronize, reopened, ready_for_review] }, merge_group: { types: [checks_requested] } }
 permissions: { contents: read }
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 env: { BABYSIT_VERIFY_LEGACY_FAILS: '${{ github.workspace }}/.base/.github/verify-legacy-fails.json', SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1", npm_config_audit: "false", npm_config_fetch_timeout: "60000", npm_config_fund: "false", npm_config_globalconfig: '${{ github.workspace }}/.github/npm-fetch.npmrc' }
 jobs:
