@@ -707,6 +707,26 @@ else
   fail "js-lint should pass when clean (rc=$rc): $out"
 fi
 
+shared_lint="$repo/.git/info/lefthook-remotes/standards-main/.lefthook/pre-commit/standards-lint-js.sh"
+printf '#!/bin/sh\necho "shared finding in $*"\nexit 1\n' >"$shared_lint"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  js-lint"* && "$out" == *"shared finding in app.mjs"* ]]; then
+  ok "js-lint fails on a finding of the shared lint hook in the changed file"
+else
+  fail "js-lint should fail on a shared finding (rc=$rc): $out"
+fi
+
+rm "$shared_lint"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  js-lint"* && "$out" == *"the shared rules were not checked. Fix: run 'lefthook install'"* ]]; then
+  ok "js-lint fails without the shared lint hook and names the fix"
+else
+  fail "js-lint should fail without the shared lint hook (rc=$rc): $out"
+fi
+make_shared_biome "$repo/.git/info/lefthook-remotes/standards-main"
+
 stub_old_findings="$TMP/stub-old-findings"
 make_stub_bin "$stub_old_findings"
 printf '#!/bin/sh\ncase " $* " in *" --linter-enabled=false "* | " --version ") exit 0 ;; esac\necho "a finding that main already has"\nexit 1\n' >"$stub_old_findings/biome"
