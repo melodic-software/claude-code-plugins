@@ -12,7 +12,7 @@
     "pretypecheck": "sh scripts/prepare-shared-files.sh",
     "typecheck": "tsc --noEmit",
     "prelint": "sh scripts/prepare-shared-files.sh",
-    "lint": "biome check"
+    "lint": "bash scripts/run-biome.sh check"
   },
   "imports": {
     "#lib/automation-conventions-query.jq": "./.shared-files/standards/components/lefthook/lib/automation-conventions-query.jq",
