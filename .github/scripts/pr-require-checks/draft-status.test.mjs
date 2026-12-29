@@ -29,7 +29,7 @@ test("CI Status fails when its run is cancelled, because GitHub takes a skipped 
   const status = workflow.jobs["ci-status"];
   const aggregate = status.steps.find(({ id }) => id === "report");
   assert.match(status.if, /^\$\{\{ always\(\) && /u);
-  assert.equal(aggregate.if, "${{ always() }}");
+  assert.match(aggregate.if, /^\$\{\{ always\(\) \}\}$/u);
 });
 
 test("CI Status keeps its name when it is skipped", () => {
