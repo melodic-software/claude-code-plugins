@@ -6,7 +6,11 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
-  "formatter": { "useEditorconfig": true },
+  "formatter": {
+    "useEditorconfig": true,
+    // Why: the javascript-format plugin and editors read only this file, so it repeats the shared line width.
+    "lineWidth": 100
+  },
   "files": {
     "includes": [
       "**",
