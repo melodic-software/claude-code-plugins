@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/review/schemas/review.schema.json plugins/review/skills/setup/scripts/setup-apply.mjs plugins/review/lib/setup-apply.mjs plugins/review/lib/yaml-subset.mjs
 # test-scope: plugins/review/.claude-plugin/plugin.json plugins/review/lib/parse-concern-value.sh plugins/review/lib/resolve-convention-home.sh plugins/review/lib/yaml-subset.awk
-# test-scope: plugins/review/scripts/fixtures/standards-ref-heads-main.json plugins/review/scripts/fixtures/standards-trusted-actors.json
+# test-scope: plugins/review/scripts/fixtures/standards-* shared-files.json
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -191,8 +191,9 @@ out="$(spec_line "$R7" "$OWNER_ISSUE" --ref origin/main --spec-issue 42)"
 assert_contains "case 7b: a default branch that cannot be resolved gives no reason" "$out" "loosened_check_spec: no reason (the default branch could not be resolved)"
 
 STD_FIX="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures"
+STD_LIST="$(cd "$SCRIPT_DIR/../../.." && pwd)/.shared-files/standards/components/trusted-actors/trusted-actors.json"
 STD_SHA="$(jq -r .object.sha "$STD_FIX/standards-ref-heads-main.json")"
-STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$STD_FIX/standards-trusted-actors.json")"
+STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$STD_LIST")"
 STD_ISSUE="$(issue_json owner-person "$STD_HUMAN" User)"
 STD_BIN="$TEST_TMPDIR/std-bin"
 mkdir -p "$STD_BIN"
@@ -203,7 +204,7 @@ mkdir -p "$R7S/.github/standards/trusted-actors"
 printf '%s' '{"version": 1, "actors": [{"id": 999, "login": "stranger", "kind": "human"}]}' >"$R7S/.github/standards/trusted-actors/trusted-actors.json"
 printf 'pr_open_state: ready\ntrusted_actors_source: standards\nstandards_repository: acme/standards\n' >"$R7S/docs/conventions/source-control.yaml"
 publish_main "$R7S" "opt in"
-std_at() { (cd "$R7S" && PATH="$STD_BIN:$PATH" FAKE_GH_CALLS="$TEST_TMPDIR/std-calls" FAKE_GH_ISSUE=42 FAKE_GH_REPLY="$1" FAKE_STD_COMMIT="${2-$STD_FIX/standards-ref-heads-main.json}" FAKE_STD_SHA="$STD_SHA" FAKE_STD_LIST="$STD_FIX/standards-trusted-actors.json" node "$RESOLVE" --root "$R7S" --ref origin/main --spec-issue 42 | grep '^loosened_check_spec: '); }
+std_at() { (cd "$R7S" && PATH="$STD_BIN:$PATH" FAKE_GH_CALLS="$TEST_TMPDIR/std-calls" FAKE_GH_ISSUE=42 FAKE_GH_REPLY="$1" FAKE_STD_COMMIT="${2-$STD_FIX/standards-ref-heads-main.json}" FAKE_STD_SHA="$STD_SHA" FAKE_STD_LIST="$STD_LIST" node "$RESOLVE" --root "$R7S" --ref origin/main --spec-issue 42 | grep '^loosened_check_spec: '); }
 : >"$TEST_TMPDIR/std-calls"
 out="$(std_at "$STD_ISSUE")"
 assert_contains "case 7c: opted in, a person on the standards list counts" "$out" "loosened_check_spec: counts (issue #42 by owner-person, id $STD_HUMAN, a trusted person at acme/standards@$STD_SHA)"

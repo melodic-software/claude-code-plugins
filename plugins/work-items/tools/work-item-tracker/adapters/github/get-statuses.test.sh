@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/standards-ref-heads-main.json plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/standards-trusted-actors.json
+# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/standards-ref-heads-main.json shared-files.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/get-statuses.sh"
 source "$(dirname "$S")/../../lib/verb-test-helpers.sh"
@@ -250,7 +251,7 @@ ANSWER="$unmapped" trust_fails 1 "a counted state the model does not map"
 
 STD_FIX="$(cd "$(dirname "$S")" && pwd)/fixtures"
 STD_COMMIT="$STD_FIX/standards-ref-heads-main.json"
-STD_LIST="$STD_FIX/standards-trusted-actors.json"
+STD_LIST="$(git -C "$STD_FIX" rev-parse --show-toplevel)/.shared-files/standards/components/trusted-actors/trusted-actors.json"
 STD_SHA="$(jq -r .object.sha "$STD_COMMIT")"
 STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$STD_LIST")"
 STD_OUTSIDER="$(jq -r '[.actors[].id] | max + 1' "$STD_LIST")"

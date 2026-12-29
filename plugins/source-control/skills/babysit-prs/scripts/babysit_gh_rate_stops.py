@@ -52,7 +52,8 @@ LIMITS_CONFIG = None if _CONVENTIONS is None else _CONVENTIONS / "pr-pipeline.ya
 LIMITS_DEFAULTS = (
     None
     if _REPO_ROOT is None
-    else _REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-limits.json"
+    else _REPO_ROOT
+    / ".shared-files/ci-workflows/.github/actions/setup-api-budget/rate-limits.json"
 )
 LIMITS_FIELDS = ("writer-pause", "read-floor")
 NO_MARGINS: dict[str, float] = dict.fromkeys(LIMITS_FIELDS, 0.0)

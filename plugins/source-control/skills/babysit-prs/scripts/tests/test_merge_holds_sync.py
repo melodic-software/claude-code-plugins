@@ -212,8 +212,6 @@ FLOOR_PATHS = [
     "shared-files.mjs",
     ".github/actions/log-api-budget/action.yml",
     ".github/actions/log-api-budget/rate-guard.test.mjs",
-    ".github/actions/log-api-budget/rate-limits.json",
-    ".github/actions/log-api-budget/Rate-Limits.JSON",
     ".github/CODEOWNERS",
     ".github/codeowners",
     "CODEOWNERS",
@@ -375,7 +373,6 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         self.assertIn(".github/scripts/lib/pipeline-libraries.mjs", files)
         self._assert_held_as_floor_high(
             [
-                ".github/actions/log-api-budget/rate-limits.json",
                 "shared-files.json",
                 "shared-files.mjs",
             ]

@@ -166,6 +166,11 @@ def _read_pool_limits(pool: str) -> dict[str, float] | str:
         or not _stops.LIMITS_CONFIG.exists()
     ):
         return dict(NO_MARGINS)
+    if not _stops.LIMITS_DEFAULTS.exists():
+        return (
+            f"{_stops.LIMITS_DEFAULTS} is missing. To fix it, run node shared-files.mjs "
+            "in that checkout."
+        )
     import babysit_merge_policy_types as policy_types
     import babysit_merge_policy_yaml as policy_yaml
     import babysit_repo_config as repo_config

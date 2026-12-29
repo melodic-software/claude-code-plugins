@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/fixtures/standards-ref-heads-main.json plugins/guardrails/hooks/fixtures/standards-trusted-actors.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json lib/check-rollup.jq lib/fixtures/gh-reads-checks/rerun/check-runs-1.json lib/fixtures/gh-reads-checks/rerun/status-1.json lib/fixtures/gh-reads-checks/rerun/check-runs-1.edit-conclusion-null.json lib/fixtures/gh-reads-checks/rerun/status-1.edit-context-pr-verify-state-failure.json lib/fixtures/gh-reads-checks/startup-failure/check-runs-1.edit-app-gitguardian.json
+# test-scope: plugins/guardrails/hooks/fixtures/standards-ref-heads-main.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json lib/check-rollup.jq lib/fixtures/gh-reads-checks/rerun/check-runs-1.json lib/fixtures/gh-reads-checks/rerun/status-1.json lib/fixtures/gh-reads-checks/rerun/check-runs-1.edit-conclusion-null.json lib/fixtures/gh-reads-checks/rerun/status-1.edit-context-pr-verify-state-failure.json lib/fixtures/gh-reads-checks/startup-failure/check-runs-1.edit-app-gitguardian.json shared-files.json
 
 set -uo pipefail
 
@@ -169,16 +169,17 @@ touch "$FIX/contents_error"
 run "pr-verify: a scope read that fails with an error other than 404 fails open" 'gh pr merge 42 --auto' 0
 assert_contains "failed scope read -> runs unchecked" "$OUT" "for its pr-verify verdict"
 
+STD_LIST="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/.shared-files/standards/components/trusted-actors/trusted-actors.json"
 STD_SHA="$(jq -r .object.sha "$CAP/standards-ref-heads-main.json")"
-STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$CAP/standards-trusted-actors.json")"
+STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$STD_LIST")"
 pv_std() {
   pv_scenario
   fix_edit pr.json --argjson u "$STD_HUMAN" '.user.id = $u'
-  fix_edit graphql_scope.json --arg s "$1" --arg t "$(jq -c --argjson u "$STD_HUMAN" '.actors |= map(select(.id != $u))' "$CAP/standards-trusted-actors.json")" \
+  fix_edit graphql_scope.json --arg s "$1" --arg t "$(jq -c --argjson u "$STD_HUMAN" '.actors |= map(select(.id != $u))' "$STD_LIST")" \
     '.data.repository.s = {text: $s} | .data.repository.t.text = $t'
   cp "$CAP/standards-ref-heads-main.json" "$FIX/ref_heads_main.json"
   printf '{"sha":"%s"}' "$(printf 'f%.0s' {1..40})" >"$FIX/commits_main.json"
-  cp "$CAP/standards-trusted-actors.json" "$FIX/contents_trusted-actors.json"
+  cp "$STD_LIST" "$FIX/contents_trusted-actors.json"
 }
 pv_std $'pr_open_state: ready\ntrusted_actors_source: standards # opt in\nstandards_repository: acme/standards\n'
 run "pr-verify: opted in, the standards list judges the author" 'gh pr merge 42 --auto' 2
@@ -231,7 +232,7 @@ run "pr-verify: lane mode with standards and a human author skips without readin
 assert_absent "lane mode + human -> no standards read" "$(calls)" "/git/ref/heads/main"
 assert_absent "lane mode + human -> no verdict read" "$(calls)" "actions/artifacts"
 
-STD_HUMAN_LOGIN="$(jq -r '[.actors[] | select(.kind == "human")][0].login' "$CAP/standards-trusted-actors.json")"
+STD_HUMAN_LOGIN="$(jq -r '[.actors[] | select(.kind == "human")][0].login' "$STD_LIST")"
 pv_std $'trusted_actors_source: standards\nstandards_repository: acme/standards\n'
 fix_edit graphql_scope.json '.data.repository.c.text = "merge:\n  verify-authors: lane-or-owner\n  agent-identity: lane-bot\n"'
 pv_captured_fail

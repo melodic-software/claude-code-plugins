@@ -1,4 +1,4 @@
-# test-scope: shared-files.json .github/actions/log-api-budget/rate-limits.json plugins/source-control/.claude-plugin/plugin.json
+# test-scope: shared-files.json plugins/source-control/.claude-plugin/plugin.json
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ REPO_ROOT = _TREE.parents[1] if _TREE.parts[-2:] == (".dist", "test-root") else 
 BUDGET_DIR = REPO_ROOT / ".shared-files/ci-workflows/.github/actions/setup-api-budget"
 VECTORS = BUDGET_DIR / "rate-guard.vectors.json"
 CLI_VECTORS = BUDGET_DIR / "rate-guard-cli.vectors.json"
-RATE_LIMITS = REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-limits.json"
+RATE_LIMITS = BUDGET_DIR / "rate-limits.json"
 
 
 def load_vectors() -> dict[str, Any]:
@@ -621,7 +621,11 @@ class FailClosed(GuardCase):
         self.assert_fails_closed(LIMITS_CONFIG=config, _reader_run=no_bash)
 
     def test_missing_rate_limit_defaults_send_nothing(self) -> None:
-        self.assert_fails_closed(LIMITS_DEFAULTS=REPO_ROOT / "no-such-rate-limits.json")
+        missing = REPO_ROOT / "no-such-rate-limits.json"
+        self.assertIn(
+            f"{missing} is missing. To fix it, run node shared-files.mjs",
+            self.assert_fails_closed(LIMITS_DEFAULTS=missing),
+        )
 
     def test_invalid_rate_limit_defaults_send_nothing(self) -> None:
         valid = json.loads(RATE_LIMITS.read_text(encoding="utf-8"))
