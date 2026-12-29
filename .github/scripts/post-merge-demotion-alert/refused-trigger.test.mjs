@@ -28,7 +28,7 @@ const lookupStep = reporter.steps.find((step) => step.id === "open");
 
 const evaluate = (
   expr,
-  { verify = {}, attempt = "1", run = {}, inputs = {}, number = "", vars = {} },
+  { verify = {}, attempt = "1", run = {}, inputs = {}, number = "", vars = {}, event = "" },
 ) =>
   new Function(
     "verify",
@@ -37,15 +37,17 @@ const evaluate = (
     "inputs",
     "number",
     "vars",
+    "event",
     `return (${String(expr)
       .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
       .replace(/needs\.verify-trigger\.outputs\.([a-z-]+)/g, 'verify["$1"]')
       .replace(/github\.event\.workflow_run\./g, "run.")
+      .replace(/github\.event_name/g, "event")
       .replace(/github\.run_attempt/g, "attempt")
       .replace(/inputs\.([a-z-]+)/g, 'inputs["$1"]')
       .replace(/steps\.open\.outputs\.number/g, "number")
       .replace(/([!=])=/g, "$1==")});`,
-  )(verify, attempt, run, inputs, number, vars);
+  )(verify, attempt, run, inputs, number, vars, event);
 
 const REFUSED = { reason: "untrusted-rerunner", "trigger-trusted": "false" };
 const TRUSTED = { reason: "ok", "trigger-trusted": "true" };
@@ -68,6 +70,14 @@ for (const [name, jobs] of Object.entries(callers)) {
     assert.equal(reports(SKIPPED), false);
   });
 }
+
+test("WORKFLOWS_DISABLED stops the report of a scheduled release check, not of a manual one", () => {
+  const { if: condition } = callers["on-claude-code-release"]["report-refused-trigger"];
+  const reports = (event) =>
+    evaluate(condition, { verify: REFUSED, event, vars: { WORKFLOWS_DISABLED: "true" } });
+  assert.equal(reports("schedule"), false);
+  assert.equal(reports("workflow_dispatch"), true);
+});
 
 test("an accepted run closes its own account's issue and turns no run red", () => {
   const key = "refused-trigger:${{ inputs.workflow }}:${{ github.triggering_actor }}";

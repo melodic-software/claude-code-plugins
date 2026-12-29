@@ -92,6 +92,14 @@ test("a manual run calls the unblock workflow only with an accepted verdict", ()
   expectCall("not called", MANUAL_RUN, { github: dispatch, failed: true });
 });
 
+test("WORKFLOWS_DISABLED stops a finished run and lets a manual run through", () => {
+  const vars = { ...SWITCHES_ON, WORKFLOWS_DISABLED: "true" };
+  const finished = { github: finishedRun(REVIEW, "success"), vars };
+  assert.equal(runWorkflow(finished).resolves, false);
+  expectCall("not called", FINISHED_RUN, finished);
+  expectCall("called with true", MANUAL_RUN, { github: dispatch, verdict: "true", vars });
+});
+
 test("a manual run whose verification is skipped does not call the unblock workflow", () => {
   expectCall("not called", MANUAL_RUN, {
     github: { ...dispatch, ref: "refs/heads/feature" },

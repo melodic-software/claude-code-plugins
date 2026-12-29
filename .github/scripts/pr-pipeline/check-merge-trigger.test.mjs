@@ -186,6 +186,18 @@ test("resolve-merge admits direct triggers without a workflow_run", () => {
   );
 });
 
+test("WORKFLOWS_DISABLED stops the merge resolver, except in a manual run", () => {
+  const condition = readWorkflow("on-pull-request-merge.yml").jobIf("resolve-merge");
+  const calls = (event_name, WORKFLOWS_DISABLED) =>
+    admits(condition, { github: { event_name }, vars: { WORKFLOWS_DISABLED } });
+  for (const event of ["workflow_run", "pull_request_target"]) {
+    assert.equal(calls(event, "true"), false, event);
+    assert.equal(calls(event, "false"), true, event);
+    assert.equal(calls(event, undefined), true, event);
+  }
+  assert.equal(calls("workflow_dispatch", "true"), true);
+});
+
 test("the merge job passes what the resolver read, inside options-json only", () => {
   const job = readWorkflow("on-pull-request-merge.yml").job("merge-pull-request");
   const options = expandOptionsJson({ "options-json": /^ {6}options-json: (.*)$/m.exec(job)[1] });
