@@ -470,7 +470,7 @@ if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.
   biome_flags=(--linter-enabled=false)
   register_check "js-lint" "sh \"\$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/javascript-format/git-hooks/lint.sh)\" --worktree"
 fi
-((${#js_files[@]})) && register_check "biome" "biome check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
+((${#js_files[@]})) && register_check "biome" "node --run biome -- check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
 ((${#md_files[@]})) && register_check "lychee-offline" "lychee --offline ${md_files[*]}"
 ((${#go_files[@]})) && register_check "goimports" "goimports -w ${go_files[*]}"
@@ -629,7 +629,7 @@ resolve_plugin_script() {
 }
 
 run_js_lint() {
-  local bin="" bin_dir="" run_path="$PATH" js_lint_script="" rc=0
+  local bin="" bin_dir="" run_path="$PATH" js_lint_script="" shared_lint="" rc=0
   bin="$(resolve_node_bin biome)"
   if [[ -z "$bin" ]]; then
     printf 'SKIP tool missing: biome\n'
@@ -638,11 +638,24 @@ run_js_lint() {
   js_lint_script="$(resolve_plugin_script "plugins/javascript-format/git-hooks/lint.sh")" || return 2
   bin_dir="${bin%/*}"
   [[ -n "$bin_dir" && "$bin_dir" != "$bin" ]] && run_path="$bin_dir:$PATH"
+  shared_lint="$(git rev-parse --path-format=absolute --git-path info/lefthook-remotes/standards-main)/.lefthook/pre-commit/standards-lint-js.sh"
+  # shellcheck disable=SC2329 # false-positive: called below, also from the subshell
+  lint_index() {
+    local lint_rc=0
+    PATH="$run_path" sh "$js_lint_script" || lint_rc=$?
+    if [[ -f "$shared_lint" ]]; then
+      PATH="$run_path" sh "$shared_lint" "${js_files[@]}" || lint_rc=$?
+    else
+      printf "pre-pr-check: %s is missing, so the shared rules were not checked. Fix: run 'lefthook install' in this repository.\n" "$shared_lint"
+      lint_rc=1
+    fi
+    return "$lint_rc"
+  }
   if ((staged)); then
-    PATH="$run_path" sh "$js_lint_script" || rc=$?
+    lint_index || rc=$?
     return "$rc"
   fi
-  if [[ -z "$mb" || "$(git rev-parse HEAD 2>/dev/null || true)" == "$mb" ]]; then
+  if [[ -z "$mb" ]]; then
     PATH="$run_path" sh "$js_lint_script" --worktree || rc=$?
     return "$rc"
   fi
@@ -687,7 +700,7 @@ run_js_lint() {
       esac
     done
 
-    cd "$tree" && PATH="$run_path" sh "$js_lint_script"
+    cd "$tree" && lint_index
   ) || rc=$?
   return "$rc"
 }
@@ -786,7 +799,7 @@ run_one() {
         printf 'SKIP tool missing: biome\n'
         return 3
       fi
-      "$bin" check ${biome_flags[@]+"${biome_flags[@]}"} --no-errors-on-unmatched "${js_files[@]}" || rc=$?
+      PATH="${bin%/*}:$PATH" node --run biome -- check ${biome_flags[@]+"${biome_flags[@]}"} "${js_files[@]}" || rc=$?
       ;;
     js-lint)
       run_js_lint || rc=$?

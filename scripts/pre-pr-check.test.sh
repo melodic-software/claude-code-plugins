@@ -21,10 +21,18 @@ make_repo() {
   mkdir -p "$dir"
   git_test_config "$dir" init -q -b main
   printf 'seed\n' >"$dir/README.md"
-  git_test_config "$dir" add README.md
+  jq '{ scripts: { biome: .scripts.biome } }' "$SELF_DIR/../package.json" >"$dir/package.json"
+  git_test_config "$dir" add README.md package.json
   git_test_config "$dir" commit -q -m "chore: seed"
   git_test_config "$dir" update-ref refs/remotes/origin/main HEAD
   git_test_config "$dir" checkout -q -b feat/test
+  make_shared_biome "$dir/.git/info/lefthook-remotes/standards-main"
+}
+
+make_shared_biome() {
+  mkdir -p "$1/components/biome" "$1/.lefthook/pre-commit"
+  printf '#!/bin/sh\nexec biome "$@"\n' >"$1/components/biome/biome.sh"
+  printf '#!/bin/sh\nexit 0\n' >"$1/.lefthook/pre-commit/standards-lint-js.sh"
 }
 
 make_stub_bin() {
@@ -145,6 +153,7 @@ printf 'export const x = 1;\n' >"$repo/c.mjs"
 std_shell="$TMP/std-shell"
 mkdir -p "$std_shell"
 printf 'enable=require-double-brackets\n' >"$std_shell/.shellcheckrc"
+make_shared_biome "$std_shell"
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
@@ -175,6 +184,7 @@ else
   fail "shellcheck should read launch and not launch-node: $out"
 fi
 
+make_shared_biome "$TMP/no-standards"
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$TMP/no-standards" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"SKIP  shellcheck"*"no .shellcheckrc here"* ]]; then
@@ -699,7 +709,7 @@ fi
 
 stub_old_findings="$TMP/stub-old-findings"
 make_stub_bin "$stub_old_findings"
-printf '#!/bin/sh\ncase " $* " in *" --linter-enabled=false "*) exit 0 ;; esac\necho "a finding that main already has"\nexit 1\n' >"$stub_old_findings/biome"
+printf '#!/bin/sh\ncase " $* " in *" --linter-enabled=false "* | " --version ") exit 0 ;; esac\necho "a finding that main already has"\nexit 1\n' >"$stub_old_findings/biome"
 rc=0
 out="$(cd "$repo" && PATH="$stub_old_findings:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"PASS  biome"* && "$out" == *"PASS  js-lint"* ]]; then

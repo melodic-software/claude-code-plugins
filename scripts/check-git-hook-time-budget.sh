@@ -485,9 +485,8 @@ if [[ -d "$ROOT/config" ]]; then
   mkdir -p "$fx/config"
   find "$ROOT/config" -maxdepth 1 -type f -exec cp {} "$fx/config/" \; 2>/dev/null
 fi
-for f in .editorconfig _typos.toml ruff.toml .ruff-standards.toml biome.json .github/standards/biome/biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
+for f in .editorconfig _typos.toml ruff.toml .ruff-standards.toml biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
   [[ -f "$ROOT/$f" ]] || continue
-  [[ "$f" != */* ]] || mkdir -p "$fx/${f%/*}"
   cp "$ROOT/$f" "$fx/$f"
 done
 [[ -f "$fx/automation.json" ]] || echo '{ "checks": {} }' >"$fx/automation.json"
