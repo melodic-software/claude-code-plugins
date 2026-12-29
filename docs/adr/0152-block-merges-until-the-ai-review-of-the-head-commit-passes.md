@@ -12,4 +12,5 @@ This repository gates ready pull requests and merge-queue entries on a passing s
 ## Consequences
 
 - A model outage, expired credential, or lane-wide kill switch blocks merges until review passes or an organization owner bypasses the rule.
+- The organization's master switch `WORKFLOWS_DISABLED` is different: while it is `true`, `CI Status` is skipped like every automatic job, and GitHub counts it as passed. Pull requests then merge without tests or review, as in every other repository; `PR Check Contract` still runs and blocks a merge, also in the merge queue, on `do-not-merge` and `needs-human`. The labels `pr-verify-failed` and `security: outside-actor` do not stop a queued pull request while the switch is on.
 - Bot exemptions (releases, standards syncs, low-risk Dependabot updates) require verified account, branch, signed-commit, and path criteria rather than login alone; shared degradation and skip rules live in `ci-workflows`.
