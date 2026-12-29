@@ -468,7 +468,7 @@ fi
 biome_flags=()
 if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.sh" ]]; then
   biome_flags=(--linter-enabled=false)
-  register_check "js-lint" "sh \"\$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/javascript-format/git-hooks/lint.sh)\" --worktree"
+  register_check "js-lint" "correct what the output above reports, not with an ignore comment, then rerun: bash scripts/pre-pr-check.sh"
 fi
 ((${#js_files[@]})) && register_check "biome" "node --run biome -- check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"

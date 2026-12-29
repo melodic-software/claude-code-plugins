@@ -421,8 +421,8 @@
         "build-cmd": "test ! -f tsconfig.json || npx tsc --noEmit",
         "test-cmd": "npm run test --if-present",
         "check-cmd": "npm --prefix \"$REPO_ROOT\" run --silent biome -- check \"$PWD\"",
-        "fix-cmd": "npm --prefix \"$REPO_ROOT\" run --silent biome -- check --write --linter-enabled=false $(realpath -- <files>)",
-        "code-fix-cmd": "npm --prefix \"$REPO_ROOT\" run --silent biome -- check --write $(realpath -- <files>)",
+        "fix-cmd": "realpath -z -- <files> | xargs -0 npm --prefix \"$REPO_ROOT\" run --silent biome -- check --write --linter-enabled=false --",
+        "code-fix-cmd": "realpath -z -- <files> | xargs -0 npm --prefix \"$REPO_ROOT\" run --silent biome -- check --write --",
         "opt-in": "a biome.json in the project directory",
         "install-hint": "node 24 or later; npm ci --ignore-scripts in a package with a package-lock.json installs its dependencies",
         "requires": {
