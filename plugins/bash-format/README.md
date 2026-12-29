@@ -104,7 +104,7 @@ is not an entry:
   `# shellcheck source=` directives, is linted with `--extended-analysis=false`, on ShellCheck 0.10
   or later, which keeps the commit fast and leaves its dataflow checks to `lint-full`.
 - `git-hooks/lint-full.sh` reports, in `/source-control:pull-request`'s pre-PR check and in
-  this marketplace's CI (its Lint Shell job), since it is over the 3 s push budget (11.8 s on a
+  this marketplace's CI (its Lint Shell job), since it is over the push budget (11.8 s on a
   44-file change). `lint-full.sh --base <default branch>` runs ShellCheck with dataflow analysis
   on each script over 2,000 lines (sources counted as at commit) the branch changes from its merge-base with that ref, as the
   branch tip holds it, and fails only on a finding on a line the branch adds. A script the branch

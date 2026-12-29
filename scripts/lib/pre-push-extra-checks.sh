@@ -85,19 +85,19 @@ pre_push_extra::is_sync_branch() {
   esac
 }
 
-pre_push_extra::find_standards_index() {
-  local root="$1" common_dir cand
+pre_push_extra::find_standards_file() {
+  local root="$1" file="$2" common_dir cand
   if [[ -n "${STANDARDS_DIR+x}" ]]; then
-    if [[ -n "$STANDARDS_DIR" && -f "$STANDARDS_DIR/$PRE_PUSH_SYNC_DEST_INDEX" ]]; then
-      printf '%s\n' "$STANDARDS_DIR/$PRE_PUSH_SYNC_DEST_INDEX"
+    if [[ -n "$STANDARDS_DIR" && -f "$STANDARDS_DIR/$file" ]]; then
+      printf '%s\n' "$STANDARDS_DIR/$file"
       return 0
     fi
     return 1
   fi
   if common_dir="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
     for cand in \
-      "$common_dir/info/lefthook-remotes/standards-main/$PRE_PUSH_SYNC_DEST_INDEX" \
-      "$common_dir"/info/lefthook-remotes/standards-*/"$PRE_PUSH_SYNC_DEST_INDEX"; do
+      "$common_dir/info/lefthook-remotes/standards-main/$file" \
+      "$common_dir"/info/lefthook-remotes/standards-*/"$file"; do
       if [[ -f "$cand" ]]; then
         printf '%s\n' "$cand"
         return 0
@@ -105,9 +105,9 @@ pre_push_extra::find_standards_index() {
     done
   fi
   if declare -F standards_cache::dir >/dev/null 2>&1; then
-    cand="$(standards_cache::dir "$root" "$PRE_PUSH_SYNC_DEST_INDEX" 2>/dev/null || true)"
-    if [[ -n "$cand" && -f "$cand/$PRE_PUSH_SYNC_DEST_INDEX" ]]; then
-      printf '%s\n' "$cand/$PRE_PUSH_SYNC_DEST_INDEX"
+    cand="$(standards_cache::dir "$root" "$file" 2>/dev/null || true)"
+    if [[ -n "$cand" && -f "$cand/$file" ]]; then
+      printf '%s\n' "$cand/$file"
       return 0
     fi
   fi
@@ -122,7 +122,7 @@ pre_push_extra::sync_manifest_guard() {
   command -v jq >/dev/null 2>&1 || return 0
 
   local index_file managed_raw line p bad=0
-  index_file="$(pre_push_extra::find_standards_index "$root")" || return 0
+  index_file="$(pre_push_extra::find_standards_file "$root" "$PRE_PUSH_SYNC_DEST_INDEX")" || return 0
   if ! jq -e 'type == "object"' "$index_file" >/dev/null 2>&1; then
     printf 'sync-manifest-guard: malformed JSON in %s\n' "$index_file" >&2
     return 2

@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
 # shellcheck source=lib/plugin-hook-assets.sh
 . "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
-base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000" pre_commit_mode=enforce reported=0 report_only_runs=1
+base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms="" ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000" pre_commit_mode=enforce reported=0 report_only_runs=1
 parts_host_ms="46 40 0.97" share_commit="0.29 0.28 0.43" share_push="0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
 case "$(uname -s 2>/dev/null)" in
@@ -27,7 +27,8 @@ usage() {
 Time every pre-commit and pre-push entry that the root lefthook.yml, the standards configs
 it loads and every shipped plugins/*/git-hooks/*.yml config hold, and fail a hook whose
 entries that ran together
-take longer than its budget: 3 s each for pre-commit and pre-push. Each hook
+take longer than its budget: gitHookBudgetMs in components/check-defaults/check-defaults.json
+of the standards checkout, or --budget-ms, for each of pre-commit and pre-push. Each hook
 runs once per size in --sizes (lines in each fixture file, small to large), and
 fails when any size runs over: the budget is a ceiling for every change size.
 pre-commit runs on a throwaway fixture repository with the files staged. pre-push runs on
@@ -69,7 +70,7 @@ runs), which put pre-commit at 1934 ms and pre-push at 1207 ms, HEAD one commit 
 origin/main. A hook's reference ratio weights each part's ratio to that host by the
 share of the hook's own time that kind of work takes (former pwsh share moved to spawn):
 pre-commit 0.29 starts, 0.28 files, 0.43 spawn; pre-push 0.19 starts, 0.18 files, 0.63
-spawn. Its scaled budget is 3 s x that ratio. Under Git Bash on Windows (MINGW, MSYS,
+spawn. Its scaled budget is the budget x that ratio. Under Git Bash on Windows (MINGW, MSYS,
 Cygwin) the desk is a Windows 11 host instead (Git Bash 5.3, 2026-12-03, each part the
 median of five runs on a busy host): starts 274, files 226 and spawn 54.06 ms, pre-commit
 20049 ms and pre-push 2934 ms. A Linux desk would read Windows' costlier process starts as
@@ -110,7 +111,7 @@ check-hook-budget-linux/action.yml installs on PATH, and the standards tree to t
                    and fails like any other when its tool is missing
   --root <dir>     the repository whose hook entries are timed (default: this one)
   --runs <n>       runs per entry; an entry's time is the median (default 3)
-  --budget-ms <ms> the budget of each hook on the reference host (default 3000)
+  --budget-ms <ms> the budget of each hook on the reference host (default: gitHookBudgetMs)
   --ref-ms <ms>    time no reference: both hooks' ratio is <ms> / --ref-host-ms
   --ref-host-ms <ms> the divisor for --ref-ms (default 1000)
   --sizes "<n> ..." lines in each fixture file, one run of both hooks per size
@@ -175,7 +176,7 @@ while (($#)); do
   esac
   shift
 done
-[[ "$runs" =~ ^[1-9][0-9]*$ && "$budget_ms" =~ ^[1-9][0-9]*$ && "$ref_host_ms" =~ ^[1-9][0-9]*$ ]] || usage
+[[ "$runs" =~ ^[1-9][0-9]*$ && "$budget_ms" =~ ^([1-9][0-9]*)?$ && "$ref_host_ms" =~ ^[1-9][0-9]*$ ]] || usage
 [[ "$pre_commit_mode" == enforce || "$pre_commit_mode" == report ]] || usage
 [[ -z "$ref_ms" || "$ref_ms" =~ ^[1-9][0-9]*$ ]] || usage
 [[ "$sizes" =~ ^[1-9][0-9]*( [1-9][0-9]*)*$ ]] || usage
@@ -356,6 +357,15 @@ elif ((${#not_found[@]})); then
     "Fix: check out melodic-software/standards and set STANDARDS_DIR to it; in a clone, lefthook install also fetches it. Not a fix: dropping the files from lefthook.yml."
 fi
 ((${#jobs[@]})) || not_applicable "$no_entry"
+if [[ -z "$budget_ms" ]]; then
+  budget_reader=components/check-defaults/git-hook-budget.sh
+  budget_std_dir="$(standards_cache::dir "$ROOT" "$budget_reader")" || {
+    echo "GIT HOOK TIME BUDGET: no standards checkout has $budget_reader, which reads the hook budget, so no hook can be judged. Fix: run lefthook install --force in this clone, or set STANDARDS_DIR to a current checkout of melodic-software/standards. Not a fix: a budget written in this script." >&2
+    exit 2
+  }
+  # shellcheck source=/dev/null
+  . "$budget_std_dir/$budget_reader" && read_git_hook_budget_ms budget_ms || exit 2
+fi
 
 now_us() { printf '%s' "${EPOCHREALTIME//[!0-9]/}"; }
 median() { sort -n | awk '{ v[NR] = $1 } END { print v[int((NR + 1) / 2)] }'; }

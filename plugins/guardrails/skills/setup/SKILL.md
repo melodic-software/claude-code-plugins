@@ -184,7 +184,7 @@ manager, so the checks cover every commit, not only Claude's tool calls:
 `block-convention-violation` reads), `pre-commit-content` (secrets and machine-specific paths
 on the lines a commit adds, whatever wrote the file), `pre-push-content` (the same scan on
 each pushed commit, for commits that check never judged). `reference-verify` (CLI flags,
-`/plugin:skill` references and deleted repository paths) is not an entry: over the 3 s push
+`/plugin:skill` references and deleted repository paths) is not an entry: over the push
 budget, it runs in `/source-control:pull-request` (if enabled)'s pre-PR check and in CI. `verify` does not
 list a copy an earlier release installed; `check` step 8 reports the copies in `.git/hooks/` and
 `.githooks/` (`guardrails-r005` to `r024`), and bare `apply` cleans each one on the user's yes,

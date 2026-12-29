@@ -19,6 +19,8 @@ HOOK="$SELF_DIR/pre-push-branch-checks.sh"
 . "$SELF_DIR/lib/test-harness.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
+# shellcheck source=lib/hook-budget-fixture.sh
+. "$SELF_DIR/lib/hook-budget-fixture.sh"
 
 ZERO=0000000000000000000000000000000000000000
 REAL_HEAD="$(git -C "$REPO_ROOT" rev-parse HEAD)" || exit 2
@@ -26,6 +28,7 @@ OBJECTS="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir
 f=""
 PATH_OVERRIDE=""
 DEADLINE_MS=600000
+HOOK_BUDGET_MS=3500
 TMP_OVERRIDE=""
 PUSHED_TO=""
 windows_host=0
@@ -56,6 +59,7 @@ snapshot() {
     git_test_config "$dir" update-ref refs/heads/main "$(git_test_config "$dir" commit-tree "$tree" -p "$REAL_HEAD" -m "fixture: plugin files the hook reads")" &&
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
+  hook_budget_fixture::write "$dir/.git" "$HOOK_BUDGET_MS" || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
   cp "$SELF_DIR/lib/pre-push-extra-checks.sh" "$dir/scripts/lib/pre-push-extra-checks.sh"
   cp "$SELF_DIR/check-fixture-git-isolation.sh" "$dir/scripts/check-fixture-git-isolation.sh"
@@ -396,12 +400,17 @@ rewrite "$f/scripts/check-changelog-fragments.sh" awk 'NR == 2 { print "sleep 2"
 commit "$f" slow-fragment-gate
 printf 'scratch\n' >"$f/scratch.txt"
 run_hook
-rm -f "$f/scratch.txt"
-if [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
-  ok "a dirty-tree push with 4 s of fragment checks warns past the 3000 ms hook budget"
+if [[ "$out" == *"over the $HOOK_BUDGET_MS ms hook budget"* ]]; then
+  ok "a dirty-tree push with 4 s of fragment checks warns past the hook budget of the standards checkout"
 else
-  fail "a dirty-tree push with 4 s of fragment checks did not warn past 3000 ms: $out"
+  fail "a dirty-tree push with 4 s of fragment checks did not warn past $HOOK_BUDGET_MS ms: $out"
 fi
+mv "$f/.git/info/lefthook-remotes" "$f/.git/no-lefthook-remotes"
+run_hook
+mv "$f/.git/no-lefthook-remotes" "$f/.git/info/lefthook-remotes"
+rm -f "$f/scratch.txt"
+expect "without a standards checkout a slow push says that its time was not judged" 0 \
+  "the time of this push's checks was not judged" "Fix: lefthook install --force"
 topic
 printf 'scratch\n' >"$f/scripts/deadline-scratch.txt"
 commit "$f" deadline
@@ -429,12 +438,12 @@ commit "$f" check-over-3s
 run_hook
 expect "a 3.5 s check is left to CI past the default 1500 ms deadline" 0 \
   "cheatsheet is left to CI (over the 1500 ms deadline)"
-if [[ "$out" =~ fragment\ checks\ ([0-9]+)\ ms,\ whole-branch\ checks\ ([0-9]+)\ ms ]] && ((BASH_REMATCH[1] >= 1500 && BASH_REMATCH[2] < 500)); then
-  ok "the 3.5 s check is stopped within ${BASH_REMATCH[2]} ms; the ${BASH_REMATCH[1]} ms before the checks started is what put this push over 3000 ms"
-elif [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
-  fail "a 3.5 s check stopped at 1500 ms should leave the push within the 3000 ms hook budget: $out"
+if [[ "$out" =~ fragment\ checks\ ([0-9]+)\ ms,\ whole-branch\ checks\ ([0-9]+)\ ms ]] && ((BASH_REMATCH[1] >= HOOK_BUDGET_MS - 1500 && BASH_REMATCH[2] < 500)); then
+  ok "the 3.5 s check is stopped within ${BASH_REMATCH[2]} ms; the ${BASH_REMATCH[1]} ms before the checks started is what put this push over $HOOK_BUDGET_MS ms"
+elif [[ "$out" == *"over the $HOOK_BUDGET_MS ms hook budget"* ]]; then
+  fail "a 3.5 s check stopped at 1500 ms should leave the push within the $HOOK_BUDGET_MS ms hook budget: $out"
 else
-  ok "a 3.5 s check stopped at 1500 ms leaves the push within the 3000 ms hook budget"
+  ok "a 3.5 s check stopped at 1500 ms leaves the push within the $HOOK_BUDGET_MS ms hook budget"
 fi
 DEADLINE_MS=600000
 

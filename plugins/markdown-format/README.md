@@ -125,7 +125,7 @@ committed, and one on a line the commit adds blocks the commit. A run that exits
 the work tree is checked from the index by the `lint` script (`git-hooks/markdown-lint.sh`),
 which also serves a manual run: it runs `markdownlint-cli2` without `--fix` beside links to the
 repository's markdownlint configs, so a config whose `fix` property is true cannot make it rewrite
-your files. One `markdownlint-cli2` run per commit keeps the entry inside a git hook's 3 s budget;
+your files. One `markdownlint-cli2` run per commit keeps the entry inside a git hook's time budget;
 a separate `lint` entry cost a second run. Most repositories using this plugin have no markdownlint
 CI lane, so the check stays at commit.
 

@@ -32,7 +32,6 @@ gate="$SCRIPT_DIR/check-changelog-fragments.sh"
 self="${0##*/}"
 pushed_to="${1:-origin}"
 zero=0000000000000000000000000000000000000000
-hook_budget_ms=3000
 default_deadline_ms=1500
 budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
 if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
@@ -42,13 +41,23 @@ if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
 else
   [[ -z "$budget_ms" ]] ||
     echo "$self: PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$budget_ms is not a whole number of ms, so it is ignored." >&2
-  budget_ms=$hook_budget_ms
+  budget_ms=""
   deadline_ms=$default_deadline_ms
-  budget_text="the ${budget_ms} ms hook budget"
 fi
 started="${EPOCHREALTIME:-}"
 parallel_started=""
 checks_ran=0
+
+read_hook_budget() {
+  local reader
+  reader="$(pre_push_extra::find_standards_file "$top" components/check-defaults/git-hook-budget.sh)" || {
+    echo "$self: the time of this push's checks was not judged, because no standards checkout has components/check-defaults/git-hook-budget.sh, which reads the hook budget. Fix: lefthook install --force. Not a fix: a budget written in this script." >&2
+    return 1
+  }
+  # shellcheck source=/dev/null
+  . "$reader" && read_git_hook_budget_ms budget_ms || return 1
+  budget_text="the ${budget_ms} ms hook budget"
+}
 
 since_ms() { echo $(((${EPOCHREALTIME//[!0-9]/} - ${1//[!0-9]/}) / 1000)); }
 
@@ -57,6 +66,7 @@ report_time() {
   ((checks_ran)) && [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
   local ms split=""
   ms="$(since_ms "$started")"
+  [[ -n "$budget_ms" ]] || read_hook_budget || return 0
   ((ms > budget_ms)) || return 0
   [[ -z "$parallel_started" ]] ||
     split=" (git state and fragment checks $((ms - $(since_ms "$parallel_started"))) ms, whole-branch checks $(since_ms "$parallel_started") ms)"

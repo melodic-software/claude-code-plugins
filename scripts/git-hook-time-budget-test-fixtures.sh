@@ -6,12 +6,15 @@ SCRIPT="$SELF_DIR/check-git-hook-time-budget.sh"
 . "$SELF_DIR/test-git-helpers.sh" || exit 2
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
+# shellcheck source=lib/hook-budget-fixture.sh
+. "$SELF_DIR/lib/hook-budget-fixture.sh"
 
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 gate() { bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 "$@"; }
 
+FIXTURE_BUDGET_MS=4000
 x=1
 case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) x=10 ;; *) ;; esac
 
@@ -31,7 +34,7 @@ make_root() {
     '*,no-such-tool,*) echo "SKIPPED: no-such-tool (missing)" >&2 && exit 0 ;;' 'esac' 'sleep 5' >"$r/.lefthook/pre-commit/skip-entry.sh"
   echo rec >"$r/.gitignore"
   printf 'root\n' >"$r/README.md"
-  g "$r" init -q -b main && g "$r" add -A && g "$r" commit -q -m base
+  g "$r" init -q -b main && hook_budget_fixture::write "$r/.git" "$FIXTURE_BUDGET_MS" && g "$r" add -A && g "$r" commit -q -m base
 }
 
 excluded_case() {

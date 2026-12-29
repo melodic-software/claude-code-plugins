@@ -8,6 +8,20 @@ unset GITHUB_ACTIONS
 
 r="$TMP/sized"
 make_root "$r" 'if [ "$(git show :src/one.sh | wc -l)" -gt 300 ]; then sleep 5; fi' ':'
+printf -v want 'scaled budget %d.%03d s' $((FIXTURE_BUDGET_MS / 1000)) $((FIXTURE_BUDGET_MS % 1000))
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+if [[ "$out" == *"$want"* ]]; then
+  ok "without --budget-ms the gate judges by the budget of the standards checkout"
+else
+  fail "the gate should print '$want': $out"
+fi
+out="$(STANDARDS_DIR="" gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if ((rc == 2)) && [[ "$out" == *"no standards checkout has components/check-defaults/git-hook-budget.sh"*"Fix: "* ]]; then
+  ok "without a budget the gate stops and names the fix"
+else
+  fail "a gate with no budget should exit 2 (exit $rc): $out"
+fi
 if gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) >/dev/null 2>&1; then
   ok "an entry that is fast on small files passes at the default test size"
 else

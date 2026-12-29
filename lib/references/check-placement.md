@@ -69,7 +69,7 @@ and what reaches the model.
 - At `pre-commit`, every formatter rewrites the staged files and re-stages them. A file with
   unstaged changes is left alone and fails (see Rewrites in the runtime contract), because
   re-staging it would stage the author's unstaged hunks too.
-- A formatter too slow for the 3 s commit budget (the `dotnet format` class) runs in CI only.
+- A formatter too slow for the commit budget (the `dotnet format` class) runs in CI only.
 - A format and lint plugin keeps the two concerns apart: a `format` entry that rewrites and a `lint`
   entry that reports, each resolved on its own ([Hooks run the shipped adapter](#hooks-run-the-shipped-adapter)). Formatting includes
   import ordering; no lint autofix runs in the per-edit hook or at `pre-commit`.
@@ -614,7 +614,7 @@ either raises the Windows commit ceiling or moves `standards-yamllint`,
 `standards-format-markdown`, and `standards-comment-lint` to CI-only on Windows.
 
 On Linux WSL2, `reference-verify` took 1.25 s on the 28-file sample and 10.6 s on 44 files,
-and `lint-full` 11.8 s on 44 files, both over the 3 s push budget, so both run in CI and the pre-PR
+and `lint-full` 11.8 s on 44 files, both over the push budget, so both run in CI and the pre-PR
 check. On native Windows Git Bash, process-spawn overhead pushes `scripts/check-affected.sh`
 to 191-328 s and `reference-verify` to 44-67 s. Change-scoped tests stay in CI: `--tests` adds
 1.0 s on a change that selects no suite, 90.7 s on a one-file script edit and 145.7 s on the
