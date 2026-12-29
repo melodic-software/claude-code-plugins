@@ -131,6 +131,8 @@ jobs:
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with: { node-version-file: .base/.node-version }
+      - name: Fetch the shared files
+        run: node .base/shared-files.mjs
       - name: Download standards
         id: standards
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
@@ -311,6 +313,8 @@ jobs:
         run: |
           echo "::error::untrusted-trigger: ${REASON:-refused} stops this run while automation lanes are disabled"
           exit 1
+      - name: Fetch the shared files
+        run: node .base/shared-files.mjs
       - name: Close the records main cleared
         env:
           GH_TOKEN: ${{ github.token }}
