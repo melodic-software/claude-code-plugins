@@ -11,9 +11,7 @@
           "runner-pool": "ci-pool-a",
           "region": "us-east"
         },
-        "component_reachable_hosts": [
-          "example.com"
-        ]
+        "component_reachable_hosts": ["example.com"]
       }
     }
   },

@@ -7,9 +7,7 @@
       "L2": {
         "substrate": "egress-denied-container-pool",
         "substrate_class": "container",
-        "component_reachable_hosts": [
-          "example.com"
-        ],
+        "component_reachable_hosts": ["example.com"],
         "probe_evidence": "probe-transcripts/ci-pool-a-l2.json",
         "runtime_markers": {
           "runner-pool": "ci-pool-a",
@@ -19,9 +17,7 @@
       "L3": {
         "substrate": "microvm-pool",
         "substrate_class": "vm-microvm",
-        "component_reachable_hosts": [
-          "example.com"
-        ],
+        "component_reachable_hosts": ["example.com"],
         "probe_evidence": "probe-transcripts/ci-pool-a-l3.json",
         "runtime_markers": {
           "runner-pool": "ci-pool-a",

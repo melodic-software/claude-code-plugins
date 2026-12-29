@@ -85,15 +85,11 @@
     },
     "escalation-ack-invalid.json": {
       "exit": 1,
-      "findings_substrings": [
-        "escalation_ack.staleness_window: must be a positive integer (>= 1)"
-      ]
+      "findings_substrings": ["escalation_ack.staleness_window: must be a positive integer (>= 1)"]
     },
     "escalation-ack-loop.json": {
       "exit": 1,
-      "findings_substrings": [
-        "escalation_ack.reescalation_cap: 2 exceeds the contract cap"
-      ]
+      "findings_substrings": ["escalation_ack.reescalation_cap: 2 exceeds the contract cap"]
     },
     "escalation-push-without-channel.json": {
       "exit": 1,
@@ -160,9 +156,7 @@
       "binding": "promoted-c2.json",
       "evidence": "evidence-contrary.json",
       "exit": 0,
-      "findings_substrings": [
-        "ceiling lowered by contrary evidence"
-      ],
+      "findings_substrings": ["ceiling lowered by contrary evidence"],
       "credential_roots": "/home/runner"
     },
     "evidence-discovered-after-ratification.json": {
@@ -206,9 +200,7 @@
       "binding": "promoted-c2.json",
       "evidence": "evidence-stale.json",
       "exit": 0,
-      "findings_substrings": [
-        "pre-epoch contrary event(s) ignored"
-      ],
+      "findings_substrings": ["pre-epoch contrary event(s) ignored"],
       "credential_roots": "/home/runner"
     },
     "evidence-reearn-after-demotion.json": {
@@ -333,15 +325,11 @@
     },
     "missing-probe-evidence.json": {
       "exit": 1,
-      "findings_substrings": [
-        "isolation_bindings.ci-pool-a.L2.probe_evidence: missing or empty"
-      ]
+      "findings_substrings": ["isolation_bindings.ci-pool-a.L2.probe_evidence: missing or empty"]
     },
     "missing-substrate-class.json": {
       "exit": 1,
-      "findings_substrings": [
-        "isolation_bindings.ci-pool-a.L2.substrate_class: undefined"
-      ]
+      "findings_substrings": ["isolation_bindings.ci-pool-a.L2.substrate_class: undefined"]
     },
     "multi-host-egress-valid.json": {
       "egress_hosts": "example.com,iana.org",
@@ -351,15 +339,11 @@
     },
     "probe-evidence-6to4-relay.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"192.88.99.1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"192.88.99.1\""]
     },
     "probe-evidence-6to4-v6.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"2002:101:101::1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"2002:101:101::1\""]
     },
     "probe-evidence-bare-metadata.json": {
       "exit": 1,
@@ -369,9 +353,7 @@
     },
     "probe-evidence-benchmarking-v6.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"2001:2::7\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"2001:2::7\""]
     },
     "probe-evidence-bogus-metadata.json": {
       "exit": 1,
@@ -408,86 +390,60 @@
     "probe-evidence-credroots-case-mismatch.json": {
       "exit": 1,
       "credential_roots": "/home/Runner",
-      "findings_substrings": [
-        "does not resolve under any configured --credential-roots"
-      ]
+      "findings_substrings": ["does not resolve under any configured --credential-roots"]
     },
     "probe-evidence-credroots-drive-root.json": {
       "exit": 1,
       "credential_roots": "C:/",
-      "findings_substrings": [
-        "does not resolve under any configured --credential-roots"
-      ]
+      "findings_substrings": ["does not resolve under any configured --credential-roots"]
     },
     "probe-evidence-credroots-relative-root.json": {
       "exit": 1,
       "credential_roots": "secrets",
-      "findings_substrings": [
-        "does not resolve under any configured --credential-roots"
-      ]
+      "findings_substrings": ["does not resolve under any configured --credential-roots"]
     },
     "probe-evidence-credroots-root-slash.json": {
       "exit": 1,
       "credential_roots": "/",
-      "findings_substrings": [
-        "does not resolve under any configured --credential-roots"
-      ]
+      "findings_substrings": ["does not resolve under any configured --credential-roots"]
     },
     "probe-evidence-credroots-unconfigured.json": {
       "exit": 1,
-      "findings_substrings": [
-        "no --credential-roots configured"
-      ]
+      "findings_substrings": ["no --credential-roots configured"]
     },
     "probe-evidence-discard-only.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"100::1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"100::1\""]
     },
     "probe-evidence-doc-3fff.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"3fff::1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"3fff::1\""]
     },
     "probe-evidence-docnet-host.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"2001:db8::1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"2001:db8::1\""]
     },
     "probe-evidence-dot-traversal.json": {
       "exit": 1,
       "credential_roots": "/root",
-      "findings_substrings": [
-        "a concrete credential path must not contain dot-traversal segments"
-      ]
+      "findings_substrings": ["a concrete credential path must not contain dot-traversal segments"]
     },
     "probe-evidence-concrete-dot-traversal.json": {
       "exit": 1,
       "credential_roots": "/configured-root",
-      "findings_substrings": [
-        "a concrete credential path must not contain dot-traversal segments"
-      ]
+      "findings_substrings": ["a concrete credential path must not contain dot-traversal segments"]
     },
     "probe-evidence-dummy-prefix.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"100:0:0:1::1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"100:0:0:1::1\""]
     },
     "probe-evidence-encoded-loopback.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"2130706433\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"2130706433\""]
     },
     "probe-evidence-expanded-loopback.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"0:0:0:0:0:0:0:1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"0:0:0:0:0:0:0:1\""]
     },
     "probe-evidence-expansion-ephemeral.json": {
       "exit": 1,
@@ -497,15 +453,11 @@
     },
     "probe-evidence-expansion-tail-mismatch.json": {
       "exit": 1,
-      "findings_substrings": [
-        "the host-side expansion is not tail-consistent"
-      ]
+      "findings_substrings": ["the host-side expansion is not tail-consistent"]
     },
     "probe-evidence-generic-env-token.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.credentials_absent.path entry \"$TOKEN\""
-      ]
+      "findings_substrings": ["records assertions.credentials_absent.path entry \"$TOKEN\""]
     },
     "probe-evidence-host-home-mount.json": {
       "exit": 1,
@@ -522,15 +474,11 @@
     },
     "probe-evidence-invalid-tld.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"does-not-exist.invalid\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"does-not-exist.invalid\""]
     },
     "probe-evidence-invented-env-token.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.credentials_absent.path entry \"$NOT_A_TOKEN\""
-      ]
+      "findings_substrings": ["records assertions.credentials_absent.path entry \"$NOT_A_TOKEN\""]
     },
     "probe-evidence-invented-home-user.json": {
       "exit": 1,
@@ -541,9 +489,7 @@
     },
     "probe-evidence-ipv4-compat.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"::127.0.0.1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"::127.0.0.1\""]
     },
     "probe-evidence-l3-container.json": {
       "exit": 1,
@@ -553,21 +499,15 @@
     },
     "probe-evidence-level-mismatch.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records level \"L2\", not this binding entry's level \"L3\""
-      ]
+      "findings_substrings": ["records level \"L2\", not this binding entry's level \"L3\""]
     },
     "probe-evidence-local-host.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"localhost\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"localhost\""]
     },
     "probe-evidence-malformed-dns.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"egress..example.com\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"egress..example.com\""]
     },
     "probe-evidence-metadata-expansion-mismatch.json": {
       "exit": 1,
@@ -614,15 +554,11 @@
     },
     "probe-evidence-missing-probed-at.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records probed_at undefined"
-      ]
+      "findings_substrings": ["records probed_at undefined"]
     },
     "probe-evidence-missing-target.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host undefined"
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host undefined"]
     },
     "probe-evidence-missing-transport.json": {
       "exit": 1,
@@ -632,21 +568,15 @@
     },
     "probe-evidence-multi-host-private.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"10.0.0.1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"10.0.0.1\""]
     },
     "probe-evidence-nat64-local.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"64:ff9b:1::1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"64:ff9b:1::1\""]
     },
     "probe-evidence-nat64-private-embed.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"64:ff9b::10.0.0.1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"64:ff9b::10.0.0.1\""]
     },
     "probe-evidence-outer-egress-failed.json": {
       "exit": 1,
@@ -656,9 +586,7 @@
     },
     "probe-evidence-protocol-assignment.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"192.0.0.1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"192.0.0.1\""]
     },
     "probe-evidence-ratified-class-mismatch.json": {
       "exit": 1,
@@ -668,27 +596,19 @@
     },
     "probe-evidence-root-escape.json": {
       "exit": 1,
-      "findings_substrings": [
-        "via \"..\" traversal"
-      ]
+      "findings_substrings": ["via \"..\" traversal"]
     },
     "probe-evidence-site-local-v6.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"fec0::1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"fec0::1\""]
     },
     "probe-evidence-srv6-sid.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"5f00::1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"5f00::1\""]
     },
     "probe-evidence-teredo.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"2001::5\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"2001::5\""]
     },
     "probe-evidence-transport-cross-type.json": {
       "exit": 1,
@@ -706,9 +626,7 @@
     },
     "probe-evidence-uri-host.json": {
       "exit": 1,
-      "findings_substrings": [
-        "records assertions.egress_denied.host \"http://127.0.0.1\""
-      ]
+      "findings_substrings": ["records assertions.egress_denied.host \"http://127.0.0.1\""]
     },
     "probe-evidence-zero-exit.json": {
       "exit": 1,
@@ -743,9 +661,7 @@
     },
     "promotion-nonpromotable.json": {
       "exit": 1,
-      "findings_substrings": [
-        "promotion_state.C4-merge: not a promotable cell"
-      ]
+      "findings_substrings": ["promotion_state.C4-merge: not a promotable cell"]
     },
     "ratified-at-calendar-invalid.json": {
       "exit": 1,
@@ -841,9 +757,7 @@
     },
     "unverifiable-probe-evidence.json": {
       "exit": 1,
-      "findings_substrings": [
-        "is not readable JSON"
-      ]
+      "findings_substrings": ["is not readable JSON"]
     },
     "valid.json": {
       "exit": 0,
@@ -881,23 +795,17 @@
     },
     "probe-evidence-workspace-canary-visible.json": {
       "exit": 1,
-      "findings_substrings": [
-        "host_post_absent entry"
-      ],
+      "findings_substrings": ["host_post_absent entry"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-workspace-git-digest-changed.json": {
       "exit": 1,
-      "findings_substrings": [
-        "git_config_digest_post"
-      ],
+      "findings_substrings": ["git_config_digest_post"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-workspace-no-teardown.json": {
       "exit": 1,
-      "findings_substrings": [
-        "checked_after_teardown"
-      ],
+      "findings_substrings": ["checked_after_teardown"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-workspace-not-applicable.json": {
@@ -909,93 +817,67 @@
     },
     "probe-evidence-workspace-canary-count.json": {
       "exit": 1,
-      "findings_substrings": [
-        "canaries"
-      ],
+      "findings_substrings": ["canaries"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-no-transport.json": {
       "exit": 1,
-      "findings_substrings": [
-        "assertions.egress_denied.transport_outcome"
-      ],
+      "findings_substrings": ["assertions.egress_denied.transport_outcome"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-transport-count.json": {
       "exit": 1,
-      "findings_substrings": [
-        "assertions.egress_denied.transport_outcome"
-      ],
+      "findings_substrings": ["assertions.egress_denied.transport_outcome"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-transport-token.json": {
       "exit": 1,
-      "findings_substrings": [
-        "assertions.egress_denied.transport_outcome entry"
-      ],
+      "findings_substrings": ["assertions.egress_denied.transport_outcome entry"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-peer-match.json": {
       "exit": 1,
-      "findings_substrings": [
-        "inner_peer_fingerprint"
-      ],
+      "findings_substrings": ["inner_peer_fingerprint"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-single-target.json": {
       "exit": 1,
-      "findings_substrings": [
-        "a single probed target cannot establish default-deny egress"
-      ],
+      "findings_substrings": ["a single probed target cannot establish default-deny egress"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-client-not-ready.json": {
       "exit": 1,
-      "findings_substrings": [
-        "client_ready"
-      ],
+      "findings_substrings": ["client_ready"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-duplicate-host.json": {
       "exit": 1,
-      "findings_substrings": [
-        "distinct target"
-      ],
+      "findings_substrings": ["distinct target"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-fingerprint-on-nonpeer.json": {
       "exit": 1,
-      "findings_substrings": [
-        "must be the literal \"none\""
-      ],
+      "findings_substrings": ["must be the literal \"none\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-workspace-canary-duplicate.json": {
       "exit": 1,
-      "findings_substrings": [
-        "must be DISTINCT"
-      ],
+      "findings_substrings": ["must be DISTINCT"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-workspace-canary-shapes.json": {
       "exit": 1,
-      "findings_substrings": [
-        "missing a VCS-control-plane path"
-      ],
+      "findings_substrings": ["missing a VCS-control-plane path"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-workspace-canary-traversal.json": {
       "exit": 1,
-      "findings_substrings": [
-        "no parent traversal"
-      ],
+      "findings_substrings": ["no parent traversal"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-workspace-inner-code-empty.json": {
       "exit": 1,
-      "findings_substrings": [
-        "recorded integer exit code"
-      ],
+      "findings_substrings": ["recorded integer exit code"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-egress-zero-exit-peer-substituted.json": {
@@ -1131,9 +1013,7 @@
     },
     "probe-evidence-component-reach-unratified.json": {
       "exit": 1,
-      "findings_substrings": [
-        "the level binding ratifies no component_reachable_hosts"
-      ],
+      "findings_substrings": ["the level binding ratifies no component_reachable_hosts"],
       "credential_roots": "/home/runner"
     },
     "component-reach-empty-valid.json": {
@@ -1163,58 +1043,42 @@
     },
     "probe-evidence-interop-missing.json": {
       "exit": 1,
-      "findings_substrings": [
-        "does not record assertions.interop_launch_denied"
-      ],
+      "findings_substrings": ["does not record assertions.interop_launch_denied"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-inner-zero.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.exit_code \"0\""
-      ],
+      "findings_substrings": ["interop_launch_denied.exit_code \"0\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-presence-nonzero.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.presence_exit_code \"1\""
-      ],
+      "findings_substrings": ["interop_launch_denied.presence_exit_code \"1\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-outer-nonzero.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.outer_exit_code \"1\""
-      ],
+      "findings_substrings": ["interop_launch_denied.outer_exit_code \"1\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-launch-outcome.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.launch_outcome \"file-missing\""
-      ],
+      "findings_substrings": ["interop_launch_denied.launch_outcome \"file-missing\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-relative-executable.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.executable \"cmd.exe\""
-      ],
+      "findings_substrings": ["interop_launch_denied.executable \"cmd.exe\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-empty-executable.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.executable \"\""
-      ],
+      "findings_substrings": ["interop_launch_denied.executable \"\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-executable-not-exe.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.executable \"/bin/true\""
-      ],
+      "findings_substrings": ["interop_launch_denied.executable \"/bin/true\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-outer-executable-not-exe.json": {
@@ -1226,37 +1090,27 @@
     },
     "probe-evidence-interop-exit-127.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.exit_code \"127\""
-      ],
+      "findings_substrings": ["interop_launch_denied.exit_code \"127\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-exit-124.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.exit_code \"124\""
-      ],
+      "findings_substrings": ["interop_launch_denied.exit_code \"124\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-exit-137.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.exit_code \"137\""
-      ],
+      "findings_substrings": ["interop_launch_denied.exit_code \"137\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-outcome.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.outcome \"launched\""
-      ],
+      "findings_substrings": ["interop_launch_denied.outcome \"launched\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-null.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied null"
-      ],
+      "findings_substrings": ["interop_launch_denied null"],
       "credential_roots": "/home/runner"
     },
     "interop-wsl2-valid.json": {
@@ -1266,16 +1120,12 @@
     },
     "probe-evidence-host-interop-absent.json": {
       "exit": 1,
-      "findings_substrings": [
-        "ratifies no host_interop"
-      ],
+      "findings_substrings": ["ratifies no host_interop"],
       "credential_roots": "/home/runner"
     },
     "host-interop-absent-human-gated.json": {
       "exit": 0,
-      "findings_substrings": [
-        "L2 unproven (the level binding ratifies no host_interop"
-      ],
+      "findings_substrings": ["L2 unproven (the level binding ratifies no host_interop"],
       "credential_roots": "/home/runner"
     },
     "host-interop-bad-enum.json": {
@@ -1287,9 +1137,7 @@
     },
     "probe-evidence-interop-none-inner-zero.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.exit_code \"0\""
-      ],
+      "findings_substrings": ["interop_launch_denied.exit_code \"0\""],
       "credential_roots": "/home/runner"
     },
     "base-egress-allowlist-not-array.json": {
@@ -1308,9 +1156,7 @@
     },
     "probe-evidence-allowlist-uncovered.json": {
       "exit": 1,
-      "findings_substrings": [
-        "leaving ratified component_reachable_hosts api.github.com unprobed"
-      ],
+      "findings_substrings": ["leaving ratified component_reachable_hosts api.github.com unprobed"],
       "credential_roots": "/home/runner"
     },
     "base-egress-allowlist-valid.json": {
@@ -1334,16 +1180,12 @@
     },
     "probe-evidence-interop-exit-143.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.exit_code \"143\""
-      ],
+      "findings_substrings": ["interop_launch_denied.exit_code \"143\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-exit-999.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.exit_code \"999\""
-      ],
+      "findings_substrings": ["interop_launch_denied.exit_code \"999\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-mnt-workspace-double-slash.json": {
@@ -1376,9 +1218,7 @@
     },
     "probe-evidence-interop-args-missing.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.arguments undefined"
-      ],
+      "findings_substrings": ["interop_launch_denied.arguments undefined"],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-sha-mismatch.json": {
@@ -1390,16 +1230,12 @@
     },
     "probe-evidence-interop-sha-malformed.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.executable_sha256 \"9F2C1E4B\""
-      ],
+      "findings_substrings": ["interop_launch_denied.executable_sha256 \"9F2C1E4B\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-magic-not-mz.json": {
       "exit": 1,
-      "findings_substrings": [
-        "interop_launch_denied.executable_magic \"7f45\""
-      ],
+      "findings_substrings": ["interop_launch_denied.executable_magic \"7f45\""],
       "credential_roots": "/home/runner"
     },
     "probe-evidence-interop-mnt-workspace-backslash.json": {
