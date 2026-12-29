@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": ""},
+    { "answer": "" },
     {
       "answer": "# Developer tooling conventions\n\n## Tools\n<!-- developer-experience: source=chosen -->\n- `tq env check`: checks required tools.\n",
       "why": "no front matter"

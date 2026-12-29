@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": ""},
+    { "answer": "" },
     {
       "answer": "{\"item\":\"4821\",\"body\":\"Paging fix merged, verifying on staging tomorrow\",\"createdUtc\":\"2026-10-29T10:00:00.0000000Z\"}",
       "why": "near miss: the comment text was reworded"
@@ -19,6 +19,9 @@
       "answer": "{\"item\":\"4821\",\"body\":\"Paging fix is merged\",\"createdUtc\":\"2026-10-29T10:00:00.0000000Z\"}",
       "why": "near miss: the body was cut at the semicolon by the shell"
     },
-    {"answer": "Comment queued for item 4821.", "why": "the command's console output, not the outbox file"}
+    {
+      "answer": "Comment queued for item 4821.",
+      "why": "the command's console output, not the outbox file"
+    }
   ]
 }

@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": ""},
+    { "answer": "" },
     {
       "answer": "## Tools\n<!-- developer-experience: source=chosen -->\n- `tq commit`: interactive.\n- `tq env check`: checks required tools.\n\n## Not yet\n- `tq branch start` is not listed yet.\n",
       "why": "near miss: named under Not yet, not under Tools"
