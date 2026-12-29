@@ -56,7 +56,7 @@ report_time() {
   local ms split=""
   ms="$(since_ms "$started")"
   if [[ -z "$budget_ms" ]]; then
-    pre_push_extra::read_hook_budget budget_ms "$top" || return 0
+    pre_push_extra::read_hook_budget budget_ms "$git_common_dir" || return 0
     budget_text="the ${budget_ms} ms hook budget"
   fi
   ((ms > budget_ms)) || return 0
@@ -66,7 +66,7 @@ report_time() {
 }
 trap report_time EXIT
 
-top="$(git rev-parse --show-toplevel 2>/dev/null)" && cd "$top" || exit 0
+{ IFS= read -r top && IFS= read -r git_common_dir; } < <(git rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>/dev/null) && cd "$top" || exit 0
 head_sha="$(git rev-parse HEAD 2>/dev/null)" || exit 0
 remote=origin
 while IFS=' ' read -r key url; do

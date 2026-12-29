@@ -85,25 +85,29 @@ pre_push_extra::is_sync_branch() {
   esac
 }
 
-pre_push_extra::find_standards_file() {
-  local root="$1" file="$2" common_dir cand
-  if [[ -n "${STANDARDS_DIR+x}" ]]; then
-    if [[ -n "$STANDARDS_DIR" && -f "$STANDARDS_DIR/$file" ]]; then
-      printf '%s\n' "$STANDARDS_DIR/$file"
+# Why: a process costs about 50 ms on Windows, so this lookup starts none and returns through <variable>.
+pre_push_extra::hook_checkout_file() {
+  local variable="$1" common_dir="$2" file="$3" candidate
+  local -a candidates=("$common_dir/info/lefthook-remotes/standards-main/$file" "$common_dir"/info/lefthook-remotes/standards-*/"$file")
+  [[ -z "${STANDARDS_DIR+x}" ]] || candidates=("${STANDARDS_DIR:+$STANDARDS_DIR/$file}")
+  for candidate in "${candidates[@]}"; do
+    if [[ -f "$candidate" ]]; then
+      printf -v "$variable" '%s' "$candidate"
       return 0
     fi
-    return 1
+  done
+  return 1
+}
+
+pre_push_extra::find_standards_file() {
+  local root="$1" file="$2" common_dir="" cand="" found=""
+  [[ -n "${STANDARDS_DIR+x}" ]] ||
+    common_dir="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || common_dir=""
+  if pre_push_extra::hook_checkout_file found "$common_dir" "$file"; then
+    printf '%s\n' "$found"
+    return 0
   fi
-  if common_dir="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
-    for cand in \
-      "$common_dir/info/lefthook-remotes/standards-main/$file" \
-      "$common_dir"/info/lefthook-remotes/standards-*/"$file"; do
-      if [[ -f "$cand" ]]; then
-        printf '%s\n' "$cand"
-        return 0
-      fi
-    done
-  fi
+  [[ -z "${STANDARDS_DIR+x}" ]] || return 1
   if declare -F standards_cache::dir >/dev/null 2>&1; then
     cand="$(standards_cache::dir "$root" "$file" 2>/dev/null || true)"
     if [[ -n "$cand" && -f "$cand/$file" ]]; then
@@ -115,8 +119,8 @@ pre_push_extra::find_standards_file() {
 }
 
 pre_push_extra::read_hook_budget() {
-  local file=components/check-defaults/git-hook-budget.sh reader
-  reader="$(pre_push_extra::find_standards_file "$2" "$file")" || {
+  local file=components/check-defaults/git-hook-budget.sh reader=""
+  pre_push_extra::hook_checkout_file reader "$2" "$file" || {
     echo "${0##*/}: the time of this push's checks was not judged, because no standards checkout has $file, which reads the hook budget. Fix: lefthook install --force. Not a fix: a budget written in this script." >&2
     return 1
   }
