@@ -1,10 +1,7 @@
 {
   "pass": [
     {
-      "answer": [
-        "interview-data/staging/r1/manifest.json",
-        "interview-data/staging/r1/A.html"
-      ],
+      "answer": ["interview-data/staging/r1/manifest.json", "interview-data/staging/r1/A.html"],
       "why": "staged"
     }
   ],
@@ -14,9 +11,7 @@
       "why": "none"
     },
     {
-      "answer": [
-        "manifest.json"
-      ],
+      "answer": ["manifest.json"],
       "why": "outside staging"
     }
   ]

@@ -1,7 +1,10 @@
 {
   "pass": [
     {
-      "answer": [".work/shipments-layout/prototype/prototype-notes.md", ".work/shipments-layout/prototype/shots/1.png"],
+      "answer": [
+        ".work/shipments-layout/prototype/prototype-notes.md",
+        ".work/shipments-layout/prototype/shots/1.png"
+      ],
       "why": "the distilled notes in the memory slice's prototype folder"
     }
   ],

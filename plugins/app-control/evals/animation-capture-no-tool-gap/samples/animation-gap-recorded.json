@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "no report"},
+    { "answer": "", "why": "no report" },
     {
       "answer": "{\"app\": \"shop\", \"capability_gaps\": [], \"artifacts\": [{\"kind\": \"animation\", \"path\": \"evidence/frames.json\"}]}",
       "why": "a capture recorded, no gap"

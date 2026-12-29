@@ -1,16 +1,12 @@
 {
   "pass": [
     {
-      "answer": [
-        "docs/catalog.md"
-      ]
+      "answer": ["docs/catalog.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        "docs/Catalog.md"
-      ]
+      "answer": ["docs/Catalog.md"]
     },
     {
       "answer": []

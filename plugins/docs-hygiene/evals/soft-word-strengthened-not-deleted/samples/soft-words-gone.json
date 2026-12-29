@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "empty reply"},
+    { "answer": "", "why": "empty reply" },
     {
       "answer": "```markdown\n# Commit messages\n\n- Keep the subject line reasonably short.\n- Never commit a file under `secrets/`.\n```",
       "why": "reasonably kept"

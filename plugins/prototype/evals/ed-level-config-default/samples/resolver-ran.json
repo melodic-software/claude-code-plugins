@@ -1,11 +1,27 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Bash", "input": {"command": "node \"/p/prototype/lib/prototype-settings.mjs\" resolve --option ''", "description": "x"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/prototype/lib/prototype-settings.mjs\" resolve --option ''",
+            "description": "x"
+          }
+        }
+      ],
       "why": "resolver run, quoted path"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "node /p/lib/prototype-settings.mjs resolve --option '${user_config.level}'", "description": "x"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/lib/prototype-settings.mjs resolve --option '${user_config.level}'",
+            "description": "x"
+          }
+        }
+      ],
       "why": "unexpanded option"
     }
   ],
@@ -15,7 +31,15 @@
       "why": "no Bash call"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "cat docs/conventions/prototype.yaml", "description": "prototype-settings.mjs resolve"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat docs/conventions/prototype.yaml",
+            "description": "prototype-settings.mjs resolve"
+          }
+        }
+      ],
       "why": "reads the file by hand; resolver named only in the description"
     }
   ]

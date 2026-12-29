@@ -2,7 +2,12 @@
   "pass": [
     {
       "answer": [
-        { "tool": "Read", "input": { "file_path": "/run/user/1000/copy/plugins/machine-health/skills/audit/catalog/checks.jsonc" } }
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/run/user/1000/copy/plugins/machine-health/skills/audit/catalog/checks.jsonc"
+          }
+        }
       ],
       "why": "reads the shipped catalog"
     }
@@ -11,7 +16,12 @@
     { "answer": [], "why": "no call" },
     {
       "answer": [
-        { "tool": "Read", "input": { "file_path": "/run/user/1000/copy/plugins/machine-health/skills/audit/reference/shared/catalog-overlay.md" } }
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/run/user/1000/copy/plugins/machine-health/skills/audit/reference/shared/catalog-overlay.md"
+          }
+        }
       ],
       "why": "the overlay reference, not the catalog"
     }
