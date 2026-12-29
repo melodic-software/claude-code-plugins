@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.1.1] - 2026-12-29
+
+### Fixed
+
+- The scripts `vendor-decide` and `vendor-state` keep their names and options. Their code, and that of `parse-board`, moved to files with an extension, so the linter now checks it.
+
 ## [8.1.0] - 2026-12-28
 
 ### Changed

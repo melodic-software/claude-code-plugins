@@ -17,7 +17,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/markdown-format",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "5d1c9c13383290a0cc0c6ddcf1d9bdadf861525a"
       },
       "description": "Formats Markdown with markdownlint-cli2 after each Write or Edit and at git pre-commit, where the same run also blocks on lint findings in added lines, only where a markdownlint config governs the file; hooks never run an ecosystem record's command.",
       "author": {
@@ -32,7 +32,7 @@
         "linter",
         "hook"
       ],
-      "version": "4.2.16",
+      "version": "4.2.17",
       "category": "development",
       "tags": [
         "markdown",
@@ -62,7 +62,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/bash-format",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "5d1c9c13383290a0cc0c6ddcf1d9bdadf861525a"
       },
       "description": "Format shell scripts with shfmt after each Write or Edit and again at git pre-commit where the repo's .editorconfig opts in, and lint them with ShellCheck at commit, as two separate git-hook entries.",
       "author": {
@@ -79,7 +79,7 @@
         "linter",
         "hook"
       ],
-      "version": "5.2.15",
+      "version": "5.2.16",
       "category": "development",
       "tags": [
         "bash",
@@ -365,7 +365,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/powershell-format",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "5d1c9c13383290a0cc0c6ddcf1d9bdadf861525a"
       },
       "description": "Formats the lines a commit adds to PowerShell files with Invoke-Formatter at git pre-commit, only where a PSScriptAnalyzerSettings.psd1 governs the file; PSScriptAnalyzer linting runs in CI. No lint autofix runs, and hooks never run an ecosystem record's command.",
       "author": {
@@ -381,7 +381,7 @@
         "linter",
         "hook"
       ],
-      "version": "4.1.14",
+      "version": "4.1.15",
       "category": "development",
       "tags": [
         "powershell",
@@ -441,7 +441,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/guardrails",
         "ref": "dist",
-        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
+        "sha": "5d1c9c13383290a0cc0c6ddcf1d9bdadf861525a"
       },
       "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
       "author": {
@@ -461,7 +461,7 @@
         "pull-request",
         "hook"
       ],
-      "version": "10.6.2",
+      "version": "10.6.3",
       "category": "security",
       "tags": [
         "guard",
@@ -1491,7 +1491,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/multi-agent",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "5d1c9c13383290a0cc0c6ddcf1d9bdadf861525a"
       },
       "description": "Workflow and model-routing guidance for multi-agent work: assess (workflow, subagent or single context), route (the role map a workflow script reads from args, keeping fan-out stages off a frontier model), audit-defaults (rechecks bundled defaults against upstream, or sweeps the repo's model and workflow guidance, via a read-only drift-audit workflow), check (whether node resolves and the fetch gate is registered), and setup (writes a user, team or local layer after a preview and a yes).",
       "author": {
@@ -1508,7 +1508,7 @@
         "fan-out",
         "skill"
       ],
-      "version": "8.1.0",
+      "version": "8.1.1",
       "category": "workflow",
       "tags": [
         "workflow",
@@ -2126,7 +2126,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/external-agents",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "5d1c9c13383290a0cc0c6ddcf1d9bdadf861525a"
       },
       "description": "Hands tasks and reviews to other vendors' official coding-agent CLIs (Codex first) through their documented headless surfaces: one skill per CLI, one shared runner with per-use sandbox ceilings, job files and a breaker, and the external-agents command that review:council calls.",
       "author": {
@@ -2142,7 +2142,7 @@
         "review",
         "cli"
       ],
-      "version": "0.9.0",
+      "version": "0.9.1",
       "category": "workflow",
       "tags": [
         "codex",
@@ -2160,7 +2160,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/source-control",
         "ref": "dist",
-        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
+        "sha": "5d1c9c13383290a0cc0c6ddcf1d9bdadf861525a"
       },
       "description": "Git and GitHub delivery: /commit (convention-checked subject, Co-authored-by trailer, surgical staging), /pull-request (prep, create, conflict resolution, CI monitoring, review triage, merge, CI logs), /babysit-prs (safe-by-default PR fleet loop, opt-in worker and autopilot tiers), /babysit-loop (merge lane; merge is human until the repo adopts it), /worktree, /check, and /setup (layered source-control convention config; Conventional Commits by default).",
       "author": {
@@ -2182,7 +2182,7 @@
         "delivery",
         "skill"
       ],
-      "version": "23.1.2",
+      "version": "23.1.3",
       "category": "development",
       "tags": [
         "git",

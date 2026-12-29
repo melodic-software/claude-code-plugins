@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.1.3] - 2026-12-29
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `skills/babysit-prs/scripts/tests/test_floor_paths.py`, `skills/pull-request/reference/prep.md`.
+
 ## [23.1.2] - 2026-12-28
 
 ### Changed
