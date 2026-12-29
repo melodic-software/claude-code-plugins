@@ -13,7 +13,8 @@ shift
 
 WORKFLOW=.github/workflows/_pr-run-checks.yml
 ACTION_PATH=.github/actions/check-comment-markers
-raw_base="${CHECK_COMMENT_HYGIENE_RAW_BASE:-https://raw.githubusercontent.com/melodic-software/ci-workflows}"
+PATTERNS=standards/main/components/comment-hygiene/comment-hygiene-patterns.sh
+raw_base="${CHECK_COMMENT_HYGIENE_RAW_BASE:-https://raw.githubusercontent.com/melodic-software}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 top="$(git -C "${CHECK_DATA_ROOT:-.}" rev-parse --show-toplevel 2>/dev/null)" || {
@@ -64,13 +65,13 @@ dir="$(mktemp -d)" || exit 2
 trap 'rm -rf "$dir"' EXIT
 
 fetch() {
-  curl -fsSL --connect-timeout 5 --max-time 20 -o "$2" "$raw_base/$sha/$1" 2>/dev/null || {
-    echo "comment-hygiene: fetch of $1 at ci-workflows ${sha:0:12} failed" >&2
+  curl -fsSL --connect-timeout 5 --max-time 20 -o "$2" "$raw_base/$1" 2>/dev/null || {
+    echo "comment-hygiene: fetch of $raw_base/$1 failed" >&2
     exit 2
   }
 }
 
-fetch "$ACTION_PATH/action.yml" "$dir/action.yml"
+fetch "ci-workflows/$sha/$ACTION_PATH/action.yml" "$dir/action.yml"
 ext_raw="$(awk '
   function indent(s) { match(s, /^ */); return RLENGTH }
   !inx && /^[[:space:]]*extensions:[[:space:]]*$/ { inx = 1; ind = indent($0); next }
@@ -122,7 +123,7 @@ if ((${#files[@]} == 0)); then
   exit 0
 fi
 
-fetch "$ACTION_PATH/comment-hygiene-patterns.sh" "$dir/patterns.sh"
+fetch "$PATTERNS" "$dir/patterns.sh"
 
 scan() (
   # shellcheck source=/dev/null
