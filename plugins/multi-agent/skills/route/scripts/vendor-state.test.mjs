@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { boardEntry, codexLeadRecords, makeFixture, rec, row } from "./lib/test-fixtures.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const STATE = join(here, "vendor-state");
+const STATE = join(here, "vendor-state.cjs");
 const KEY = "codex:sparrow-1:1:high:coding";
 
 const MODELS = {

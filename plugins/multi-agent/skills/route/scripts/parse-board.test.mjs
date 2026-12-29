@@ -12,7 +12,7 @@ import { loadRecordsArg, validateVerdictRecord } from "./lib/inputs.mjs";
 
 const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(SCRIPTS_DIR, "fixtures");
-const PARSE_BOARD = join(SCRIPTS_DIR, "parse-board");
+const PARSE_BOARD = join(SCRIPTS_DIR, "parse-board.mjs");
 
 test("parses captured Terminal-Bench Markdown pipe table with links, effort, error ranges, dates and tokens", () => {
   const page = readFileSync(join(FIXTURES, "terminal-bench-page.txt"), "utf8");

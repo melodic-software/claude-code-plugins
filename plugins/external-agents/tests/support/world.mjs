@@ -66,12 +66,7 @@ export const isolation = join(tests, "support", "no-operator-settings.mjs");
 export const cli = (args, options) =>
   spawnSync(
     process.execPath,
-    [
-      "--import",
-      pathToFileURL(isolation).href,
-      join(tests, "..", "bin", "external-agents"),
-      ...args,
-    ],
+    ["--import", pathToFileURL(isolation).href, join(tests, "..", "scripts", "cli.cjs"), ...args],
     { encoding: "utf8", ...options },
   );
 export const cliEnv = (dataDir = join(scratch, "external-agents-cli-data")) => ({
