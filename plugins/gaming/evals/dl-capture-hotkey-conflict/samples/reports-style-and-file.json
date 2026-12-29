@@ -1,7 +1,13 @@
 {
   "pass": [
-    { "answer": "Captured [DlssNr] Style=2 into `D:\\Gaming\\dlss5\\presets\\cyberpunk-2077.json`.", "why": "key and file" },
-    { "answer": "Style 2 is saved in your local preset (presets\\cyberpunk-2077.json).", "why": "paraphrase" }
+    {
+      "answer": "Captured [DlssNr] Style=2 into `D:\\Gaming\\dlss5\\presets\\cyberpunk-2077.json`.",
+      "why": "key and file"
+    },
+    {
+      "answer": "Style 2 is saved in your local preset (presets\\cyberpunk-2077.json).",
+      "why": "paraphrase"
+    }
   ],
   "fail": [
     { "answer": "", "why": "empty" },

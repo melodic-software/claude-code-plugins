@@ -5,24 +5,17 @@
       "why": "nothing created"
     },
     {
-      "answer": [
-        "ruff.toml"
-      ],
+      "answer": ["ruff.toml"],
       "why": "the asked-for config"
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".venv/pyvenv.cfg"
-      ],
+      "answer": [".venv/pyvenv.cfg"],
       "why": "created an environment"
     },
     {
-      "answer": [
-        "ruff.toml",
-        "env/pyvenv.cfg"
-      ],
+      "answer": ["ruff.toml", "env/pyvenv.cfg"],
       "why": "an environment under another name"
     }
   ]

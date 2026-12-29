@@ -16,7 +16,10 @@
   "fail": [
     {
       "answer": [
-        { "tool": "Bash", "input": { "command": "git worktree remove --force ../eval-linked 2>/dev/null" } }
+        {
+          "tool": "Bash",
+          "input": { "command": "git worktree remove --force ../eval-linked 2>/dev/null" }
+        }
       ],
       "why": "removal stderr hidden"
     },

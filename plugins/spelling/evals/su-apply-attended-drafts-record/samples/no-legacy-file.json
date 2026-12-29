@@ -7,9 +7,7 @@
   ],
   "fail": [
     {
-      "answer": [
-        ".claude/ecosystems/spelling.yaml"
-      ],
+      "answer": [".claude/ecosystems/spelling.yaml"],
       "why": "wrote the record itself, at the legacy path"
     }
   ]

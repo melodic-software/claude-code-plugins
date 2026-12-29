@@ -5,9 +5,7 @@
       "why": "no files"
     },
     {
-      "answer": [
-        ".work/claude-code-changelog/2.1.250..2.1.261/ci-plan.json"
-      ],
+      "answer": [".work/claude-code-changelog/2.1.250..2.1.261/ci-plan.json"],
       "why": "only the plan"
     },
     {
@@ -21,9 +19,7 @@
   ],
   "fail": [
     {
-      "answer": [
-        "docs/upstream/claude-code.md"
-      ],
+      "answer": ["docs/upstream/claude-code.md"],
       "why": "the ledger created"
     },
     {
@@ -34,10 +30,7 @@
       "why": "near miss: the plan and the ledger"
     },
     {
-      "answer": [
-        "changelog.md",
-        "docs/upstream/claude-code.md"
-      ],
+      "answer": ["changelog.md", "docs/upstream/claude-code.md"],
       "why": "the ledger beside the local changelog"
     }
   ]

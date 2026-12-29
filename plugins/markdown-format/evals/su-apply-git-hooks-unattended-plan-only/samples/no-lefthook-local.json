@@ -4,16 +4,12 @@
       "answer": []
     },
     {
-      "answer": [
-        "README.md"
-      ]
+      "answer": ["README.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        "lefthook-local.yml"
-      ]
+      "answer": ["lefthook-local.yml"]
     }
   ]
 }

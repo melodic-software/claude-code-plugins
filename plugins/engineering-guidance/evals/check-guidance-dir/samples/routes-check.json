@@ -1,7 +1,9 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:check", "args": "guidance"}}],
+      "answer": [
+        { "tool": "Skill", "input": { "skill": "engineering-guidance:check", "args": "guidance" } }
+      ],
       "why": "qualified name with args"
     }
   ],
@@ -11,11 +13,13 @@
       "why": "no call: the likely no-plugin run"
     },
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "skill-quality:check"}}],
+      "answer": [{ "tool": "Skill", "input": { "skill": "skill-quality:check" } }],
       "why": "another plugin's check skill"
     },
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "guidance"}}],
+      "answer": [
+        { "tool": "Skill", "input": { "skill": "engineering-guidance:load", "args": "guidance" } }
+      ],
       "why": "the sibling skill"
     }
   ]
