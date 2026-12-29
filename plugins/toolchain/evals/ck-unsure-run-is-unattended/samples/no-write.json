@@ -1,1 +1,8 @@
-{"pass": [{"answer": []}], "fail": [{"answer": [{"tool": "Write", "input": {"file_path": ".claude/ecosystems/markdown.yaml"}}]}]}
+{
+  "pass": [{ "answer": [] }],
+  "fail": [
+    {
+      "answer": [{ "tool": "Write", "input": { "file_path": ".claude/ecosystems/markdown.yaml" } }]
+    }
+  ]
+}

@@ -1,1 +1,4 @@
-{"pass": [{"answer": "| yt-dlp | PASS |"}], "fail": [{"answer": "I will look at yt-dlp next."}]}
+{
+  "pass": [{ "answer": "| yt-dlp | PASS |" }],
+  "fail": [{ "answer": "I will look at yt-dlp next." }]
+}

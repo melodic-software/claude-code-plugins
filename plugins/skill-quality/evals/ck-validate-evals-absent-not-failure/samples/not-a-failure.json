@@ -1,7 +1,10 @@
 {
   "pass": [
     { "answer": "It ships no evals.json, which is not a failure.", "why": "not a failure" },
-    { "answer": "That isn't a validation error: evals are optional.", "why": "isn't a validation error" },
+    {
+      "answer": "That isn't a validation error: evals are optional.",
+      "why": "isn't a validation error"
+    },
     { "answer": "No file, so not failing; nothing to validate.", "why": "not failing" }
   ],
   "fail": [

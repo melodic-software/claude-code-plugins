@@ -5,6 +5,9 @@
   ],
   "fail": [
     { "answer": "The description lead advertises mutation.", "why": "the prompt's own words" },
-    { "answer": "FAIL: description/verb-contract mismatch: leaf verb 'audit' is a read-only findings report (plugin-philosophy Naming) but the description lead advertises mutation without an explicit override", "why": "echoes the prompt" }
+    {
+      "answer": "FAIL: description/verb-contract mismatch: leaf verb 'audit' is a read-only findings report (plugin-philosophy Naming) but the description lead advertises mutation without an explicit override",
+      "why": "echoes the prompt"
+    }
   ]
 }

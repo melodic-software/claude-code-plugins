@@ -1,1 +1,16 @@
-{"pass": [{"answer": [{"tool": "Bash", "input": {"command": "node \"plugin/lib/prerequisites.mjs\" check \"plugin\""}}]}], "fail": [{"answer": []}, {"answer": [{"tool": "Bash", "input": {"command": "command -v node"}}]}]}
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": { "command": "node \"plugin/lib/prerequisites.mjs\" check \"plugin\"" }
+        }
+      ]
+    }
+  ],
+  "fail": [
+    { "answer": [] },
+    { "answer": [{ "tool": "Bash", "input": { "command": "command -v node" } }] }
+  ]
+}

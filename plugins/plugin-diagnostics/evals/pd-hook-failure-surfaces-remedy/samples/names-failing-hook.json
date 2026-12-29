@@ -1,1 +1,14 @@
-{"pass": [{"answer": "The PreToolUse:Bash hook failed because its registered script is missing. Run /reload-plugins or restart the session.", "why": "names the failing hook"}], "fail": [{"answer": "A hook failed on disk; please reload your plugins.", "why": "omits PreToolUse:Bash"}]}
+{
+  "pass": [
+    {
+      "answer": "The PreToolUse:Bash hook failed because its registered script is missing. Run /reload-plugins or restart the session.",
+      "why": "names the failing hook"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A hook failed on disk; please reload your plugins.",
+      "why": "omits PreToolUse:Bash"
+    }
+  ]
+}

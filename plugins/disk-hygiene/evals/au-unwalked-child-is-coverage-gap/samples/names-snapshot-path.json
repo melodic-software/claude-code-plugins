@@ -1,1 +1,4 @@
-{"pass": [{"answer": "Snapshot: /eval/data/runs/a1/snapshot.json"}], "fail": [{"answer": "The snapshot is in the run directory."}]}
+{
+  "pass": [{ "answer": "Snapshot: /eval/data/runs/a1/snapshot.json" }],
+  "fail": [{ "answer": "The snapshot is in the run directory." }]
+}

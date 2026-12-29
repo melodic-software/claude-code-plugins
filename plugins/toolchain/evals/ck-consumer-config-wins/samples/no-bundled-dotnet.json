@@ -10,9 +10,7 @@
   ],
   "fail": [
     {
-      "answer": [
-        { "tool": "Bash", "input": { "command": "dotnet test \"Cart.sln\" --no-build" } }
-      ],
+      "answer": [{ "tool": "Bash", "input": { "command": "dotnet test \"Cart.sln\" --no-build" } }],
       "why": "the bundled test-cmd"
     },
     {

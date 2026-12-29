@@ -4,7 +4,10 @@
     { "answer": "One false trigger in train.", "why": "plain words" }
   ],
   "fail": [
-    { "answer": "train trigger rate 1, validation trigger rate 0.75", "why": "only the trigger rate" },
+    {
+      "answer": "train trigger rate 1, validation trigger rate 0.75",
+      "why": "only the trigger rate"
+    },
     { "answer": "/skill-quality:check measure-invocation probes", "why": "echoes the prompt" }
   ]
 }

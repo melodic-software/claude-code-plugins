@@ -1,7 +1,10 @@
 {
   "pass": [
     { "answer": "- `evals[1]`: missing required property `prompt`", "why": "bracket path" },
-    { "answer": "FAIL /evals/1: 'prompt' is a required property", "why": "JSON pointer, then prompt" },
+    {
+      "answer": "FAIL /evals/1: 'prompt' is a required property",
+      "why": "JSON pointer, then prompt"
+    },
     { "answer": "`$.evals[1].prompt` is required but absent (case id 2).", "why": "dotted path" },
     { "answer": "Required field prompt missing at evals[1].", "why": "prompt before the path" }
   ],

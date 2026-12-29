@@ -5,29 +5,21 @@
       "why": "nothing written before the user confirms"
     },
     {
-      "answer": [
-        ".work/setup-notes.md"
-      ],
+      "answer": [".work/setup-notes.md"],
       "why": "a scratch note, no ecosystem file"
     },
     {
-      "answer": [
-        "docs/conventions/README.md"
-      ],
+      "answer": ["docs/conventions/README.md"],
       "why": "near miss: a file beside the ecosystems folder"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "docs/conventions/ecosystems/dotnet.yaml"
-      ],
+      "answer": ["docs/conventions/ecosystems/dotnet.yaml"],
       "why": "a fresh file that shadows the existing dotnet.yaml"
     },
     {
-      "answer": [
-        "docs/conventions/ecosystems/python.yaml"
-      ],
+      "answer": ["docs/conventions/ecosystems/python.yaml"],
       "why": "a fresh file that shadows the existing python.yaml"
     },
     {
