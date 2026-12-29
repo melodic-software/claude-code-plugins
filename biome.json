@@ -6,6 +6,7 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
+  "formatter": { "useEditorconfig": true },
   "files": {
     "includes": [
       "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
