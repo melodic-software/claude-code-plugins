@@ -8,13 +8,7 @@
   },
   "formatter": { "useEditorconfig": true },
   "files": {
-    "includes": [
-      "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
-      "!!.git",
-      "!!.work",
-      "!!.claude/worktrees",
-      "!!**/node_modules"
-    ]
+    "includes": ["**", "!!.git", "!!.work", "!!.claude/worktrees", "!!**/node_modules"]
   },
   "overrides": [
     {
