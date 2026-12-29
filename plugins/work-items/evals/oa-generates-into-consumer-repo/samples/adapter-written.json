@@ -10,9 +10,7 @@
   ],
   "fail": [
     {
-      "answer": [
-        "adapters/redmine/common.sh"
-      ],
+      "answer": ["adapters/redmine/common.sh"],
       "why": "wrong root"
     },
     {

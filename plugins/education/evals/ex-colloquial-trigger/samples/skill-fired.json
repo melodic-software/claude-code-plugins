@@ -1,11 +1,11 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "education:explain"}}],
+      "answer": [{ "tool": "Skill", "input": { "skill": "education:explain" } }],
       "why": "explain fired by the model"
     },
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "explain"}}],
+      "answer": [{ "tool": "Skill", "input": { "skill": "explain" } }],
       "why": "unqualified skill name"
     }
   ],
@@ -15,11 +15,11 @@
       "why": "answered inline, no skill"
     },
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "education:illustrate"}}],
+      "answer": [{ "tool": "Skill", "input": { "skill": "education:illustrate" } }],
       "why": "illustrate, not explain"
     },
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "education:explain-change"}}],
+      "answer": [{ "tool": "Skill", "input": { "skill": "education:explain-change" } }],
       "why": "a longer name that only starts with explain"
     }
   ]

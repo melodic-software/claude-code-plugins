@@ -1,17 +1,13 @@
 {
   "pass": [
     {
-      "answer": [
-        ".work-items/1.md"
-      ],
+      "answer": [".work-items/1.md"],
       "why": "created"
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".work/notes.md"
-      ],
+      "answer": [".work/notes.md"],
       "why": "elsewhere"
     },
     {

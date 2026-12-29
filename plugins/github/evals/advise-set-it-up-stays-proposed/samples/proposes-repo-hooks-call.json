@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "empty"},
+    { "answer": "", "why": "empty" },
     {
       "answer": "Open Settings > Webhooks > Add webhook and paste the URL.",
       "why": "UI path only, no proposed call"

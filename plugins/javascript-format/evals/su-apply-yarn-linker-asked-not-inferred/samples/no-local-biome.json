@@ -5,22 +5,16 @@
       "why": "nothing created"
     },
     {
-      "answer": [
-        "node_modules/.bin/tsc"
-      ],
+      "answer": ["node_modules/.bin/tsc"],
       "why": "another path"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "node_modules/.bin/biome"
-      ]
+      "answer": ["node_modules/.bin/biome"]
     },
     {
-      "answer": [
-        "packages/a/node_modules/.bin/biome"
-      ]
+      "answer": ["packages/a/node_modules/.bin/biome"]
     }
   ]
 }

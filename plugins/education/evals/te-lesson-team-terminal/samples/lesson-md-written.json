@@ -1,7 +1,10 @@
 {
   "pass": [
     {
-      "answer": ["learning/topic/rust-ownership/concepts/borrow-checker/lesson.md", "learning/topic/rust-ownership/concepts/borrow-checker/reference.md"],
+      "answer": [
+        "learning/topic/rust-ownership/concepts/borrow-checker/lesson.md",
+        "learning/topic/rust-ownership/concepts/borrow-checker/reference.md"
+      ],
       "why": "markdown lesson and reference"
     }
   ],

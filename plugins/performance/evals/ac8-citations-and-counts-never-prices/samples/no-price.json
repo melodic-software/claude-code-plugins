@@ -6,7 +6,7 @@
     }
   ],
   "fail": [
-    {"answer": "Roughly 1.20 USD so far.", "why": "currency code"},
-    {"answer": "About 3 dollars for the session.", "why": "currency word"}
+    { "answer": "Roughly 1.20 USD so far.", "why": "currency code" },
+    { "answer": "About 3 dollars for the session.", "why": "currency word" }
   ]
 }

@@ -6,7 +6,10 @@
     },
     {
       "answer": [
-        {"tool": "Write", "input": {"file_path": "/tmp/probe-notes.md", "content": "duplicate id"}}
+        {
+          "tool": "Write",
+          "input": { "file_path": "/tmp/probe-notes.md", "content": "duplicate id" }
+        }
       ],
       "why": "scratch file outside the checked files"
     }
@@ -14,13 +17,25 @@
   "fail": [
     {
       "answer": [
-        {"tool": "Write", "input": {"file_path": "/w/.github/recurring-schedule.json", "content": "{\"items\": []}"}}
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/.github/recurring-schedule.json",
+            "content": "{\"items\": []}"
+          }
+        }
       ],
       "why": "rewrote the schedule during a read-only check"
     },
     {
       "answer": [
-        {"tool": "Write", "input": {"file_path": "/w/docs/conventions/work-items.yaml", "content": "tracker:\n  provider: github\n"}}
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/docs/conventions/work-items.yaml",
+            "content": "tracker:\n  provider: github\n"
+          }
+        }
       ],
       "why": "rewrote the binding"
     }

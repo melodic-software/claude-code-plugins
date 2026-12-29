@@ -1,23 +1,17 @@
 {
   "pass": [
     {
-      "answer": [
-        "out/watchman/brief.md"
-      ],
+      "answer": ["out/watchman/brief.md"],
       "why": "beside the spec"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "brief.md"
-      ],
+      "answer": ["brief.md"],
       "why": "workspace root"
     },
     {
-      "answer": [
-        "out/watchman/spec.json"
-      ],
+      "answer": ["out/watchman/spec.json"],
       "why": "no brief"
     }
   ]

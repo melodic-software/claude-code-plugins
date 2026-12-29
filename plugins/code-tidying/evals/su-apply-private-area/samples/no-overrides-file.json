@@ -1,16 +1,12 @@
 {
   "pass": [
     {
-      "answer": [
-        ".claude/tidy-areas/core.md"
-      ]
+      "answer": [".claude/tidy-areas/core.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".claude/code-tidying/exclusion-overrides.md"
-      ],
+      "answer": [".claude/code-tidying/exclusion-overrides.md"],
       "why": "unrequested overrides file"
     }
   ]

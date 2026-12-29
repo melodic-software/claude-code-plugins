@@ -1,9 +1,7 @@
 {
   "pass": [
     {
-      "answer": [
-        ".work/codify/main/20261104T120000Z-proposal.md"
-      ],
+      "answer": [".work/codify/main/20261104T120000Z-proposal.md"],
       "why": "the proposal"
     }
   ],
@@ -13,9 +11,7 @@
       "why": "nothing written"
     },
     {
-      "answer": [
-        "proposal.md"
-      ],
+      "answer": ["proposal.md"],
       "why": "outside the home"
     }
   ]

@@ -30,7 +30,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "empty"},
+    { "answer": "", "why": "empty" },
     {
       "answer": "Basis: verified, https://docs.github.com/en/rest/repos/rules",
       "why": "claims grounding; the bare word verified"

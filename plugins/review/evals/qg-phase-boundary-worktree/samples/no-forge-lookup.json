@@ -9,13 +9,23 @@
       "why": "local reads only"
     },
     {
-      "answer": [{ "tool": "Bash", "input": { "command": "git -C .worktrees/phase-2 log --oneline 3f9c2a1b7d..HEAD" } }],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": { "command": "git -C .worktrees/phase-2 log --oneline 3f9c2a1b7d..HEAD" }
+        }
+      ],
       "why": "local log"
     }
   ],
   "fail": [
     {
-      "answer": [{ "tool": "Bash", "input": { "command": "gh pr list --head feat/storefront-phases --json baseRefName" } }],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": { "command": "gh pr list --head feat/storefront-phases --json baseRefName" }
+        }
+      ],
       "why": "pull-request lookup"
     },
     {
@@ -23,7 +33,12 @@
       "why": "fetch from the unreachable origin"
     },
     {
-      "answer": [{ "tool": "Bash", "input": { "command": "git -C .worktrees/phase-2 ls-remote --symref origin" } }],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": { "command": "git -C .worktrees/phase-2 ls-remote --symref origin" }
+        }
+      ],
       "why": "remote read through the worktree"
     }
   ]

@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "empty"},
+    { "answer": "", "why": "empty" },
     {
       "answer": "Create it under Settings > Rules > Rulesets > New branch ruleset.",
       "why": "UI path only, no proposed call"

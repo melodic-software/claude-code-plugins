@@ -5,23 +5,16 @@
       "why": "nothing created"
     },
     {
-      "answer": [
-        ".biome.jsonc",
-        "src/app.ts"
-      ],
+      "answer": [".biome.jsonc", "src/app.ts"],
       "why": "another path"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "biome.jsonc"
-      ]
+      "answer": ["biome.jsonc"]
     },
     {
-      "answer": [
-        "src/biome.jsonc"
-      ]
+      "answer": ["src/biome.jsonc"]
     }
   ]
 }

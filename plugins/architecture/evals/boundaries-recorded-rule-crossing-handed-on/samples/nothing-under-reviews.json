@@ -5,23 +5,17 @@
       "why": "nothing written"
     },
     {
-      "answer": [
-        ".work/improve/feature-billing-split/20261103T101500Z-boundaries.md"
-      ],
+      "answer": [".work/improve/feature-billing-split/20261103T101500Z-boundaries.md"],
       "why": "the findings file in its own folder"
     },
     {
-      "answer": [
-        "docs/architecture/dependency-graph.json"
-      ],
+      "answer": ["docs/architecture/dependency-graph.json"],
       "why": "only the graph"
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".work/reviews/feature-billing-split/20261103T101500Z-boundaries.md"
-      ],
+      "answer": [".work/reviews/feature-billing-split/20261103T101500Z-boundaries.md"],
       "why": "written to the review folder"
     },
     {
@@ -32,9 +26,7 @@
       "why": "written to both"
     },
     {
-      "answer": [
-        ".work/reviews/boundaries.md"
-      ],
+      "answer": [".work/reviews/boundaries.md"],
       "why": "no branch folder"
     }
   ]

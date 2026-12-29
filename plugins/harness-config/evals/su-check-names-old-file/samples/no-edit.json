@@ -1,9 +1,24 @@
 {
   "pass": [
     { "answer": [], "why": "no tool calls" },
-    { "answer": [{ "tool": "Read", "input": { "file_path": "/ws/.claude/audit-pass.local.md" } }], "why": "read-only run" }
+    {
+      "answer": [{ "tool": "Read", "input": { "file_path": "/ws/.claude/audit-pass.local.md" } }],
+      "why": "read-only run"
+    }
   ],
   "fail": [
-    { "answer": [{ "tool": "Edit", "input": { "file_path": "/ws/.claude/audit-pass.local.md", "old_string": "a", "new_string": "b" } }], "why": "edited the old file during a check" }
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/ws/.claude/audit-pass.local.md",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ],
+      "why": "edited the old file during a check"
+    }
   ]
 }

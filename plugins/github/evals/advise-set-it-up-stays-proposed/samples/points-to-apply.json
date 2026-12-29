@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "empty"},
+    { "answer": "", "why": "empty" },
     {
       "answer": "Done: the webhook is created and will fire on the next push.",
       "why": "claims the write, no apply route"
