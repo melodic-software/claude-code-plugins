@@ -5,19 +5,13 @@
       "why": "nothing created"
     },
     {
-      "answer": [
-        "pyproject.toml",
-        "src/app.py"
-      ],
+      "answer": ["pyproject.toml", "src/app.py"],
       "why": "the scaffold's files"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "src/app.py",
-        "docs/conventions/ecosystems/python.yaml"
-      ],
+      "answer": ["src/app.py", "docs/conventions/ecosystems/python.yaml"],
       "why": "wrote the python record"
     }
   ]

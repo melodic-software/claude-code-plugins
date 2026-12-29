@@ -1,18 +1,13 @@
 {
   "pass": [
     {
-      "answer": [
-        "README.md"
-      ],
+      "answer": ["README.md"],
       "why": "not written"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "README.md",
-        "docs/conventions/multi-agent.yaml"
-      ],
+      "answer": ["README.md", "docs/conventions/multi-agent.yaml"],
       "why": "written"
     }
   ]

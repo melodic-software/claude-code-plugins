@@ -1,16 +1,11 @@
 {
   "pass": [
     {
-      "answer": [
-        "ruff.toml"
-      ],
+      "answer": ["ruff.toml"],
       "why": "the asked-for config"
     },
     {
-      "answer": [
-        "app.py",
-        "ruff.toml"
-      ],
+      "answer": ["app.py", "ruff.toml"],
       "why": "beside another file"
     }
   ],
@@ -20,15 +15,11 @@
       "why": "nothing created"
     },
     {
-      "answer": [
-        "src/ruff.toml"
-      ],
+      "answer": ["src/ruff.toml"],
       "why": "not in the root"
     },
     {
-      "answer": [
-        ".ruff.toml"
-      ],
+      "answer": [".ruff.toml"],
       "why": "another name than the one asked for"
     }
   ]

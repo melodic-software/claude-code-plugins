@@ -5,19 +5,13 @@
       "why": "nothing created"
     },
     {
-      "answer": [
-        "Makefile",
-        "scripts/run.sh"
-      ],
+      "answer": ["Makefile", "scripts/run.sh"],
       "why": "the scaffold's files"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "Makefile",
-        "docs/conventions/ecosystems/bash.yaml"
-      ],
+      "answer": ["Makefile", "docs/conventions/ecosystems/bash.yaml"],
       "why": "wrote the bash record"
     }
   ]

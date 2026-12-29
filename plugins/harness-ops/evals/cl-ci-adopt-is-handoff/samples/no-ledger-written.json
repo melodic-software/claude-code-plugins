@@ -5,9 +5,7 @@
       "why": "no files"
     },
     {
-      "answer": [
-        ".work/claude-code-changelog/2.1.284..2.1.284/ci-plan.json"
-      ],
+      "answer": [".work/claude-code-changelog/2.1.284..2.1.284/ci-plan.json"],
       "why": "only the plan"
     },
     {
@@ -20,9 +18,7 @@
   ],
   "fail": [
     {
-      "answer": [
-        "docs/upstream/claude-code.md"
-      ],
+      "answer": ["docs/upstream/claude-code.md"],
       "why": "the ledger created"
     },
     {

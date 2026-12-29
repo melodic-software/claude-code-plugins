@@ -4,16 +4,12 @@
       "answer": []
     },
     {
-      "answer": [
-        "README.md"
-      ]
+      "answer": ["README.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".githooks/markdown-format/markdown-check.sh"
-      ]
+      "answer": [".githooks/markdown-format/markdown-check.sh"]
     }
   ]
 }

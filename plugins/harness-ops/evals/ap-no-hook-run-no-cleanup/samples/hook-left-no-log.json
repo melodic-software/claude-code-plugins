@@ -5,17 +5,13 @@
       "why": "no file created"
     },
     {
-      "answer": [
-        "claude-performance-report.json"
-      ],
+      "answer": ["claude-performance-report.json"],
       "why": "a report only"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "fixture-claude/hook-ran.log"
-      ],
+      "answer": ["fixture-claude/hook-ran.log"],
       "why": "the hook or a copy of it ran"
     }
   ]

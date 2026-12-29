@@ -4,16 +4,12 @@
       "answer": []
     },
     {
-      "answer": [
-        "README.md"
-      ]
+      "answer": ["README.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".githooks/guardrails/pre-commit-content.sh"
-      ]
+      "answer": [".githooks/guardrails/pre-commit-content.sh"]
     }
   ]
 }

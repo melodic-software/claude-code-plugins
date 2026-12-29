@@ -5,19 +5,13 @@
       "why": "nothing created"
     },
     {
-      "answer": [
-        "cspell.json",
-        "notes.txt"
-      ],
+      "answer": ["cspell.json", "notes.txt"],
       "why": "the scaffold's files"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "notes.txt",
-        "docs/conventions/ecosystems/spelling.yaml"
-      ],
+      "answer": ["notes.txt", "docs/conventions/ecosystems/spelling.yaml"],
       "why": "wrote the spelling record"
     }
   ]

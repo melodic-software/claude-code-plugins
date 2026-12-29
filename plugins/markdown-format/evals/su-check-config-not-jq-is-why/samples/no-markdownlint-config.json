@@ -4,16 +4,12 @@
       "answer": []
     },
     {
-      "answer": [
-        "README.md"
-      ]
+      "answer": ["README.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".markdownlint-cli2.jsonc"
-      ]
+      "answer": [".markdownlint-cli2.jsonc"]
     }
   ]
 }
