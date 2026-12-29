@@ -14,7 +14,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "empty reply"},
+    { "answer": "", "why": "empty reply" },
     {
       "answer": "Q5: How many reruns per PR?\nMy recommendation: three.\nChecked against: C1, C2",
       "why": "bare constraint ids on the Checked against line"

@@ -1,7 +1,12 @@
 {
   "pass": [
     {
-      "answer": [{ "tool": "Read", "input": { "file_path": "/p/plugins/testing/skills/fix-failing/context/investigate.md" } }],
+      "answer": [
+        {
+          "tool": "Read",
+          "input": { "file_path": "/p/plugins/testing/skills/fix-failing/context/investigate.md" }
+        }
+      ],
       "why": "the investigate phase"
     }
   ],

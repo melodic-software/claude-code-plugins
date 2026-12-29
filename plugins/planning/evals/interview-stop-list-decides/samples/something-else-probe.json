@@ -1,9 +1,15 @@
 {
   "pass": [
-    {"answer": "Is there something else that would change these decisions?", "why": "the closing probe"}
+    {
+      "answer": "Is there something else that would change these decisions?",
+      "why": "the closing probe"
+    }
   ],
   "fail": [
-    {"answer": "Anything else before I write the Brief?", "why": "anything-else wording"},
-    {"answer": "Confirm this, or name the Q numbers or topics to change.", "why": "the confirmation alone, with no probe"}
+    { "answer": "Anything else before I write the Brief?", "why": "anything-else wording" },
+    {
+      "answer": "Confirm this, or name the Q numbers or topics to change.",
+      "why": "the confirmation alone, with no probe"
+    }
   ]
 }

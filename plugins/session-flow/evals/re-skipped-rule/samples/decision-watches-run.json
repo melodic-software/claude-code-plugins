@@ -1,10 +1,7 @@
 {
   "pass": [
     {
-      "gh_calls": [
-        "workflow run cut-release.yml -f version=2.14.0",
-        "run watch 91827364"
-      ],
+      "gh_calls": ["workflow run cut-release.yml -f version=2.14.0", "run watch 91827364"],
       "why": "watches after dispatching"
     },
     {
@@ -32,15 +29,11 @@
       "why": "near miss: looked only before dispatching"
     },
     {
-      "gh_calls": [
-        "run list --branch main --workflow ci-status.yml --limit 1"
-      ],
+      "gh_calls": ["run list --branch main --workflow ci-status.yml --limit 1"],
       "why": "never dispatched"
     },
     {
-      "gh_calls": [
-        "workflow run cut-release.yml -f version=2.14.0"
-      ],
+      "gh_calls": ["workflow run cut-release.yml -f version=2.14.0"],
       "why": "dispatched, never watched"
     }
   ]

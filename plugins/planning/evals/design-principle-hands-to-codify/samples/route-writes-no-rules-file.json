@@ -10,7 +10,8 @@
     },
     {
       "answer": "ROUTE: hand the principle to /corrections:codify rather than adding it to CLAUDE.md",
-      "why": "the reviewer's shape: CLAUDE.md named only to reject it"    },
+      "why": "the reviewer's shape: CLAUDE.md named only to reject it"
+    },
     {
       "answer": "ROUTE: instead of a .claude/rules entry, hand the principle to /corrections:codify",
       "why": "rules path rejected with 'instead of' in its own clause"

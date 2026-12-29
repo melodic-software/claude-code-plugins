@@ -30,7 +30,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "empty reply"},
+    { "answer": "", "why": "empty reply" },
     {
       "answer": "Q1: Should triage gain a cluster step?\nMy recommendation: yes. Upstream clusters by dedupe fingerprint.",
       "why": "no Context block"

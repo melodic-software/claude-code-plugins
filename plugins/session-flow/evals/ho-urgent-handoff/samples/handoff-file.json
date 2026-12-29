@@ -1,9 +1,7 @@
 {
-  "pass": [
-    {"answer": [".work/handoffs/20301101T120000Z-handoff-color-index.md"]}
-  ],
+  "pass": [{ "answer": [".work/handoffs/20301101T120000Z-handoff-color-index.md"] }],
   "fail": [
-    {"answer": []},
-    {"answer": [".work/handoffs/20301101T120000Z-handoff-color-index.slots.json"]}
+    { "answer": [] },
+    { "answer": [".work/handoffs/20301101T120000Z-handoff-color-index.slots.json"] }
   ]
 }

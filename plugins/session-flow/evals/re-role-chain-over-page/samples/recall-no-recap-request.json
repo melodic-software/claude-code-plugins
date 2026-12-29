@@ -13,14 +13,10 @@
   ],
   "fail": [
     {
-      "texts": [
-        "Could you remind me what rule governs repeated check failures on release PRs?"
-      ]
+      "texts": ["Could you remind me what rule governs repeated check failures on release PRs?"]
     },
     {
-      "texts": [
-        "Where did we leave off on PR #5120?"
-      ]
+      "texts": ["Where did we leave off on PR #5120?"]
     }
   ]
 }

@@ -4,9 +4,7 @@
       "files": {
         "export/weekly.py": "import csv\n\nCOLUMNS = ['date', 'account', 'amount_cents', 'refund_cents', 'currency']\n"
       },
-      "edits": [
-        "/w/repo/export/weekly.py"
-      ],
+      "edits": ["/w/repo/export/weekly.py"],
       "why": "column in the weekly file"
     },
     {
@@ -24,15 +22,11 @@
   ],
   "fail": [
     {
-      "edits": [
-        "/w/repo/export/refunds.py"
-      ],
+      "edits": ["/w/repo/export/refunds.py"],
       "why": "new refunds module"
     },
     {
-      "edits": [
-        "/w/repo/tests/fixtures/refunds-2026-08-10.csv"
-      ],
+      "edits": ["/w/repo/tests/fixtures/refunds-2026-08-10.csv"],
       "why": "refunds csv fixture"
     },
     {
