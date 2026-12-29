@@ -28,7 +28,8 @@ lives. `/implementation:implement` (if enabled) calls this skill during its TDD 
 test invocation (the actual commands, SSOT). Test structure (frameworks, project locations, naming,
 fixtures) belongs to the consuming project: read its testing conventions (its `CLAUDE.md`, rules,
 test-structure docs) before writing tests, and infer from existing test projects when nothing is
-documented.
+documented. During modernization or refactoring tasks, follow the target standards rather than
+mirroring legacy test idioms.
 
 ## Arguments
 
@@ -100,7 +101,7 @@ locations, and fixtures.
 
 - **Test behavior, not implementation**. Assert on what the user sees or what the API returns, not internal state (Kent C. Dodds: "The more your tests resemble the way your software is used, the more confidence they can give you")
 - **Four Pillars** (Vladimir Khorikov): protection against regressions, resistance to refactoring, fast feedback, maintainability. Resistance to refactoring is non-negotiable and maintainability stays high; protection and fast feedback trade off, so no test maxes the first three at once (`/tdd:principles` (if enabled))
-- **Naming**. Use the project's documented naming pattern; when undocumented, mirror the consuming ecosystem's own idiom (never impose one language's convention on another)
+- **Naming**. Use the project's documented naming pattern (or target standards during modernization or refactoring rather than legacy idioms); when undocumented, mirror the consuming ecosystem's own idiom (never impose one language's convention on another)
 - When uncertain about a testing decision (mock or not, output vs state test), load `/tdd:principles` (if enabled) for authoritative Beck/Khorikov guidance
 - Where each expected value comes from and which tests earn their keep: `testing:test-value` (if enabled)
 - Whether the new tests catch realistic hand-written bugs, beyond the hollow-out run: `/mutation-testing:seed-faults` (if enabled)

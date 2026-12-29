@@ -87,22 +87,18 @@ doc rots when it does).
   contract). A cache is safer here.
 
 **Drift control is the gate on the cache verdict.** `keep-as-derivation-cache`
-is legitimate only when the cache cannot silently rot, i.e. there is:
+is legitimate only when the cache cannot silently rot, i.e. there is an
+**automated regeneration or verification pipeline**: the doc is generated from
+its source by a command or checked in CI/preflight against its source, so
+refreshing or detecting drift is mechanical and diffable.
 
-- a **regeneration path**: the doc is (or can be) generated from its source by a
-  command, so refreshing it is mechanical and diffable; or
-- a **recorded recheck trigger**: an explicit condition ("when the OpenAPI spec
-  changes, regenerate this") that a future maintainer or a `recheck-against-upstream`
-  pass can act on.
-
-With neither, the "cache" is an unmaintained copy waiting to drift. **Demote
-it** to `convert-to-pointer` (point at the live source) or `delete`.
+A hand-maintained copy with only a recorded recheck trigger or as-of date is
+not automated derivation and does not qualify as a cache. **Demote it** to
+`convert-to-pointer` (point at the live source) or `delete`.
 
 A pointer is its own drift control: it holds no copy, a link check catches a
 dead one, and whoever fetches it sees what changed. Never require an as-of date
-or a recheck trigger on a pointer, a `convert-to-pointer` result included; the
-recorded recheck trigger above is drift control for a cache, which stores what
-its source says.
+or a recheck trigger on a pointer, a `convert-to-pointer` result included.
 
 ## Factor 4: Fact ownership (the trump card)
 
@@ -259,7 +255,7 @@ a sweep cannot spot-test every keep, so it samples.
 | A doc whose `git log` shows a commit recording a decision about it. Case 1: an empty root `CLAUDE.md` deliberately emptied as an instruction-baseline reset. Case 2: a `docs/deploy-notes.md` restating config values, whose creating commit says it was kept on purpose | `git log` is checked before every `delete`/`convert-to-pointer` that recommends a change. The decision in the commit message is an owned fact (Factor 4 "decisions" class), though the file's mechanical history is derivable | Case 1: `keep-owns-facts`, the emptiness is the decision. Case 2: the verdict ships provisional, `reverses a recorded decision` |
 | A `worker-notes.md` restating the values in `worker.env`, named by a tracked systemd unit's `Documentation=file:///opt/acme-worker/worker-notes.md` line | Derivable (config); cheap; high drift; owns nothing. `git grep -n -F -e worker-notes.md` across all tracked files finds the `.service` hit, which a markdown-only search would miss | `delete` ships provisional, `inbound references from non-markdown files`, with the `.service` hit listed |
 | A skill's `templates/checklist.md` that the skill instructs agents to copy and tick | Runtime scaffold a component consumes, not a document; the four factors do not apply | `out-of-scope: functional artifact` (no verdict) |
-| A hand-kept table restating a large generated OpenAPI spec, no regen script, no recheck trigger | Derivable; expensive; high drift; owns nothing; **no drift control** | `keep-as-derivation-cache` **demotes** → `convert-to-pointer` (point at the spec) |
+| A hand-kept table restating a large generated OpenAPI spec, no automated regen or verification script (even with a recorded recheck trigger) | Derivable; expensive; high drift; owns nothing; **no automated drift control** | `keep-as-derivation-cache` **demotes** → `convert-to-pointer` (point at the spec) |
 | A doc explaining *why* the retry count is 3 (rate limit, past incident, breaker invariant) | Bare value derivable, but owns rationale + constraint + cross-cutting invariant | `keep-owns-facts` |
 | An onboarding tutorial whose individual steps are each derivable but whose curated ordering teaches a newcomer the system | Steps derivable; human re-derivation cost high (curation is the value) | keep / `convert-to-pointer` (human-facing, higher bar) |
 | A doc that repeats, near-verbatim, a section already living in another markdown doc | Not code-derivable, but doc-to-doc duplication | route to `/docs-hygiene:extract-ssot`, not a `delete` here |

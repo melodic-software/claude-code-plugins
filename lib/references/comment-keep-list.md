@@ -87,6 +87,6 @@ The source does not name these.
 
 ## Named readers
 
-Bundled into the `code-tidying` plugin (`scripts/plugin-bundles.d/contracts.txt`) and cited by `docs/architecture/landscape.json`.
+Bundled into the `code-tidying` plugin (`scripts/plugin-bundles.d/contracts.txt`).
 
 Bundled plugins (1): `code-tidying`.

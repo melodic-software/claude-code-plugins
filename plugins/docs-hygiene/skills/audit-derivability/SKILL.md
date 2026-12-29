@@ -47,7 +47,7 @@ Fact ownership is the trump card: a document owning even one non-derivable fact 
 |---|---|---|
 | `delete` | Derivable, cheap to re-derive, owns no non-derivable fact: dead weight. | All of: derivable, low re-derivation cost, no owned facts. Load-bearing or contested candidates require the empirical spot-test below before a confident `delete`. An inbound reference from a non-markdown tracked file makes the verdict provisional. |
 | `convert-to-pointer` | Exists to route readers to a truth that lives elsewhere (code, another doc, an external source). Replace the body with a one-line pointer to the source of truth. | Derivable or duplicative, but the routing/orientation value is real. The verdict must name its pointer target as a repo path verified to exist (or an external URL), with the verification in the rationale; a pointer at a nonexistent anchor is worse than the doc it replaces. |
-| `keep-as-derivation-cache` | Derivable, but re-derivation is expensive enough that a cached rendering earns its keep, if the cache cannot silently rot. | Derivable + high re-derivation cost + **a drift-control condition is present**: a regeneration/verification path, or a recorded recheck trigger. Absent that condition, this verdict **demotes** to `convert-to-pointer` or `delete`. |
+| `keep-as-derivation-cache` | Derivable, but re-derivation is expensive enough that a cached rendering earns its keep, if the cache cannot silently rot. | Derivable + high re-derivation cost + **automated regeneration/verification pipeline** (command or CI check against source). Hand-maintained copies with only a recheck trigger or as-of date **demote** to `convert-to-pointer` or `delete`. |
 | `keep-owns-facts` | Owns at least one non-derivable fact (rationale, decision, constraint, external fact, cross-cutting invariant). | Any owned non-derivable fact. Route the derivable remainder to the trimming siblings. |
 
 ### Out of scope. Functional artifacts
@@ -123,7 +123,7 @@ Spot-test: <not run (trivial) | verification: skipped (<level>) | run — conver
 Inbound references (if delete or convert-to-pointer): <none | each `<path>:<line>` hit from `git grep` across all tracked files>.
 Provisional (if any): <reverses a recorded decision | inbound references from non-markdown files | spot-test deferred | verification skipped (<level>) | keep-sample converged, verdict overturned>.
 Owned-fact salvage (if keep-owns-facts): <the non-derivable facts to preserve; route the rest to /docs-hygiene:audit-noise or extract-ssot>.
-Cache drift-control (if keep-as-derivation-cache): <the regeneration path or recheck trigger that keeps it honest>.
+Cache drift-control (if keep-as-derivation-cache): <the automated regeneration or verification path that keeps it honest>.
 ```
 
 Batch / sweep aggregate at the end:
@@ -142,7 +142,7 @@ After the ledger, offer to route actionable verdicts (delete / convert-to-pointe
 
 - **Read-only with respect to the repository.** No `Edit` or `Write` inside the repo, no `Bash` that mutates it; session-scratchpad ledgers and artifacts are the one sanctioned write surface. The author applies every deletion and rewrite. Deletion is the highest-stakes doc edit; the classifier only recommends.
 - **Never derivability alone.** A `delete` verdict requires all of: derivable, low re-derivation cost, no owned facts. Any owned non-derivable fact forces `keep-owns-facts`.
-- **Cache verdicts carry a drift-control condition or they demote.** No regeneration path and no recheck trigger → not a cache, demote to pointer/delete. A pointer is its own drift control and needs no as-of date or recheck trigger (`context/rubric.md`, Factor 3).
+- **Cache verdicts require an automated regeneration/verification path or they demote.** Hand-maintained copies with only a recheck trigger or as-of date demote to pointer/delete. A pointer is its own drift control and needs no as-of date or recheck trigger (`context/rubric.md`, Factor 3).
 - **Load-bearing or contested deletions are spot-tested by a fresh, non-fork subagent**, never confirmed from this (contaminated) context, never by the Agent tool's `fork` subagent type (see Sources for what a fork starts with). A launch-loaded audited file is spot-tested only by `Explore` or `Plan` (this skill's choice; see Sources for which agents load those files). A verdict whose spot-test is deferred (e.g. past a sweep's cap) or skipped by a `light` or `off` verification level stays provisional and is never routed as actionable.
 - **Audience named in every verdict.** Agent-facing and human-facing docs clear different deletion bars.
 - **Consumer exclusions (`exclude_paths`).** Drop any target matching `exclude_paths` in the repository's `docs-hygiene.yaml` ([plugin config](${CLAUDE_PLUGIN_ROOT}/reference/config.md)) before auditing or sweeping.
@@ -186,4 +186,4 @@ After the ledger, offer to route actionable verdicts (delete / convert-to-pointe
 |---|---|
 | The rubric is proven over real audits | Route it upstream to the shared standards repository as doc-value policy |
 | Demand surfaces for applying verdicts, not just classifying | Revisit adding a remediation/apply action |
-| A native "regenerate this doc from source" mechanism ships | Strengthen the `keep-as-derivation-cache` drift-control test to prefer regeneration over a recorded recheck trigger |
+| A native "regenerate this doc from source" mechanism ships | Wire it into the automated check for `keep-as-derivation-cache` |

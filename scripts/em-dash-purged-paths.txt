@@ -74,8 +74,6 @@ lib/references/standards.md
 lib/references/type-discipline.md
 lib/references/untrusted-content.md
 lib/references/windows-path-emit.md
-# The out-of-scope records were purged whole.
-docs/out-of-scope/*.md
 # The Claude Code mods runbook and experiments, purged in #4288.
 docs/upstream/claude-code-mods/*.md
 

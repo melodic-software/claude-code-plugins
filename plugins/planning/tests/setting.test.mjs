@@ -192,6 +192,6 @@ test("domain_docs has no user layer and reads a quoted off from the team file", 
     ["domain_docs=off (team)"],
   );
   assert.deepEqual(get(repo(), { user: "off", key: "domain_docs" }).lines, [
-    "domain_docs=auto (default)",
+    "domain_docs=ask (default)",
   ]);
 });

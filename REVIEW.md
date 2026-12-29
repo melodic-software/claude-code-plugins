@@ -37,3 +37,48 @@ none, never at the count an author's run happened to fetch, against the job's ti
 service's timeout. A cost that can exceed either one at that limit is a confirmed defect on this
 head, not a speculative one: report it, naming the limit, the work per item and the budget or
 timeout it exceeds.
+
+## Findings
+
+- A review posts at most five Suggestion-severity findings (🟡 Nit), choosing the five with the most
+  consequence. It reports how many more it found as a count in the summary, and posts none of them
+  inline. Critical and Important findings, `blocking` findings, and `manifest <field>: flag` lines
+  are never capped by this limit:
+  [Code Review: Choose what to write in REVIEW.md](https://code.claude.com/docs/en/code-review-customize#choose-what-to-write-in-review-md).
+
+## Code comments
+
+Findings under this section are Suggestions; leave to the comment lint what it already judges.
+
+- A comment a change adds to code is one the [comment rule](lib/references/comment-keep-list.md)
+  or the floor (`/code-tidying:remove-comments`, "Postures") keeps.
+- When a change deletes a comment that held a rule, and breaking that rule could do harm, a test, a
+  type or a lint check in the same change holds it.
+- The comment lint (`conventions.commentPolicy` in `automation.json`, layered over
+  `comment-policy.org.yaml` in `standards_repository`) judges each comment line a change adds by
+  shape. It cannot tell whether a link says what forces the code: open the link.
+- A comment moved in from another file counts as added; one only re-indented or moved within its
+  own file does not.
+- A lint finding in a workflow file or a hook manager's config is fixed by hand:
+  `/code-tidying:remove-comments` skips those paths unless given its `override` argument.
+
+## Linters
+
+- A pull request that bumps a linter or formatter version, adds a rule, or changes its
+  configuration fixes every finding it raises across the whole tree, so the default branch stays
+  clean when it merges. A finding it cannot fix gets a suppression with its reason, in the same PR.
+- When a new rule's findings are too many to fix in one reviewable PR, the PR follows
+  `/toolchain:ratchet`'s lint rollout rule instead, making it a **baselined rule**. Its baseline is
+  the record that it is one; this file keeps no list.
+- A baselined rule's violations go down three ways at once: a whole-tree fix PR at any time, a
+  pre-commit hook that makes whoever changes a file fix that file's violations, and a loop (the
+  `toolchain` plugin's `fix-baseline` skill) that fixes them one PR at a time (never editing a file
+  an open PR changes, labeling its PRs, stopping while 5 are open). The PR that baselines the first
+  rule also builds the hook and that loop. Lower the baseline with each fix and clear it at zero.
+
+## Tests
+
+- A test feeding a parser another script's, service's, or API's output must take its fixture from
+  that producer's real output (a captured sample beside the test, or running the producer in the
+  test). Flag hand-built fixtures whose columns, fields, or aggregate counts nothing ties to the
+  producer.

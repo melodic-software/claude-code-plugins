@@ -82,7 +82,7 @@ is `prune`; anything else asks which action.
 - **No general dictionary.** Exclude generic programming and methodology terms unless the consuming
   project's domain gives them a distinct meaning, and everyday words in their ordinary sense; a term
   earns an entry only when it removes ambiguity.
-- **Domain only.** Framework and tooling nouns belong in the project's architecture docs.
+- **Domain only.** Framework, library, and tooling nouns belong in code, types, schemas, or CLI `--help`.
 - **No spec or scratchpad.** Behavior, implementation, acceptance criteria and open questions belong
   in their owning artifacts.
 - **No ADR ownership.** Why the system is built a certain way, a decision chosen over a weighed

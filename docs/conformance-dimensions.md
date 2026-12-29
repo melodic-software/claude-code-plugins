@@ -4,10 +4,7 @@ The registry of what the plugin conformance audit checks. Each row names one dim
 that owns its rule, the lane that checks it, and the existing checks it composes. The owner doc
 carries the rule; this table only points at it.
 
-The skill that runs every lane is not built yet. Until it is, a `judgment:` lane is a question a
-reviewer asks by hand, and a command lane runs as written. The approved plan for the skill, and for
-the gates it adds, is [the conformance audit plan](https://github.com/melodic-software/claude-code-plugins/blob/9a0d6f5cf47098fa73bb4b8bb41336be1945c70e/docs/specs/plugin-conformance-audit-plan.md). Its
-design decisions are in [the design threads](https://github.com/melodic-software/claude-code-plugins/blob/9a0d6f5cf47098fa73bb4b8bb41336be1945c70e/docs/specs/plugin-conformance-design-threads.md).
+No skill runs these lanes yet: run a command lane as written and answer a `judgment:` lane by hand.
 
 Columns:
 

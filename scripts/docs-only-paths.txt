@@ -38,9 +38,10 @@
 #      directory-agnostically, so a shell/shebang file added under an allowlisted prefix
 #      IS input they must still catch — gating them would open a fail-closed
 #      hole.
+#
+# Currently empty by design: no inert docs prefixes are allowlisted, so the gate
+# fails safe (`docs_only=false`) and runs full checks until an inert prefix is added.
 #   2. A matching case in scripts/check-docs-only.test.sh must pin it.
 #
 # Prefixes match by literal string prefix; keep the trailing slash so
 # a prefix never matches a sibling that merely shares its leading characters.
-docs/audits/
-docs/out-of-scope/

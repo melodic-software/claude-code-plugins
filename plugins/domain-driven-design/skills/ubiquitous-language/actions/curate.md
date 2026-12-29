@@ -40,10 +40,11 @@ merge or name bounded contexts here; when the needed boundaries are missing, sto
 
 Apply the target file's format and the contract: one canonical term for one concept in one context,
 a tight 1-2 sentence definition of what the concept **is**, states listed under their entity,
-rejected synonyms on the `Avoid:` line (a name the resolution rules out is recorded there, not folded
-into the definition), an `Actions:` line when one verb was chosen over another for an operation on
-the entity, optional `Also called:` and `Shown to users as:` lines, project-specific domain concepts
-only, and no implementation details, requirements, scratch notes or speculative terms.
+rejected or secondary synonyms on the plain `Avoid:` line (a name the resolution rules out is
+recorded there, not folded into the definition or a separate synonym line), an `Actions:` line when
+one verb was chosen over another for an operation on the entity, an optional `Shown to users as:`
+line, project-specific domain concepts only, and no implementation details, requirements, scratch
+notes or speculative terms.
 
 Refine an existing entry in place instead of appending a duplicate. Preserve unrelated content and
 ordering.

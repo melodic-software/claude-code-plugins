@@ -25,12 +25,7 @@ format live in [conflict-gates-and-pass.md](conflict-gates-and-pass.md).
 
 **Shared-surface ownership is out of scope for I15.** This pass detects conflicting instruction
 *pairs*; it does not assign *ownership* when multiple contributors' preferences meet on one
-surface. That governance question is recorded as rejected for this repository in
-`docs/out-of-scope/shared-surface-instruction-governance.md`
-(#3568). `instruction-exception-register` governs deletions only, not ownership.
-**Claim:** I15 does not assign shared-surface ownership. **Basis:** this file's pair-detection
-charter; the rejected-concept ledger entry for #3568. **Recheck:** when that ledger's recheck
-fires.
+surface. `instruction-exception-register` governs deletions only, not ownership.
 
 The three shared axes (evidence tier, authority, severity) are defined once in
 [criteria.md](criteria.md) and are not restated here.

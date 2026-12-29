@@ -10,8 +10,8 @@ changes through `curate` and `/docs-hygiene:rename-references`.
 2. Check every entry against [../context/glossary-contract.md](../context/glossary-contract.md):
    - a definition says what the concept is, in 1-2 sentences, with no implementation, behavior
      backlog, storage detail, changing number or business rule (the finding suggests where the cut
-     sentence goes: a rule to code and a test, its reason to an ADR, operating detail to user docs
-     or command help);
+     sentence goes: a rule to code and a test, its reason to an ADR, operating detail to code,
+     types, schemas, or CLI `--help`);
    - an entity's states sit under the entity, unless a state has its own entry because people use it
      as a noun with rules of its own;
    - an `Actions:` line names a rejected verb for each chosen one;
@@ -34,11 +34,11 @@ changes through `curate` and `/docs-hygiene:rename-references`.
    not drift. A hit where the `Avoid:` word names a concept of its own, not this one, is a candidate
    entry, not drift; it goes to `curate`.
 5. Group the scope's code names that look like an existing term's concept, as `seed` step 3 does,
-   and report each one that is not the term, one of its `Also called:` names or one of its `Avoid:`
-   words, with its count and a `file:line`. Each finding proposes the name as a new `Avoid:` word
-   through `curate`, or, when the name carries a meaning of its own (its own fields or behavior), as
-   a candidate entry. Two copies of the same logic are not a glossary finding: duplicated code goes
-   to `/code-metrics:audit-duplication`.
+   and report each one that is not the term or one of its `Avoid:` words, with its count and a
+   `file:line`. Each finding proposes the name as a new `Avoid:` word through `curate`, or, when
+   the name carries a meaning of its own (its own fields or behavior), as a candidate entry. Two
+   copies of the same logic are not a glossary finding: duplicated code goes to
+   `/code-metrics:audit-duplication`.
 
 Steps 3 to 5 count every term as the contract's
 [Counting a term](../context/glossary-contract.md#counting-a-term) says.

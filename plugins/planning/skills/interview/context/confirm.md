@@ -88,13 +88,13 @@ labels, no script name or exit code, no line cut short. Each item is its one lin
 7. **Terms and ADRs**: each agreed term with its definition, and one line per `## ADR outcomes` decision (engineering), or one line when none was recorded. A new or renamed project-glossary term makes its change the first step after the interview: the glossary change, and for a rename `/docs-hygiene:rename-references <old> to <new>` (if enabled) (otherwise list the references to sweep), land as their own reviewed change before `/planning:plan` and `/work-items:decompose` (if enabled).
 8. **Next**: `Next: /session-flow:workflow (if enabled) names the next step.`, or without it `Next: /planning:design, then /planning:plan.`; when the confirmation-time wayfind trigger fires ([`routing.md`](routing.md) "Bigger than you thought?"), one line before it suggests `/planning:wayfind chart`.
 
-**ADR outcome lines.** Before the restatement, any answered system decision that weighed an alternative and has no line yet runs the Decision record step ([`loop-decision-tree.md`](loop-decision-tree.md) "Rounds", item 8) now: under `domain_docs: auto` that is the `/architecture:adr` (if enabled) invocation, never a line offering it. Each `## ADR outcomes` line names one answered decision with its verdict,
+**ADR outcome lines.** Before the restatement, any answered system decision that weighed an alternative and has no line yet runs the Decision record step ([`loop-decision-tree.md`](loop-decision-tree.md) "Rounds", item 8) now: in attended runs under `domain_docs: auto` that is the `/architecture:adr` (if enabled) invocation, never a line offering it. Each `## ADR outcomes` line names one answered decision with its verdict,
 `- Q<N> (<decision>) | record: <the "Admission test" part of /architecture:adr (if enabled) it passes>`
 or `| declined: <the part it fails, or that no real alternative was weighed, or that it is about
 scope or process>`, from the round's Decision record step ([`loop-decision-tree.md`](loop-decision-tree.md) "Rounds", item 8);
 `- every other decision | declined: <reason>` closes the section. Where that step recorded an ADR
-candidate (`domain_docs: off`, no `architecture` plugin, or a handoff declined under `ask`), the line
-reads `| ADR candidate, not checked`. The interview never applies the test itself. The user can
+candidate (`domain_docs: off`, no `architecture` plugin, a handoff declined under `ask`, or an
+unattended run), the line reads `| ADR candidate, not checked`. The interview never applies the test itself. The user can
 overrule a verdict in the same reply ("Q12: record it"): hand the decision, its rationale and its
 alternatives to `/architecture:adr` (if enabled) via the Skill tool, saying the user asked; under
 `domain_docs: off` or without that plugin, record an ADR candidate in the decision's row; with no
@@ -112,7 +112,8 @@ surface may keep the older form there, one line per `Q<N>`, shaped `Q<N> <status
 your eye. Then run the procedure check beside the register gate, ledger only, and read its exit code and `procedure=` field as the evidence that the procedure ran, never your own account of it. The confirmation shows no Checks part: a zero exit lets it go out, and the restatement does not repeat
 what the checks showed. `--engineering` (a general session drops it) fails each answered row
 with no `## ADR outcomes` line (`missing=adr-outcome:Q<N>`): run the Decision record step for it
-now, the `/architecture:adr` invocation under `domain_docs: auto`, and re-run the check:
+now (the `/architecture:adr` invocation in attended runs under `domain_docs: auto`, or an ADR
+candidate line in unattended runs) and re-run the check:
 
 ```bash
 bash "<plugin-root>/scripts/check-open-questions.sh" \
