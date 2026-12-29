@@ -27,13 +27,13 @@ and what reaches the model.
    changes files during the session (a formatter).
 2. **git hook** when the check must cover every author: humans, other agents, and Claude Code
    sessions alike. A Claude Code hook sees only Claude Code's own tool calls.
-3. **Which git hook, by measured duration:** within the 3 s commit budget, `pre-commit`; over
-   it, the pre-PR check (`/source-control:pull-request` runs it once per head before the pull
-   request opens) or CI. `pre-push`, within its own 3 s budget, holds guardrails
-   `pre-push-content`, the secrets and machine-path scan of the pushed commits, whose failure
-   cannot be undone once the commits reach a public repository, plus this repository's
-   `branch-checks` entry. Basis: a course
-   instructor's 3 s guidance and the [measured timings](#duration-budgets).
+3. **Which git hook:** rule 4 of the organization's
+   [check placement](https://github.com/melodic-software/standards/blob/main/standards/engineering/check-placement.md#the-rules)
+   sets the budgets and the order to follow when a hook is over one. A check that ends up in CI
+   also runs in the pre-PR check (`/source-control:pull-request` runs it once per head before the
+   pull request opens). `pre-push` holds guardrails `pre-push-content`, the secrets and
+   machine-path scan of the pushed commits, whose failure cannot be undone once the commits reach
+   a public repository, plus this repository's `branch-checks` entry.
 4. **Report-only findings never reach the model per edit.** A shipped hook must not send a
    report-only check's findings to the model on a per-edit `PostToolUse` event. A per-edit report fires on
    in-between states the model is about to change anyway, and it can lead the model to make
@@ -519,16 +519,14 @@ a git-hook config or a script a hook entry calls, CI times every shipped `pre-co
 repository does not load that is over it alone
 (`scripts/check-git-hook-time-budget.sh`); Claude Code hooks keep
 count budgets ([hook-budget](hook-budget.md)). Placement shipped by this marketplace
-comes from these rows. When a hook is over its budget or within 10% of it, work in this order:
-measure it on the gate's fixture; confirm every entry reads only the staged files (`pre-commit`) or
-the pushed range (`pre-push`); make it faster; and only if it still risks the budget, move the check
-to CI.
+comes from these rows. When a hook is over its budget or within 10% of it, measure it on the
+gate's fixture and follow the order in [the rubric](#the-rubric), rule 3.
 
 | Budget | Value | Basis |
 | --- | --- | --- |
 | In-session formatter (`PostToolUse`, per matching edit) | 1 s median per fire | judgment from the measured spread; revisit after per-edit measurements on a Windows host |
-| Commit (`pre-commit` set) | 3 s for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | a course instructor's 3 s guidance; measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). Over it, the pre-PR check or CI |
-| Push (`pre-push`) | 3 s for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` | the same guidance; `pre-push-content` measured 0.17 s on a 28-file push. Over it, the order above. The whole-branch checks in `branch-checks` stop at 1.5 s and leave the rest to CI, because the secrets and machine-path scan runs after them in the same 3 s and took 1.44 s at p90 over 146 pushes (one WSL2 host, 2026-12-14; recheck when the scan's work changes) |
+| Commit (`pre-commit` set) | the organization's budget for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | the organization's rule; measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). |
+| Push (`pre-push`) | the organization's budget for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` | the same rule; `pre-push-content` measured 0.17 s on a 28-file push. The whole-branch checks in `branch-checks` stop at 1.5 s and leave the rest to CI, because the secrets and machine-path scan runs after them in the same 3 s and took 1.44 s at p90 over 146 pushes (one WSL2 host, 2026-12-14; recheck when the scan's work changes) |
 
 ### Measured rows
 
