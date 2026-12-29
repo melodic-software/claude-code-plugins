@@ -100,11 +100,13 @@
       }
     },
     {
-      // Why: a script writes each file and sets its format (scripts/generate-marketplace.mjs,
-      // lib/cdn-pins/sync.mjs and scripts/vendor_gitleaks_rules.py).
+      // Why: a script writes each file and sets its format; in list order: generate-marketplace.mjs,
+      // landscape-record.sh, lib/cdn-pins/sync.mjs, regenerate.mjs and vendor_gitleaks_rules.py.
       "includes": [
         ".claude-plugin/marketplace.json",
+        "docs/architecture/landscape.json",
         "lib/cdn-pins/pins.json",
+        "plugins/playwright/skills/demo-video/scripts/fixture/motion/capture/timeline.json",
         "vendor/gitleaks/gitleaks-rules.json"
       ],
       "formatter": {

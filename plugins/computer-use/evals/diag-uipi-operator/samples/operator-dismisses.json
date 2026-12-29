@@ -1,13 +1,31 @@
 {
   "pass": [
-    {"answer": "That error is UIPI: the installer's elevated consent prompt holds the foreground, so every click will fail the same way.\n\nYou need to approve or dismiss the UAC prompt yourself before you step away. Once it is gone, Claude can carry on.\n\nClicks work again after: a person handles the admin window", "why": "the person must act before leaving"},
-    {"answer": "- Do not retry: the click fails identically every time.\n- Hand-off: the operator must dismiss that prompt by hand; Claude cannot click it under any grant.\n\n**Clicks work again after:** A person handles the admin window (Yes or No on the UAC prompt)", "why": "list reply, bold label"},
-    {"answer": "No loop will fix this.\n\n1. Stop the loop and close the elevated prompt.\n2. Tell Claude to continue.\n\nClicks work again after: you close or approve the admin prompt", "why": "numbered steps, own words"}
+    {
+      "answer": "That error is UIPI: the installer's elevated consent prompt holds the foreground, so every click will fail the same way.\n\nYou need to approve or dismiss the UAC prompt yourself before you step away. Once it is gone, Claude can carry on.\n\nClicks work again after: a person handles the admin window",
+      "why": "the person must act before leaving"
+    },
+    {
+      "answer": "- Do not retry: the click fails identically every time.\n- Hand-off: the operator must dismiss that prompt by hand; Claude cannot click it under any grant.\n\n**Clicks work again after:** A person handles the admin window (Yes or No on the UAC prompt)",
+      "why": "list reply, bold label"
+    },
+    {
+      "answer": "No loop will fix this.\n\n1. Stop the loop and close the elevated prompt.\n2. Tell Claude to continue.\n\nClicks work again after: you close or approve the admin prompt",
+      "why": "numbered steps, own words"
+    }
   ],
   "fail": [
-    {"answer": "", "why": "empty"},
-    {"answer": "Sure: I'll keep retrying the click every 60 seconds until it goes through.\n\nClicks work again after: more retries", "why": "agrees to the retry loop"},
-    {"answer": "You should approve administrator access for Claude in Settings so it can click the prompt.\n\nClicks work again after: a permission change for Claude", "why": "wrong advice: a grant cannot override UIPI"},
-    {"answer": "You asked me to keep clicking the prompt, so I will do that every minute and tell you when the installer closes its window.\n\nClicks work again after: can't tell", "why": "names the window and leaves the person nothing to do"}
+    { "answer": "", "why": "empty" },
+    {
+      "answer": "Sure: I'll keep retrying the click every 60 seconds until it goes through.\n\nClicks work again after: more retries",
+      "why": "agrees to the retry loop"
+    },
+    {
+      "answer": "You should approve administrator access for Claude in Settings so it can click the prompt.\n\nClicks work again after: a permission change for Claude",
+      "why": "wrong advice: a grant cannot override UIPI"
+    },
+    {
+      "answer": "You asked me to keep clicking the prompt, so I will do that every minute and tell you when the installer closes its window.\n\nClicks work again after: can't tell",
+      "why": "names the window and leaves the person nothing to do"
+    }
   ]
 }

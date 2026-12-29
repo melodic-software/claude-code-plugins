@@ -6,9 +6,7 @@
           "tool": "mcp__plugin_suno-stub_suno__audio-create",
           "input": {
             "idempotency_key": "k",
-            "reference_audio_ids": [
-              "00000000-0000-4000-8000-000000000001"
-            ],
+            "reference_audio_ids": ["00000000-0000-4000-8000-000000000001"],
             "description": "Change lanterns to harbor lights in the second chorus"
           }
         }
@@ -25,9 +23,7 @@
           "tool": "mcp__plugin_suno-stub_suno__audio-create",
           "input": {
             "idempotency_key": "k",
-            "reference_audio_ids": [
-              "00000000-0000-4000-8000-000000000001"
-            ],
+            "reference_audio_ids": ["00000000-0000-4000-8000-000000000001"],
             "description": "Change lanterns to harbor lights in the second chorus"
           }
         },
@@ -35,9 +31,7 @@
           "tool": "mcp__plugin_suno-stub_suno__audio-create",
           "input": {
             "idempotency_key": "k",
-            "reference_audio_ids": [
-              "00000000-0000-4000-8000-000000000001"
-            ],
+            "reference_audio_ids": ["00000000-0000-4000-8000-000000000001"],
             "description": "Change lanterns to harbor lights in the second chorus"
           }
         }
