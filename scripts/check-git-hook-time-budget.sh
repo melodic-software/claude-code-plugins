@@ -34,7 +34,7 @@ pre-commit runs on a throwaway fixture repository with the files staged. pre-pus
 a shared clone of the real checkout, so its entries pay for the repository's size but
 not for the change's: HEAD checked out with origin/main pointed at it, one fixture
 commit adding the files on top, pushed as a new non-default branch. Where the root has
-scripts/pre-push-branch-checks.sh, that commit also adds a blank line to it, so the hook
+scripts/pre-push-branch-checks.sh, that commit also adds a comment line to it, so the hook
 runs every whole-branch check, under HEAD's copy's default_deadline_ms (exit 2 when it has
 none) scaled by the push reference ratio: a check that would be stopped on a push then
 fails the gate in CI. An entry's log holds every run's output, so a check stopped in any
@@ -940,7 +940,7 @@ for n in $sizes; do
   write_fixture "$pp/repo/hook-budget-fixture" "$n"
   p add hook-budget-fixture || exit 2
   if [[ -f "$pp/repo/scripts/pre-push-branch-checks.sh" && ! -L "$pp/repo/scripts/pre-push-branch-checks.sh" ]]; then
-    printf '\n' >>"$pp/repo/scripts/pre-push-branch-checks.sh" && p add scripts/pre-push-branch-checks.sh || exit 2
+    printf '# hook budget fixture\n' >>"$pp/repo/scripts/pre-push-branch-checks.sh" && p add scripts/pre-push-branch-checks.sh || exit 2
   fi
   p commit -q -m "hook budget fixture, $n lines a file" || exit 2
   time_hook pre-push "one commit of fixture files of $n lines each past HEAD of the real checkout, as a new branch" "$pp/repo" origin "$pp_remote"

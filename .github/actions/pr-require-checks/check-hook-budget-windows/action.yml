@@ -86,6 +86,10 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/download-standards@main
     with:
       ref: ${{ env.STANDARDS_COMMIT || 'main' }}
+  - name: Install gh-preflight for the pre-push hook
+    env: { GH_TOKEN: '${{ github.token }}' }
+    shell: bash
+    run: gh extension install melodic-software/gh-preflight
   - name: Verify every git hook stays within its time budget on Windows
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
