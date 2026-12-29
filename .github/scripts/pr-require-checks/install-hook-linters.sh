@@ -12,6 +12,10 @@ SQRUFF_WINDOWS_VERSION="0.45.0"
 SQRUFF_WINDOWS_AMD64_SHA256="19700c9ca083354080b998287db06a067a44aea884361e7779f16be23d20fc37"
 # Why: ci-workflows has no gdtoolkit pin yet.
 GDTOOLKIT_VERSION="4.8.0"
+GH_PREFLIGHT_VERSION="0.12.0"
+GH_PREFLIGHT_LINUX_AMD64_SHA256="8ab7e6ed215998b6e3c7c1399dbaacd7c63bdf930925ad3324e62eae413ecc21"
+GH_PREFLIGHT_LINUX_ARM64_SHA256="b2593cc0bb01130220aa95a0ba365de397509abd2b52eff983e80183e9dee099"
+GH_PREFLIGHT_WINDOWS_AMD64_SHA256="6fcfe96f70aa5844ba4f0176d634fb172d48a9d4b3e72217895dbc04545751cb"
 
 read_pin() {
   local tool=$1 file=$2 expression=$3 version
@@ -69,6 +73,18 @@ install_sqruff() {
     URL_ARM64="$release-aarch64-musl.tar.gz" SHA256_ARM64="$sha256_arm64" \
     BIN=sqruff ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"
   require_version "${RUNNER_TEMP:?RUNNER_TEMP is required}/ci-workflows/bin/sqruff" "$version"
+}
+
+install_gh_preflight() {
+  local releases="https://github.com/melodic-software/gh-preflight/releases/download/v$GH_PREFLIGHT_VERSION"
+  if [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]]; then
+    URL="$releases/windows-amd64.exe" SHA256="$GH_PREFLIGHT_WINDOWS_AMD64_SHA256" \
+      BIN=gh-preflight.exe bash "$actions/_shared/install-release.sh"
+    return
+  fi
+  URL="$releases/linux-amd64" SHA256="$GH_PREFLIGHT_LINUX_AMD64_SHA256" \
+    URL_ARM64="$releases/linux-arm64" SHA256_ARM64="$GH_PREFLIGHT_LINUX_ARM64_SHA256" \
+    BIN=gh-preflight bash "$actions/_shared/install-release.sh"
 }
 
 install_windows_release() {
@@ -130,6 +146,7 @@ for tool in "$@"; do
       ;;
     gdtoolkit) install_wheel gdformat "$tool" "$GDTOOLKIT_VERSION" ;;
     sqruff) install_sqruff ;;
+    gh-preflight) install_gh_preflight ;;
     hadolint)
       if [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]]; then
         version="$(read_pin hadolint "$analysis/install-hadolint.sh" 's/^version="\(.*\)"$/\1/p')"
