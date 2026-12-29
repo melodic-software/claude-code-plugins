@@ -150,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        standards: [c7a760eddd0dc84ba9765d9b91c4f3f4ee6adc81, 2760ca214d3c15c9dfbe9f6dc8c79264958f425f, 2cad1946a5e57f255d3bc93133b61afb564eef32]
+        standards: [2760ca214d3c15c9dfbe9f6dc8c79264958f425f, be93512786460717e110aeecf5d62277b262c880]
         round: [1, 2]
     env:
       STANDARDS_COMMIT: ${{ matrix.standards }}
