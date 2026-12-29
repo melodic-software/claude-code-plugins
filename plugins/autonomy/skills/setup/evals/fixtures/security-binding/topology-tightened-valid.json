@@ -8,9 +8,7 @@
         "substrate": "egress-denied-container-pool",
         "substrate_class": "container",
         "host_interop": "none",
-        "component_reachable_hosts": [
-          "example.com"
-        ],
+        "component_reachable_hosts": ["example.com"],
         "probe_evidence": "probe-transcripts/ci-pool-a-l2.json",
         "runtime_markers": {
           "runner-pool": "ci-pool-a",
@@ -61,37 +59,22 @@
           "name": "reviewer-a",
           "role": "checker",
           "distinct_model_from": "author",
-          "distinct_vendor_from": [
-            "reviewer-b",
-            "reviewer-c"
-          ],
+          "distinct_vendor_from": ["reviewer-b", "reviewer-c"],
           "min_context_tokens": 200000
         },
         {
           "name": "reviewer-b",
           "role": "checker",
-          "distinct_model_from": [
-            "author",
-            "reviewer-a"
-          ],
-          "distinct_vendor_from": [
-            "reviewer-c"
-          ],
-          "requires_modality": [
-            "text"
-          ]
+          "distinct_model_from": ["author", "reviewer-a"],
+          "distinct_vendor_from": ["reviewer-c"],
+          "requires_modality": ["text"]
         },
         {
           "name": "reviewer-c",
           "role": "cross_vendor_checker",
           "distinct_vendor_from": "author",
-          "distinct_model_from": [
-            "reviewer-a",
-            "reviewer-b"
-          ],
-          "requires_feature": [
-            "structured-output"
-          ]
+          "distinct_model_from": ["reviewer-a", "reviewer-b"],
+          "requires_feature": ["structured-output"]
         }
       ]
     }
