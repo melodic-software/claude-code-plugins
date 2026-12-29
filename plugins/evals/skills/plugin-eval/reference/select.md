@@ -20,6 +20,12 @@ re-wrapped or not. Frontmatter lines, fenced code, code spans, straight or curly
 since a reader can copy or run them. A literal that wraps over lines protects each of its lines; an
 all-capitals or capitalized name in plain text reads as a word, so check that edit by eye. Case files under the plugin's eval directory keep the rules above.
 
+A layout-only edit of a `.json` file runs nothing: the file is strict JSON before and after the edit,
+and the two differ only in whitespace outside strings. A changed value, key order, repeated key,
+number or string spelling, comment, byte order mark, and an added, deleted or renamed file keep the
+rules above. The rule compares the data, not what reads it: when a script or grader depends on the
+line breaks of the file (`grep`, a patch, a line number in the expected answer), run the case yourself.
+
 A comment-line deletion runs nothing anywhere: a hunk or eval case file whose only difference
 deletes lines a comment fills in a code, YAML or shell file
 (`#` in YAML, shell, Python, TOML and PowerShell; `//` and `/* */` in JS, TS, JSONC,
