@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+unset STANDARDS_DIR
 
 hook_budget_fixture::write() {
   local folder="$1/info/lefthook-remotes/standards-main/components/check-defaults"

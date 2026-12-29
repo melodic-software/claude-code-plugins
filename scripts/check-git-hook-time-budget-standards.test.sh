@@ -62,13 +62,13 @@ else
 fi
 mkdir -p "$TMP/failing-cygpath" "$TMP/gate-tmp" "$TMP/caller-clone"
 printf '%s\n' '#!/bin/sh' 'echo MINGW64_NT-10.0' >"$TMP/failing-cygpath/uname"
-printf '%s\n' '#!/bin/sh' 'exit 1' >"$TMP/failing-cygpath/cygpath"
+printf '%s\n' '#!/bin/sh' ': >"$0.called"' 'exit 1' >"$TMP/failing-cygpath/cygpath"
 chmod +x "$TMP/failing-cygpath/"*
 g "$TMP/caller-clone" init -q
 cp "$TMP/caller-clone/.git/config" "$TMP/caller-config"
-out="$(cd "$TMP/caller-clone" && PATH="$TMP/failing-cygpath:$PATH" TMPDIR="$TMP/gate-tmp" STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 2>&1)"
+out="$(cd "$TMP/caller-clone" && PATH="$TMP/failing-cygpath:$PATH" TMPDIR="$TMP/gate-tmp" STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
 rc=$?
-if ((rc == 2)) && cmp -s "$TMP/caller-config" "$TMP/caller-clone/.git/config" && [[ -z "$(ls -A "$TMP/gate-tmp")" ]]; then
+if ((rc == 2)) && [[ -e "$TMP/failing-cygpath/cygpath.called" ]] && cmp -s "$TMP/caller-config" "$TMP/caller-clone/.git/config" && [[ -z "$(ls -A "$TMP/gate-tmp")" ]]; then
   ok "a failed Windows path conversion stops the gate before it writes to the caller's clone, and leaves no temporary directory"
 else
   fail "a failed cygpath should exit 2 with the caller's git config unchanged (rc=$rc, left: $(ls -A "$TMP/gate-tmp"), config: $(cat "$TMP/caller-clone/.git/config")): $out"
