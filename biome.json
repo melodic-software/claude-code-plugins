@@ -80,6 +80,10 @@
     },
     {
       "includes": [
+        ".claude-plugin/marketplace.json",
+        ".performance/ratchets.json",
+        "lib/cdn-pins/pins.json",
+        "vendor/gitleaks/gitleaks-rules.json",
         "plugins/*/skills/*/vendor/**",
         "plugins/*/workflows/*.js",
         "plugins/planning/shared/web/web-vitals.attribution.iife.js",
