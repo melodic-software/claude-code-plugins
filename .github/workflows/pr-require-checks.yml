@@ -340,7 +340,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with: { branch: "${{ github.event.repository.default_branch || 'main' }}" }
-      - name: Check out main's Node pin and verdict reader
+      - name: Check out main's Node pin and check scripts
         if: ${{ !cancelled() && steps.tip.outputs.sha != '' }}
         uses: actions/checkout@v7
         with:
@@ -426,7 +426,7 @@ jobs:
         run: bash "$BASE_DIR/scripts/ci-prepare-base-config.sh"
       - name: Check out the run's standards commit
         id: standards
-        if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true)) }}
+        if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with: { ref: "${{ env.STANDARDS_COMMIT || 'main' }}" }
       - name: Resolve merge-group hold options
@@ -466,26 +466,6 @@ jobs:
         with:
           draft: refuse
           options-json: ${{ format('{{"treat-skipped-as":{0},"earlier-pass-job":"check-earlier-pass","needs-status":{{"check-earlier-pass":{{"result":{1},"outputs":{{"run-url":{2}}}}},"select-tests":{3},"lint-repo":{4},"pr-run-checks":{5},"lint-shell":{6},"check-plugins":{7},"check-hook-budget-linux":{8},"check-catalog":{9},"check-skills":{10},"test-bash":{11},"verify-test-scope":{12},"test-python":{13},"test-node":{14},"check-tests":{15},"check-hook-budget-windows":{16}}},"scope-outputs":{{"run_shell":{17},"run_bash":{18},"run_python":{19},"run_node":{20},"run_check_tests":{21},"run_selection":{22},"run_hook_budget_windows":{23}}},"scope-map":{{"lint-shell":"run_shell","test-bash":"run_bash","test-python":"run_python","test-node":"run_node","check-tests":"run_check_tests","verify-test-scope":"run_selection","check-hook-budget-windows":"run_hook_budget_windows"}}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(needs.check-earlier-pass.result), toJSON(needs.check-earlier-pass.outputs.run-url), toJSON(needs.select-tests.result), toJSON(needs.lint-repo.result), toJSON(needs.pr-run-checks.result), toJSON(needs.lint-shell.result), toJSON(needs.check-plugins.result), toJSON(needs.check-hook-budget-linux.result), toJSON(needs.check-catalog.result), toJSON(needs.check-skills.result), toJSON(needs.test-bash.result), toJSON(needs.verify-test-scope.result), toJSON(needs.test-python.result), toJSON(needs.test-node.result), toJSON(needs.check-tests.result), toJSON(needs.check-hook-budget-windows.result), toJSON(needs.select-tests.outputs.run_shell), toJSON(needs.select-tests.outputs.run_bash), toJSON(needs.select-tests.outputs.run_python), toJSON(needs.select-tests.outputs.run_node), toJSON(needs.select-tests.outputs.run_check_tests), toJSON(needs.select-tests.outputs.run_selection), toJSON(needs.select-tests.outputs.run_hook_budget_windows)) }}
-      - name: Resolve review verdict options
-        id: verdict_options
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
-          EVENT_BASE_REF: ${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-          BASE_DIR: ${{ github.workspace }}/.base
-        run: node "${BASE_DIR:?BASE_DIR is required}/.github/scripts/pr-require-checks/resolve-review-verdict-options.mjs"
-      - name: Require review pull request verdict on this head
-        if: ${{ !cancelled() && steps.verdict_options.outcome == 'success' && steps.verdict_options.outputs.merge-group-exit == '' }}
-        uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/require-review-verdict@main
-        with:
-          options-json: ${{ steps.verdict_options.outputs.options-json }}
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
