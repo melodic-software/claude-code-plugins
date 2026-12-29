@@ -12,9 +12,10 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.repo.id == github.repository_id &&
-      !github.event.pull_request.draft &&
+      github.event.pull_request.draft == false &&
       !startsWith(github.event.pull_request.head.ref, 'gh-readonly-queue/') &&
-      github.event.review.state == 'changes_requested'
+      github.event.review.state == 'changes_requested' &&
+      vars.WORKFLOWS_DISABLED != 'true'
     concurrency:
       group: on-review-signal-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false

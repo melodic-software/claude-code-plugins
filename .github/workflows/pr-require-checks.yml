@@ -11,7 +11,7 @@ env: { BABYSIT_VERIFY_LEGACY_FAILS: '${{ github.workspace }}/.base/.github/verif
 jobs:
   clean-merge-group-zombies:
     name: Clean Merge Group Zombies
-    if: github.event_name == 'merge_group'
+    if: ${{ github.event_name == 'merge_group' && vars.WORKFLOWS_DISABLED != 'true' }}
     continue-on-error: true
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 3
@@ -21,7 +21,7 @@ jobs:
       - uses: $/.github/actions/pr-require-checks/clean-merge-group-zombies
   check-earlier-pass:
     name: Check Earlier Pass
-    if: ${{ vars.QUEUE_REUSE_ENABLED == 'true' && github.event_name == 'merge_group' }}
+    if: ${{ vars.QUEUE_REUSE_ENABLED == 'true' && github.event_name == 'merge_group' && vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 3
     cache-mode: none
@@ -33,7 +33,7 @@ jobs:
   select-tests:
     name: Select Tests
     needs: [check-earlier-pass]
-    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' }}
+    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     permissions: { contents: read, pull-requests: read, statuses: read }
@@ -68,7 +68,7 @@ jobs:
   pr-run-checks:
     name: PR Run Checks
     needs: [check-earlier-pass]
-    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' && github.event.pull_request.draft != true && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     permissions: { contents: read, pull-requests: read }
     uses: $/.github/workflows/_pr-run-checks.yml
   lint-shell:

@@ -17,7 +17,7 @@ defaults: { run: { shell: bash } }
 jobs:
   check-latest-release:
     name: Check Latest Release
-    if: github.ref == 'refs/heads/main'
+    if: ${{ github.ref == 'refs/heads/main' && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 2
     cache-mode: none

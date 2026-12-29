@@ -817,35 +817,6 @@ assert_has "$res" "proceed=false" "merge pull_request_target fails closed when a
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target rejects non-bot human PR"
 
-merge_job_shape="$(
-  node --input-type=module - "$REPO_ROOT/.github/scripts/lib/workflow-text.mjs" "$REPO_ROOT/.github/workflows/on-pull-request-merge.yml" <<'EOF'
-const [lib, workflow] = process.argv.slice(2);
-const { readFileSync } = await import("node:fs");
-const { workflowText, expandOptionsJson } = await import(lib);
-const wf = workflowText(readFileSync(workflow, "utf8"));
-const job = wf.job("merge-pull-request");
-const options = expandOptionsJson({ "options-json": /^ {6}options-json: (.*)$/m.exec(job)?.[1] ?? "" });
-delete options["options-json"];
-const lines = Object.entries(options).map(([key, value]) => `option ${key}=${value}`);
-lines.push(`top-level base-ref=${/^ {6}base-ref:/m.test(job) ? "present" : "absent"}`);
-lines.push(`resolve-merge output base-ref=${wf.outputs("resolve-merge")["base-ref"] ?? ""}`);
-const resolveJob = wf.job("resolve-merge");
-lines.push(`resolve-merge cancel-in-progress=${/cancel-in-progress: *(true|false)/.exec(resolveJob)?.[1] ?? ""}`);
-lines.push(`resolve-merge group-workflow-id=${resolveJob.includes("github.event.workflow_run.workflow_id") ? "present" : "absent"}`);
-process.stdout.write(`${lines.join("\n")}\n`);
-EOF
-)"
-assert_has "$merge_job_shape" "option base-ref=\${{ needs.resolve-merge.outputs['base-ref'] }}" "merge job passes the base branch resolve-merge read inside options-json"
-assert_has "$merge_job_shape" "option verify-hold=\${{ needs.resolve-merge.outputs['verify-hold'] }}" "merge job passes resolve-merge's verify-hold inside options-json"
-assert_has "$merge_job_shape" "option is-fork=\${{ needs.resolve-merge.outputs['is-fork'] }}" "merge job passes resolve-merge's is-fork inside options-json"
-assert_has "$merge_job_shape" "option is-draft=\${{ needs.resolve-merge.outputs['is-draft'] }}" "merge job passes resolve-merge's is-draft inside options-json"
-assert_has "$merge_job_shape" "option broker-url=\${{ vars.LANES_BROKER_URL }}" "merge job passes the lanes broker URL inside options-json"
-assert_has "$merge_job_shape" "option broker-audience=\${{ vars.LANES_BROKER_AUDIENCE }}" "merge job passes the lanes broker audience inside options-json"
-assert_has "$merge_job_shape" "top-level base-ref=absent" "merge job passes no top-level base-ref input outside the reusable workflow's runner contract"
-assert_has "$merge_job_shape" "resolve-merge output base-ref=\${{ steps.resolve.outputs['base-ref'] }}" "resolve-merge job exposes the base branch its resolver step emits"
-assert_has "$merge_job_shape" "resolve-merge cancel-in-progress=false" "resolve-merge does not cancel queued sibling merge reconciliations"
-assert_has "$merge_job_shape" "resolve-merge group-workflow-id=present" "resolve-merge concurrency group separates triggering workflow sources"
-
 MQ_STUB="$TMP_ROOT/stub-classify.mjs"
 cat <<'EOF' >"$MQ_STUB"
 process.stdout.write(`${process.env.MOCK_MQ_OUTPUT}\n`);

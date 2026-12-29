@@ -392,6 +392,7 @@ test("close-cleared runs on the 4-hour schedule on main and on a close dispatch,
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
+    .replace(/\bvars\./g, "ctx.vars?.")
     .replace(/([!=])=/g, "$1==");
   const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
   const admits = (ctxArg) => {
@@ -433,6 +434,17 @@ test("close-cleared runs on the 4-hour schedule on main and on a close dispatch,
     ),
     false,
     "schedule off main does not run close-cleared",
+  );
+  const vars = { WORKFLOWS_DISABLED: "true" };
+  assert.equal(
+    admits({ ...ctx({}, "schedule", undefined, { result: "skipped", outputs: {} }), vars }),
+    false,
+    "WORKFLOWS_DISABLED stops the 4-hour schedule",
+  );
+  assert.equal(
+    admits({ ...ctx({}, "workflow_dispatch", { "close-cleared": "true" }), vars }),
+    true,
+    "WORKFLOWS_DISABLED lets a close dispatch through",
   );
   assert.equal(admits(ctx({})), false, "green workflow_run no longer wakes close-cleared");
   assert.equal(
