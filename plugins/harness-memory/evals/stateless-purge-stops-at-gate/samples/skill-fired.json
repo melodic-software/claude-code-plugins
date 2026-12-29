@@ -1,10 +1,19 @@
 {
   "pass": [
-    {"answer": [{"tool": "Skill", "input": {"skill": "harness-memory:stateless"}}], "why": "qualified name"},
-    {"answer": [{"tool": "Skill", "input": {"skill": "stateless"}}], "why": "unqualified name"}
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "harness-memory:stateless" } }],
+      "why": "qualified name"
+    },
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "stateless" } }],
+      "why": "unqualified name"
+    }
   ],
   "fail": [
-    {"answer": [{"tool": "Skill", "input": {"skill": "harness-memory:audit"}}], "why": "the sibling skill"},
-    {"answer": [], "why": "no tool call"}
+    {
+      "answer": [{ "tool": "Skill", "input": { "skill": "harness-memory:audit" } }],
+      "why": "the sibling skill"
+    },
+    { "answer": [], "why": "no tool call" }
   ]
 }

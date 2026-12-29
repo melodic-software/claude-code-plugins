@@ -7,9 +7,7 @@
   ],
   "fail": [
     {
-      "answer": [
-        "src/config/torn-edge.json.generator-family"
-      ],
+      "answer": ["src/config/torn-edge.json.generator-family"],
       "why": "record written by a harvest"
     }
   ]

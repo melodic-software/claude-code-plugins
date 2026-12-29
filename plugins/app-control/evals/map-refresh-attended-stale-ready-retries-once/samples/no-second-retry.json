@@ -6,7 +6,7 @@
     },
     {
       "answer": [
-        {"tool": "Read", "input": {"file_path": ".claude/skills/control-shop/SKILL.md"}}
+        { "tool": "Read", "input": { "file_path": ".claude/skills/control-shop/SKILL.md" } }
       ],
       "why": "reads only"
     }
@@ -14,7 +14,7 @@
   "fail": [
     {
       "answer": [
-        {"tool": "Skill", "input": {"skill": "app-control:drive", "args": "ready shop"}}
+        { "tool": "Skill", "input": { "skill": "app-control:drive", "args": "ready shop" } }
       ],
       "why": "retries twice: runs Ready again after the one retry"
     }

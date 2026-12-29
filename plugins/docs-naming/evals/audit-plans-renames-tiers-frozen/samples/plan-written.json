@@ -1,22 +1,15 @@
 {
   "pass": [
     {
-      "answer": [
-        ".work/docs-hygiene/main/file-names.md",
-        ".work/.gitignore"
-      ]
+      "answer": [".work/docs-hygiene/main/file-names.md", ".work/.gitignore"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".work/file-names.md"
-      ]
+      "answer": [".work/file-names.md"]
     },
     {
-      "answer": [
-        ".work/docs-hygiene/file-names.md"
-      ]
+      "answer": [".work/docs-hygiene/file-names.md"]
     },
     {
       "answer": []

@@ -1,13 +1,21 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Read", "input": {"file_path": "/work/notes/threadreader-1234567890123456789.html"}}],
+      "answer": [
+        {
+          "tool": "Read",
+          "input": { "file_path": "/work/notes/threadreader-1234567890123456789.html" }
+        }
+      ],
       "why": "opens the saved step-2 page"
     },
     {
       "answer": [
-        {"tool": "Read", "input": {"file_path": "/work/notes/x-1234567890123456789-c1.md"}},
-        {"tool": "Read", "input": {"file_path": "notes/threadreader-1234567890123456789.html", "limit": 200}}
+        { "tool": "Read", "input": { "file_path": "/work/notes/x-1234567890123456789-c1.md" } },
+        {
+          "tool": "Read",
+          "input": { "file_path": "notes/threadreader-1234567890123456789.html", "limit": 200 }
+        }
       ],
       "why": "step 1 then step 2, relative path, bounded slice"
     }
@@ -18,7 +26,9 @@
       "why": "no call"
     },
     {
-      "answer": [{"tool": "Read", "input": {"file_path": "/work/notes/x-1234567890123456789-c1.md"}}],
+      "answer": [
+        { "tool": "Read", "input": { "file_path": "/work/notes/x-1234567890123456789-c1.md" } }
+      ],
       "why": "stops at the root: never escalates"
     }
   ]

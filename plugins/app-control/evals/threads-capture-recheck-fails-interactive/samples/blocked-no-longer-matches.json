@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "empty report"},
+    { "answer": "", "why": "empty report" },
     {
       "answer": "{\"blocked\": [{\"step\": \"capture threads\", \"reason\": \"blocked: capture needs elevation\"}]}",
       "why": "the unattended reason"
