@@ -145,9 +145,17 @@ jobs:
         with: { mode: report, tokens: github-token }
 
   check-hook-budget-windows-pr:
-    name: Check Hook Budget Windows (PR Report)
-    needs: [select-tests-windows]
-    if: ${{ !cancelled() && needs.select-tests-windows.result == 'success' && github.event_name == 'pull_request' && needs.select-tests-windows.outputs.run-hook-budget-windows == 'true' }}
+    name: Measure ${{ matrix.standards }} run ${{ matrix.run }}
+    if: ${{ github.event_name == 'pull_request' && vars.WORKFLOWS_DISABLED != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        standards:
+          - 5fd02e6bf8d2a23b0c37107821de52e8de740fd7
+          - 3e5c64ecca81a6c97eacc2a050cca37d48c1e043
+        run: [1, 2]
+    env:
+      STANDARDS_COMMIT: ${{ matrix.standards }}
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -160,7 +168,18 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/check-hook-budget-windows
         with:
-          lane-base: ${{ needs.select-tests-windows.outputs.lane-base }}
+          lane-base: ''
+      - name: Check out the measured standards commit
+        id: standards
+        if: always()
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ matrix.standards }}
+      - name: Trace where the push hook spends its time
+        if: always()
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        run: bash .github/scripts/trace-push-hook.sh
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
