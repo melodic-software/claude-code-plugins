@@ -527,7 +527,7 @@ gate's fixture and follow the order in [the rubric](#the-rubric), rule 3.
 | --- | --- | --- |
 | In-session formatter (`PostToolUse`, per matching edit) | 1 s median per fire | judgment from the measured spread; revisit after per-edit measurements on a Windows host |
 | Commit (`pre-commit` set) | the organization's budget for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | the organization's rule; measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). |
-| Push (`pre-push`) | the organization's budget for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` | the same rule; `pre-push-content` measured 0.17 s on a 28-file push. The whole-branch checks in `branch-checks` stop at 1.5 s and leave the rest to CI, because the secrets and machine-path scan runs after them in the same 3 s and took 1.44 s at p90 over 146 pushes (one WSL2 host, 2026-12-14; recheck when the scan's work changes) |
+| Push (`pre-push`) | the organization's budget for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` | the same rule; `pre-push-content` measured 0.17 s on a 28-file push. The whole-branch checks in `branch-checks` stop at 1.5 s and leave the rest to CI, because the secrets and machine-path scan runs after them within the same budget and took 1.44 s at p90 over 146 pushes (one WSL2 host, 2026-12-14; recheck when the scan's work changes) |
 
 ### Measured rows
 
