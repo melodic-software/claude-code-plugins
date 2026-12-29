@@ -495,13 +495,13 @@ if [[ -d "$ROOT/config" ]]; then
   mkdir -p "$fx/config"
   find "$ROOT/config" -maxdepth 1 -type f -exec cp {} "$fx/config/" \; 2>/dev/null
 fi
-for f in .editorconfig _typos.toml ruff.toml .ruff-standards.toml biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
+for f in .editorconfig _typos.toml ruff.toml .ruff-standards.toml biome.jsonc .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
   [[ -f "$ROOT/$f" ]] || continue
   cp "$ROOT/$f" "$fx/$f"
 done
 [[ -f "$fx/automation.json" ]] || echo '{ "checks": {} }' >"$fx/automation.json"
 [[ -f "$fx/ruff.toml" ]] || : >"$fx/ruff.toml"
-[[ -f "$fx/biome.json" ]] || echo '{}' >"$fx/biome.json"
+[[ -f "$fx/biome.jsonc" ]] || echo '{}' >"$fx/biome.jsonc"
 [[ -f "$fx/.markdownlint-cli2.jsonc" ]] || echo '{}' >"$fx/.markdownlint-cli2.jsonc"
 [[ -f "$fx/PSScriptAnalyzerSettings.psd1" ]] || cat >"$fx/PSScriptAnalyzerSettings.psd1" <<'EOF'
 @{

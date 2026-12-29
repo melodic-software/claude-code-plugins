@@ -59,6 +59,15 @@ else
   fail "commit-entry should find .ruff-standards.toml in the fixture: $out"
 fi
 
+r="$TMP/biome-config"
+make_root "$r" 'grep -q "\"vcs\"" biome.jsonc && [ ! -e biome.json ]' ':'
+echo '{ "vcs": { "enabled": false } }' >"$r/biome.jsonc"
+if out="$(gate --root "$r" --force --runs 1 2>&1)" && grep -qE '^  commit-entry +[0-9.]+ s .* exit 0$' <<<"$out"; then
+  ok "the fixture has the root's own Biome config"
+else
+  fail "commit-entry should find the root's biome.jsonc in the fixture, and no second config: $out"
+fi
+
 RECORD_RANGE='git diff --name-only "$(git symbolic-ref --short refs/remotes/origin/HEAD)...HEAD" | wc -l | tr -d " " >'"'$TMP/wide/rec/range'"
 r="$TMP/linked"
 make_root "$r" 'touch "${0%/*}/seen-through-link"' ':'
