@@ -251,7 +251,7 @@
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_supersede.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "gate"],
-  [".github/workflows/_resolve-unblock.yml", "gate"],
+  [".github/workflows/_resolve-unblock.yml", "enforcement"],
   [".github/workflows/on-red-main-recovery.yml", "gate"],
   [".github/workflows/_measure-skill-edit-pass.yml", "gate"],
   [".github/workflows/_resolve-merge.yml", "gate"],

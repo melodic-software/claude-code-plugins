@@ -192,12 +192,12 @@ test("the merge job passes what the resolver read, inside options-json only", ()
   for (const name of ["base-ref", "verify-hold", "is-fork", "is-draft"]) {
     assert.equal(options[name], `\${{ needs.resolve-merge.outputs['${name}'] }}`);
   }
-  assert.equal(options["broker-url"], "${{ vars.LANES_BROKER_URL }}");
-  assert.equal(options["broker-audience"], "${{ vars.LANES_BROKER_AUDIENCE }}");
+  assert.equal(options["broker-url"], `\${{ vars.LANES_BROKER_URL }}`);
+  assert.equal(options["broker-audience"], `\${{ vars.LANES_BROKER_AUDIENCE }}`);
   assert.doesNotMatch(job, /^ {6}base-ref:/m);
   assert.equal(
     RESOLVER.outputs("resolve-merge")["base-ref"],
-    "${{ steps.resolve.outputs['base-ref'] }}",
+    `\${{ steps.resolve.outputs['base-ref'] }}`,
   );
 });
 
