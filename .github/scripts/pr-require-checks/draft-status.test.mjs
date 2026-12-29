@@ -25,6 +25,13 @@ test("a draft starts no job", () => {
   }
 });
 
+test("CI Status fails when its run is cancelled, because GitHub takes a skipped check for a pass", () => {
+  const status = workflow.jobs["ci-status"];
+  const aggregate = status.steps.find(({ id }) => id === "report");
+  assert.match(status.if, /^\$\{\{ always\(\) && /u);
+  assert.equal(aggregate.if, "${{ always() }}");
+});
+
 test("CI Status keeps its name when it is skipped", () => {
   assert.equal(workflow.jobs["ci-status"].name, "CI Status");
 });
