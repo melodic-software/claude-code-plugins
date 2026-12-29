@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -27,6 +28,7 @@ ROUTING_HEADINGS = frozenset(
 HEADING_RENAME_TARGETS = ROUTING_HEADINGS | frozenset(["next", "related"])
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
 
+JSON_STRING_OR_GAP_RE = re.compile(r'("(?:[^"\\]|\\.)*")|[ \t\r\n]+')
 HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 SKILL_REF = r"(?<![\w/:.-])/?[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?![\w-])"
 SKILL_REF_RE = re.compile(SKILL_REF)
@@ -78,6 +80,27 @@ MEANING_FLIP_WORDS = frozenset(
         "won't",
     ]
 )
+
+
+def _refuse_constant(name: str) -> None:
+    raise ValueError(name)
+
+
+def _json_tokens(text: str) -> str | None:
+    if "\N{REPLACEMENT CHARACTER}" in text:
+        return None
+    try:
+        json.loads(text, parse_constant=_refuse_constant)
+    except (ValueError, RecursionError):
+        return None
+    return JSON_STRING_OR_GAP_RE.sub(lambda match: match.group(1) or "", text)
+
+
+def is_json_layout_change(old: str, new: str) -> bool:
+    if old == new:
+        return False
+    tokens = _json_tokens(old)
+    return tokens is not None and tokens == _json_tokens(new)
 
 
 def flips_meaning(word: str) -> bool:
