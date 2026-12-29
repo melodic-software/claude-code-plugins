@@ -114,6 +114,16 @@ pre_push_extra::find_standards_file() {
   return 1
 }
 
+pre_push_extra::read_hook_budget() {
+  local file=components/check-defaults/git-hook-budget.sh reader
+  reader="$(pre_push_extra::find_standards_file "$2" "$file")" || {
+    echo "${0##*/}: the time of this push's checks was not judged, because no standards checkout has $file, which reads the hook budget. Fix: lefthook install --force. Not a fix: a budget written in this script." >&2
+    return 1
+  }
+  # shellcheck source=/dev/null
+  . "$reader" && read_git_hook_budget_ms "$1"
+}
+
 pre_push_extra::sync_manifest_guard() {
   local root="$1"
   shift

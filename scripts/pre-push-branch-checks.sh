@@ -48,17 +48,6 @@ started="${EPOCHREALTIME:-}"
 parallel_started=""
 checks_ran=0
 
-read_hook_budget() {
-  local reader
-  reader="$(pre_push_extra::find_standards_file "$top" components/check-defaults/git-hook-budget.sh)" || {
-    echo "$self: the time of this push's checks was not judged, because no standards checkout has components/check-defaults/git-hook-budget.sh, which reads the hook budget. Fix: lefthook install --force. Not a fix: a budget written in this script." >&2
-    return 1
-  }
-  # shellcheck source=/dev/null
-  . "$reader" && read_git_hook_budget_ms budget_ms || return 1
-  budget_text="the ${budget_ms} ms hook budget"
-}
-
 since_ms() { echo $(((${EPOCHREALTIME//[!0-9]/} - ${1//[!0-9]/}) / 1000)); }
 
 # shellcheck disable=SC2329 # false-positive: run by the EXIT traps below
@@ -66,7 +55,10 @@ report_time() {
   ((checks_ran)) && [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
   local ms split=""
   ms="$(since_ms "$started")"
-  [[ -n "$budget_ms" ]] || read_hook_budget || return 0
+  if [[ -z "$budget_ms" ]]; then
+    pre_push_extra::read_hook_budget budget_ms "$top" || return 0
+    budget_text="the ${budget_ms} ms hook budget"
+  fi
   ((ms > budget_ms)) || return 0
   [[ -z "$parallel_started" ]] ||
     split=" (git state and fragment checks $((ms - $(since_ms "$parallel_started"))) ms, whole-branch checks $(since_ms "$parallel_started") ms)"
