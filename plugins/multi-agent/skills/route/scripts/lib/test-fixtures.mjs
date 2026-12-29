@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptsDir = dirname(dirname(fileURLToPath(import.meta.url)));
-export const DECIDE = join(scriptsDir, "vendor-decide");
+export const DECIDE = join(scriptsDir, "vendor-decide.mjs");
 export const FETCH_BOARDS = join(scriptsDir, "fetch-boards");
 export const PLUGIN_ROOT = join(scriptsDir, "..", "..", "..");
 export const BENCHMARKS = join(PLUGIN_ROOT, "reference", "benchmarks.json");
@@ -87,7 +87,7 @@ export function makeFixture(
     const recPath = join(dir, "records.json");
     writeFileSync(recPath, JSON.stringify(records, null, 2));
     args.push("--records", recPath);
-  } else if (records && records.__perSource) {
+  } else if (records?.__perSource) {
     for (const [sourceId, payload] of Object.entries(records.sources)) {
       const p = join(dir, `records-${sourceId}.json`);
       writeFileSync(p, JSON.stringify(payload, null, 2));

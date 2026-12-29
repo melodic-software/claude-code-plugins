@@ -12,7 +12,7 @@ export const DATE_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export const SAFE_FIELD_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 export function die(msg) {
-  process.stderr.write(`${path.basename(process.argv[1])}: ${msg}\n`);
+  process.stderr.write(`${path.parse(process.argv[1]).name}: ${msg}\n`);
   process.exit(2);
 }
 

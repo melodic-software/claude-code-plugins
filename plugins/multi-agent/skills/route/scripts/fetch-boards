@@ -227,9 +227,9 @@ while IFS=$'\t' read -r row_id row_link row_max_age _ row_expect; do
   if [[ "$page_state" == "read" && -n "$page_file" && -f "$page_file" ]]; then
     page_date="$(extract_page_date "$page_file")" || die "cannot read the page date of $page_file"
     page_date="${page_date%$'\r'}"
-    if [[ -f "$SCRIPT_DIR/parse-board" ]] && command -v node >/dev/null 2>&1; then
+    if [[ -f "$SCRIPT_DIR/parse-board.mjs" ]] && command -v node >/dev/null 2>&1; then
       cand_parsed="${page_file}.parsed.json"
-      if node "$SCRIPT_DIR/parse-board" --file "$page_file" --source-id "$row_id" --out "$cand_parsed" >/dev/null 2>&1 && [[ -s "$cand_parsed" ]]; then
+      if node "$SCRIPT_DIR/parse-board.mjs" --file "$page_file" --source-id "$row_id" --out "$cand_parsed" >/dev/null 2>&1 && [[ -s "$cand_parsed" ]]; then
         parsed_file="$cand_parsed"
         parse_status="$(jq -r '.status // "miss"' "$cand_parsed" 2>/dev/null || echo miss)"
         parse_status="${parse_status%$'\r'}"
@@ -238,7 +238,7 @@ while IFS=$'\t' read -r row_id row_link row_max_age _ row_expect; do
       fi
       if [[ "$parse_status" == "parsed" && -n "$MODELS" && -n "$TASK_TYPE" ]]; then
         cand_records="${page_file}.records.json"
-        vcmd=(node "$SCRIPT_DIR/parse-board" --file "$page_file" --source-id "$row_id" --models "$MODELS" --workload "$TASK_TYPE" --out "$cand_records")
+        vcmd=(node "$SCRIPT_DIR/parse-board.mjs" --file "$page_file" --source-id "$row_id" --models "$MODELS" --workload "$TASK_TYPE" --out "$cand_records")
         [[ -z "$page_date" ]] || vcmd+=(--page-date "$page_date")
         if "${vcmd[@]}" >/dev/null 2>&1 && [[ -s "$cand_records" ]]; then
           unmatched="$(jq -r '.unmatched // empty' "$cand_records" 2>/dev/null || true)"
