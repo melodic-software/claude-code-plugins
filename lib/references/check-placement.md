@@ -29,11 +29,12 @@ and what reaches the model.
    sessions alike. A Claude Code hook sees only Claude Code's own tool calls.
 3. **Which git hook:** rule 4 of the organization's
    [check placement](https://github.com/melodic-software/standards/blob/main/standards/engineering/check-placement.md#the-rules)
-   sets the budgets and the order to follow when a hook is over one. A check that ends up in CI
-   also runs in the pre-PR check (`/source-control:pull-request` runs it once per head before the
-   pull request opens). `pre-push` holds guardrails `pre-push-content`, the secrets and
-   machine-path scan of the pushed commits, whose failure cannot be undone once the commits reach
-   a public repository, plus this repository's `branch-checks` entry.
+   sets the budgets and the order to follow when a hook is over one. A check moved to CI also runs
+   in the pre-PR check (`/source-control:pull-request` runs it once per head before the pull
+   request opens), unless this document lists it as CI only. `pre-push` holds guardrails
+   `pre-push-content`, the secrets and machine-path scan of the pushed commits, whose failure
+   cannot be undone once the commits reach a public repository, plus this repository's
+   `branch-checks` entry.
 4. **Report-only findings never reach the model per edit.** A shipped hook must not send a
    report-only check's findings to the model on a per-edit `PostToolUse` event. A per-edit report fires on
    in-between states the model is about to change anyway, and it can lead the model to make
