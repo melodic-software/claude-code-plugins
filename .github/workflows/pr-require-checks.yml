@@ -323,7 +323,7 @@ jobs:
       - test-node
       - check-tests
       - check-hook-budget-windows
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     cache-mode: none

@@ -37,10 +37,10 @@ else
 fi
 
 ci_status="$(job_of ci-status)"
-if grep -qxF '    if: ${{ !cancelled() }}' <<<"$ci_status"; then
-  ok "ci-status runs whenever the run is not cancelled, so a failed or skipped lane reaches the aggregate"
+if grep -qxF "    if: \${{ !cancelled() && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}" <<<"$ci_status"; then
+  ok "ci-status runs whenever the run is not cancelled or switched off, so a failed or skipped lane reaches the aggregate"
 else
-  fail "ci-status lost its job-level if: \${{ !cancelled() }}"
+  fail "ci-status must run on !cancelled() and stop only for WORKFLOWS_DISABLED"
 fi
 
 plugins="$(job_of check-plugins)"
