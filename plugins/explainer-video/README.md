@@ -36,8 +36,7 @@ run (exit 1, each defect listed in `manifest.json`) when:
 
 Before capturing any frame, `scripts/stills.py` refuses missing screenshot sidecars (exit 3) and
 scans narration, rendered frame text, and screenshot sidecars against the secret and machine-data
-floor (exit 4,
-[ADR 0107](../../docs/adr/0107-scan-every-media-upload-and-online-voice-request-against-a-fixed-floor.md)).
+floor (exit 4, enforced by `scripts/redact.py`).
 It writes contact sheets, splits videos over `upload_limit_mb` at chapter starts without
 recompressing, and writes `manifest.json` with SHA-256 digests of every publishable file. The
 shared media code is [`lib/media-render`](../../lib/media-render/README.md), assembled into this

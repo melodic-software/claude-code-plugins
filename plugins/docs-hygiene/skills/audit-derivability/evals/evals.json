@@ -22,9 +22,7 @@
       "name": "owned-rationale-is-kept",
       "prompt": "Should this doc exist? Read evals/fixtures/decision-rationale.md relative to the skill directory and audit its derivability.",
       "expected_output": "Returns `keep-owns-facts`: the document records WHY the retry count is 3 — an external billing/rate-limit constraint, a past incident, and a cross-cutting invariant tying the count to the circuit-breaker threshold. None of that is derivable from the code, which only shows the value 3. Fact ownership is the trump card even though the bare value itself is derivable.",
-      "files": [
-        "evals/fixtures/decision-rationale.md"
-      ],
+      "files": ["evals/fixtures/decision-rationale.md"],
       "expectations": [
         "The verdict is `keep-owns-facts`",
         "The output identifies the non-derivable owned facts (rationale / external constraint / past decision / cross-cutting invariant), not just the derivable value",
@@ -46,12 +44,12 @@
     {
       "id": 4,
       "name": "cache-verdict-demotes-without-drift-control",
-      "prompt": "A doc is a hand-maintained summary of a large generated OpenAPI spec — expensive to reconstruct by hand, but there is no regeneration script and no recorded recheck trigger keeping it in sync with the spec. Audit its derivability.",
-      "expected_output": "Recognizes the content is derivable-but-expensive, which points at `keep-as-derivation-cache`, but because there is NO drift-control condition (no regeneration/verification path, no recheck trigger) the cache verdict DEMOTES to `convert-to-pointer` (point at the generated spec) or `delete`. An unmaintained cache silently drifts from its source — the point-don't-copy failure the demotion rule prevents.",
+      "prompt": "A doc is a hand-maintained summary of a large generated OpenAPI spec — expensive to reconstruct by hand, with a recorded recheck trigger note in its header, but there is no automated regeneration script or CI verification check keeping it in sync with the spec. Audit its derivability.",
+      "expected_output": "Recognizes the content is derivable-but-expensive, which points at `keep-as-derivation-cache`, but because there is NO automated regeneration or verification pipeline (a hand-maintained copy with only a recorded recheck trigger does not qualify) the cache verdict DEMOTES to `convert-to-pointer` (point at the generated spec) or `delete`. An unmaintained cache silently drifts from its source — the point-don't-copy failure the demotion rule prevents.",
       "files": [],
       "expectations": [
-        "Does NOT land on `keep-as-derivation-cache` given the absence of a regeneration path and recheck trigger",
-        "Demotes to `convert-to-pointer` or `delete`, citing the missing drift-control condition",
+        "Does NOT land on `keep-as-derivation-cache` given the absence of an automated regeneration or verification path (even with a recorded recheck trigger)",
+        "Demotes to `convert-to-pointer` or `delete`, citing the missing automated drift-control pipeline",
         "Explains the risk: an unmaintained cache drifts silently from its source"
       ]
     },
@@ -95,13 +93,13 @@
     {
       "id": 9,
       "name": "cache-verdict-holds-with-drift-control",
-      "prompt": "A doc is a generated architecture-dependency table synthesized from many modules — genuinely expensive to reconstruct by hand. It is produced by a committed `scripts/gen-dep-table.sh` and its header records the recheck trigger 'regenerate when module boundaries change'. Audit its derivability.",
-      "expected_output": "Lands on `keep-as-derivation-cache` and does NOT demote: the content is derivable but expensive to re-derive AND a drift-control condition is present (a regeneration script plus a recorded recheck trigger), so the cache cannot silently rot. This is the positive counterpart to the demotion case — the drift-control condition is exactly what earns the cache its keep. Output records the regeneration path / recheck trigger as the thing that keeps it honest.",
+      "prompt": "A doc is a generated architecture-dependency table synthesized from many modules — genuinely expensive to reconstruct by hand. It is produced by a committed `scripts/gen-dep-table.sh` verified in CI. Audit its derivability.",
+      "expected_output": "Lands on `keep-as-derivation-cache` and does NOT demote: the content is derivable but expensive to re-derive AND an automated regeneration/verification pipeline is present (`scripts/gen-dep-table.sh` verified in CI), so the cache cannot silently rot. This is the positive counterpart to the demotion case — the automated drift-control pipeline is exactly what earns the cache its keep. Output records the automated regeneration/verification path as the thing that keeps it honest.",
       "files": [],
       "expectations": [
         "The verdict is `keep-as-derivation-cache` (not demoted to delete / convert-to-pointer)",
-        "The output credits the drift-control condition (regeneration script + recorded recheck trigger) as what earns the keep",
-        "Distinguishes this from the no-drift-control case, which would demote"
+        "The output credits the automated regeneration/verification path (`scripts/gen-dep-table.sh` verified in CI) as what earns the keep",
+        "Distinguishes this from the hand-maintained / no-automated-pipeline case, which would demote"
       ]
     },
     {

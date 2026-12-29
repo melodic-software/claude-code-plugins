@@ -62,7 +62,9 @@ newest two or three records and follow them.
 On disagreement between them, follow the newest and say so, rather than averaging shapes into a
 record that matches nothing.
 
-Keep exactly: the metadata block form (front matter, a status line, a date line, or none), the status
-vocabulary in use, and the heading set. Never copy the length of existing records, which the
-[length rule](../skills/adr/actions/record.md#length) sets. Matching an external template is not the
-goal.
+Keep the heading set and any active convention metadata, but do not blindly copy legacy `Status:`,
+`Date:`, or `Supersedes:` headers when a template, directory README, lint, or CI check forbids or
+does not require status headers; flag legacy status/date headers for cleanup rather than
+replicating them. Never copy
+the length of existing records, which the [length rule](../skills/adr/actions/record.md#length)
+sets. Matching an external template is not the goal.

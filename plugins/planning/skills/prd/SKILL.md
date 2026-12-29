@@ -127,7 +127,7 @@ Before asking round 1, read [`context/qa-rounds.md`](context/qa-rounds.md) for f
 
 Derive `<topic-slug>` from the task description or `git branch --show-current` (kebab-case, ≤40 chars) and write to `<memory_dir>/<topic-slug>/PRD.md` (default `.work/`), never committed ([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)). When a PRD.md already exists for the topic, never silently overwrite it: offer resume, revise, or start fresh as Step 2 defines them.
 
-Before drafting, writing, or locking `PRD.md`, read [`context/persist.md`](context/persist.md) for exact frontmatter, the nine required sections + Tier-3 additions, `Source map: #<n>` passthrough, quality-prompt depth and `target assumed` rules, durability and conciseness rules, the `docs/out-of-scope/` rejected-concept ledger graduation edge (when the repo keeps one), and the optional HTML pitch view.
+Before drafting, writing, or locking `PRD.md`, read [`context/persist.md`](context/persist.md) for exact frontmatter, the nine required sections + Tier-3 additions, `Source map: #<n>` passthrough, quality-prompt depth and `target assumed` rules, durability and conciseness rules, the `docs/out-of-scope/` rejected-concept ledger graduation edge (strictly opt-in only when the repo already keeps one; never create the directory), and the optional HTML pitch view.
 
 ### Step 6. Hand off
 
@@ -156,7 +156,7 @@ When invoked with `review`, read [`context/review.md`](context/review.md) and ev
 - **Does not run exploration or research**. Step 2's survey is a fast grounding pass. If product framing requires deep external research (competitive analysis, market data), pause the PRD and recommend the research capability first
 - **Does not gate other skills**. Engineering-internal tasks skip `/planning:prd`; product features can skip it if intent is already locked elsewhere (roadmap doc, recent ADR, prior PRD)
 - **Does not adversarially attack the user's product idea**. Surface obvious product risk once in the *risks* section and continue. Pushback belongs in product review, not PRD authoring
-- **Does not write code, run tests, or modify anything outside the topic's memory slice**, apart from pasting the locked PRD into the pull request body or linked issue, creating or appending a `docs/out-of-scope/<concept>.md` file in the consuming repo's rejected-concept ledger (Non-goals graduation edge), and Step 5's plugin-data pitch view. Every link written to the tracker (that paste, a comment) is the item's title linked to its absolute URL, never a bare `#<n>`, so it resolves from any page that quotes it
+- **Does not write code, run tests, or modify anything outside the topic's memory slice**, apart from pasting the locked PRD into the pull request body or linked issue, creating or appending a `docs/out-of-scope/<concept>.md` file only when the consuming repo already keeps a rejected-concept ledger (Non-goals graduation edge; never create the directory), and Step 5's plugin-data pitch view. Every link written to the tracker (that paste, a comment) is the item's title linked to its absolute URL, never a bare `#<n>`, so it resolves from any page that quotes it
 - **Does not export Gherkin**. Nothing here emits `.feature` files or `Given`/`When`/`Then` scenarios; the EARS tags are a bracketed prefix vocabulary on a plain bullet, not a step grammar. A Gherkin export is a separate slice against a separate contract
 
 ## Composition with other skills

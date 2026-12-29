@@ -31,7 +31,7 @@ action's input. Any other first token is decision text for `record`, the default
 
 | Action | Writes | When | Read |
 |---|---|---|---|
-| `record` *(default)* | one new record, or one rewritten after a yes; a retirement and its edits after a yes | A decision was made over a weighed alternative, or changes one on record | [actions/record.md](actions/record.md) |
+| `record` *(default)* | one new record after explicit owner confirmation (Tier 3), or one rewritten after a yes; a retirement and its edits after a yes | A decision was made over a weighed alternative, or changes one on record | [actions/record.md](actions/record.md) |
 | `audit` | nothing | Which records the code, a later decision or the admission test no longer backs, or whose text is stale ('are our ADRs still current') | [actions/audit.md](actions/audit.md) |
 | `prune` | only the retirements and rewrites the person accepts | Remove or rewrite records that no longer earn their place ('prune our ADRs', 'prune the ADRs') | [actions/prune.md](actions/prune.md) |
 
@@ -42,7 +42,8 @@ are accepted only after `audit` or `prune`; the default stays this repository.
 ## Purpose
 
 Own the repository's architecture decision records: write one into whatever ADR convention the
-repository already has, check the existing ones, and retire those that no longer hold. The
+repository already has (only after explicit owner confirmation, Tier 3), check the existing ones,
+and retire those that no longer hold. The
 convention is discovered and followed, never prescribed: this skill owns discovery, the next
 identifier, the record shape, the single write, and each record's
 [life cycle](actions/record.md#life-cycle). Where no convention exists it
@@ -96,7 +97,10 @@ and offer the repository's own observed shape, or the bundled template, instead.
 
 - **Index generation.** README tables, `index.md`, or any catalog of records
 - **Status lifecycle** beyond what the convention already defines, except the superseded status
-  `record` Step 3 sets under `adr_retirement: supersede`; no status or supersedes fields are added
+  `record` Step 3 sets under `adr_retirement: supersede`; never add or copy legacy `Status:`,
+  `Date:`, or `Supersedes:` headers when no template, directory README, lint, or CI check requires
+  them (see [`adr-discovery.md`](../../reference/adr-discovery.md#inference-shape); flag legacy
+  headers for cleanup instead)
 - **Migrating existing records** to a different template or numbering scheme
 - **Imposing a convention** on a repository that has none: the default template is recommended,
   and nothing is written until the human chooses

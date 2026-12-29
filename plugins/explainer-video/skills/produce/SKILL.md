@@ -125,9 +125,7 @@ bundle or beside the markdown record they explain
 ## What every render checks
 
 - **Scan before render:** narration, rendered frame text, and screenshot sidecars pass the
-  secret and machine-data scan
-  ([ADR 0107](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0107-scan-every-media-upload-and-online-voice-request-against-a-fixed-floor.md))
-  before any frame is captured.
+  secret and machine-data scan (`${CLAUDE_PLUGIN_ROOT}/scripts/redact.py`) before any frame is captured.
 - **Fit, reading minimum, and visual fidelity:** each 3840x2160 frame is fit-checked in Chromium,
   held for at least its reading minimum (at least 3 seconds), and verified against its source PNG
   above the 24% caption band (luma SSIM >= `frames.min_luma_ssim` in

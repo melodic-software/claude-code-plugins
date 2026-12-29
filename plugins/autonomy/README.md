@@ -5,9 +5,12 @@ AI-adoption-ladder contract set: it ships the tool-agnostic contracts an adoptin
 its own repositories, tools, and policies, plus a guided-setup skill that discovers the org's
 state and records that binding.
 
-**Out of scope:** signed agent-run artifact attestation (SLSA-style proof of which prompts and
-skills produced a commit); see
-[`docs/out-of-scope/agent-run-artifact-attestation.md`](../../docs/out-of-scope/agent-run-artifact-attestation.md).
+**Out of scope:** signed agent-run artifact attestation (SLSA / in-toto / Sigstore proof of which
+instructions, review prompts, workflows, and runs produced a commit). Defining and verifying a
+custom build predicate (`actions/attest`, `gh attestation verify --predicate-type`) is CI/CD
+supply-chain product work, not agent tooling; return accounting attests human effort and
+counterfactual only. Revisit only if a maintainer funds a predicate design or an upstream vetted
+in-toto predicate for AI-agent runs lands.
 
 ## Install
 

@@ -45,7 +45,7 @@ Each tier's template in [`templates.md`](templates.md) sets which quality prompt
 
 **Written for a product owner who scans.** Each section opens with its point and carries no more words than the meaning needs: invoke `/writing:be-concise` (if enabled) via the Skill tool, else apply it inline. The nine required sections, the tier's depth, and every metric, threshold and open question stay.
 
-**Non-goals graduation edge.** When the consuming repo keeps a rejected-concept ledger (`docs/out-of-scope/`, one file per concept), record there each non-goal the user confirms as permanently rejected (not a deferral), once the PRD locks: create `docs/out-of-scope/<concept>.md` on its first rejection, or re-read the existing concept file and append a line to its "Prior requests" log when it resurfaces, never rewriting the file, so the ledger answers later proposals instead of relitigating them. With no ledger, the plain Non-goals list suffices.
+**Non-goals graduation edge.** Strictly opt-in: only when the consuming repo already keeps a rejected-concept ledger (`docs/out-of-scope/`, one file per concept; never create the directory), record there each non-goal the user confirms as permanently rejected (not a deferral), once the PRD locks: create `docs/out-of-scope/<concept>.md` on its first rejection, or re-read the existing concept file and append a line to its "Prior requests" log when it resurfaces, never rewriting the file, so the ledger answers later proposals instead of relitigating them. With no ledger, the plain Non-goals list suffices.
 
 Test seams (where, and at how few, the feature is tested) are not a PRD concern: `/planning:design` sketches them and `/planning:plan`'s Test strategy sets them.
 

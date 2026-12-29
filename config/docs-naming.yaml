@@ -52,10 +52,5 @@ sweep_exclude:
   - "plugins/education/skills/teach/**"
   - "plugins/domain-driven-design/skills/ubiquitous-language/**"
 sweep_exclude_sites: []
-generated:
-  - path: "docs/architecture/landscape.json"
-    regenerate: "bash plugins/architecture/skills/map-landscape/scripts/landscape-record.sh --source 'current repository plus reference graph' --remote 'not used' --edges-from . . > docs/architecture/landscape.json"
-    churn:
-      - "generated_on"
-      - "repositories[].last_touched"
+generated: []
 redirect_map: null

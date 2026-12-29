@@ -178,6 +178,4 @@ human-attested fields.
 
 This convention attests **return**: two human fields at the task boundary. It does not sign
 which instructions, review prompts, workflows, or runs produced a commit, and no plugin or leaf
-under `autonomy` takes that on. The full decision record is
-`docs/out-of-scope/agent-run-artifact-attestation.md` in the marketplace source tree, which an
-installed plugin does not ship.
+under `autonomy` takes that on (see the [plugin README](../README.md) for the settled scope boundary).

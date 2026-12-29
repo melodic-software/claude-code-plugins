@@ -13,3 +13,8 @@ decision replaces included. Delete the section only when no alternative was weig
 
 {Optional: what becomes easier or harder, or what must now hold. Delete the section when there is
 nothing a reader would not infer from the decision.}
+
+## Confirmation
+
+{Optional: link the executable fitness function, linter, schema, or test that enforces this
+decision, instead of restating its mechanics. Delete when none exists.}

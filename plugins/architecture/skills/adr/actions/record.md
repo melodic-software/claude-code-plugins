@@ -24,7 +24,8 @@ or setting it explains, or in the pull request. A decision still provisional on 
 has not run fails the test; it becomes eligible once the prototype's verdict confirms it.
 
 When the decision fails the test, say so once, naming the part it fails, and offer to skip. The
-human's call wins: if they still want the record, write it.
+human's call wins: if they still want the record, write it. Creating, rewriting, or retiring an
+ADR is Tier 3 (requires explicit owner confirmation); never write an unapproved ADR autonomously.
 
 ## Life cycle
 
@@ -65,12 +66,18 @@ changes that one file.
 2. Derive the filename in the observed form (identifier, separator, kebab-case title, extension).
    Done when it is indistinguishable in form from the records already there.
 3. Derive the section set from the template source; absent a template, from the newest records. Done
-   when every heading in the set is one the observed shape uses.
+   when every heading in the set is one the observed shape uses. Do not copy legacy `Status:`,
+   `Date:`, or `Supersedes:` headers when no template, directory README, lint, or CI check requires
+   them (see discovery's "Inference: shape"); flag legacy headers for cleanup instead. Include
+   optional `## Confirmation` when an executable check, linter, schema, or test enforces the
+   decision.
 4. Re-read the target directory immediately before writing, confirming no record has appeared since
-   Step 1 that would change the identifier.
-5. Write **exactly one** new record, and report its path. Done when `git status --porcelain` shows
-   that one new path and nothing else, until Step 3 or Step 4 runs. Keep every section in the
-   derived set, sized as [Length](#length) says.
+   Step 1 that would change the identifier. Confirm the proposed title, path, and draft with the
+   owner (Tier 3) before writing (explicit pre-approval given in the invocation counts as
+   confirmation); unattended runs without pre-approval propose the candidate without writing.
+5. Write **exactly one** new record after owner confirmation, and report its path. Done when
+   `git status --porcelain` shows that one new path and nothing else, until Step 3 or Step 4 runs.
+   Keep every section in the derived set, sized as [Length](#length) says.
 
 Outside Steps 3 and 4, do not create, rename, renumber or edit any other file. Report duplicates and leave them
 where they are.
@@ -81,9 +88,10 @@ where they are.
 2. Recommend one shape: `docs/adr/` with four-digit numbering (`0001-short-title.md`) and the
    template the `adr_template` setting resolves, else the bundled
    [`templates/adr.md`](../templates/adr.md): a title, a few sentences of context, decision and why,
-   `Considered options` (required when alternatives were weighed) and an optional
-   `Consequences`. Name which template it is and the layer that supplied it. Offer one or two other
-   shapes beside it, each naming a directory, a numbering scheme and a minimal section set.
+   `Considered options` (required when alternatives were weighed), an optional `Consequences`, and
+   an optional `Confirmation` linking the enforcing check or test. Name which template it is and
+   the layer that supplied it. Offer one or two other shapes beside it, each naming a directory, a
+   numbering scheme and a minimal section set.
 3. Point at the [upstream template catalog](../SKILL.md#upstream-template-catalog) URL so the human
    can read other templates.
 4. Stop. Write nothing: no directory, no file, no placeholder. Done when the report is delivered and

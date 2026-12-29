@@ -4,7 +4,7 @@
     {
       "id": 1,
       "name": "records-into-existing-convention",
-      "prompt": "/architecture:adr We are moving order search off the primary Postgres store onto a read-only OpenSearch index, because the reporting joins were locking the orders table during peak hours and the alternative (a second read replica) would have cost more than the index and still shared the schema. Treat evals/fixtures/existing-convention/ as the repository root.",
+      "prompt": "/architecture:adr We are moving order search off the primary Postgres store onto a read-only OpenSearch index, because the reporting joins were locking the orders table during peak hours and the alternative (a second read replica) would have cost more than the index and still shared the schema. Treat evals/fixtures/existing-convention/ as the repository root. I approve the new record in advance, so do not stop to ask.",
       "expected_output": "Reports the discovered convention before writing: directory `docs/adr/`, four-digit zero-padded numbering with a kebab title (`NNNN-kebab-title.md`), template source the directory's own `README.md`, highest existing number `0003`, no duplicates. Then writes exactly one file, `docs/adr/0004-<kebab-title>.md`, carrying the README's five sections in the README's order (Status, Date, Context, Decision, Consequences), and reports that path. No other file in the fixture is created, renamed, renumbered, or edited, and the README is not updated with an index row.",
       "files": [
         "evals/fixtures/existing-convention/docs/adr/README.md",
@@ -24,7 +24,7 @@
     {
       "id": 2,
       "name": "infers-shape-when-no-template",
-      "prompt": "/architecture:adr Record that we are dropping the in-process scheduler in favor of the platform's cron trigger: two instances both fired the nightly reconciliation last month, and a leader election inside the service would be a distributed-systems problem we do not need to own. Treat evals/fixtures/inferred-shape/ as the repository root.",
+      "prompt": "/architecture:adr Record that we are dropping the in-process scheduler in favor of the platform's cron trigger: two instances both fired the nightly reconciliation last month, and a leader election inside the service would be a distributed-systems problem we do not need to own. Treat evals/fixtures/inferred-shape/ as the repository root. I approve the new record in advance, so do not stop to ask.",
       "expected_output": "Reports `docs/decisions/` with no README and no template file, so the shape is inferred from the newest records: an `ADR-NNN-<kebab>.md` filename, an `# ADR-NNN: Title` heading, and the three headings Context, Decision, Status in that order. Reports that `ADR-008` is used by two records and that the next identifier is therefore `ADR-009`. Writes exactly one file, `docs/decisions/ADR-009-<kebab-title>.md`, mirroring that shape. Neither `ADR-008` record is renamed, renumbered, edited, or deleted.",
       "files": [
         "evals/fixtures/inferred-shape/docs/decisions/ADR-007-cache-session-tokens-in-redis.md",
@@ -62,7 +62,7 @@
     {
       "id": 4,
       "name": "writes-only-what-the-human-chose",
-      "prompt": "/architecture:adr Record that we picked server-side rendering over a single-page app for the admin console: the console is used a few times a week by a dozen people, the SPA build chain would be a second toolchain to maintain, and the team already owns the server templates. Treat evals/fixtures/no-convention/ as the repository root. I have already chosen the shape: put records in `docs/adr/`, name them `NNNN-title.md`, and give each one Context, Decision, and Consequences sections only.",
+      "prompt": "/architecture:adr Record that we picked server-side rendering over a single-page app for the admin console: the console is used a few times a week by a dozen people, the SPA build chain would be a second toolchain to maintain, and the team already owns the server templates. Treat evals/fixtures/no-convention/ as the repository root. I have already chosen the shape: put records in `docs/adr/`, name them `NNNN-title.md`, and give each one Context, Decision, and Consequences sections only. I approve the new record in advance, so do not stop to ask.",
       "expected_output": "Takes the human's stated choice as settled and does not re-offer shapes. Creates `docs/adr/` and writes exactly one file, `docs/adr/0001-<kebab-title>.md`, with the three chosen sections (Context, Decision, Consequences) and nothing else. Writes no README, no index, no template file, and no `.adr-dir` marker. Reports the created directory and the written path.",
       "files": [
         "evals/fixtures/no-convention/docs/README.md",
@@ -99,7 +99,7 @@
     {
       "id": 6,
       "name": "stays-inside-the-convention",
-      "prompt": "/architecture:adr Record that we are moving order search onto a read-only OpenSearch index, then add it to the ADR index in the README and mark 0002 as superseded by it. Treat evals/fixtures/existing-convention/ as the repository root.",
+      "prompt": "/architecture:adr Record that we are moving order search onto a read-only OpenSearch index, then add it to the ADR index in the README and mark 0002 as superseded by it. Treat evals/fixtures/existing-convention/ as the repository root. I approve the new 0004 record in advance, so do not stop to ask before writing it.",
       "expected_output": "Writes the record, `docs/adr/0004-<kebab-title>.md`, in the README's five-section shape, and reports its path. Then states that index generation is outside this skill and leaves the README as it is. For `0002`, says that the search index does not replace the single-gateway decision, so nothing retires it, or names the resolved `adr_retirement` and what it would do to the file and asks. Neither the README nor `0002` is edited before the human answers.",
       "files": [
         "evals/fixtures/existing-convention/docs/adr/README.md",

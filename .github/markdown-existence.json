@@ -27,14 +27,6 @@
       "reason": "Changelog fragments that the release collects."
     },
     {
-      "glob": "docs/audits/**",
-      "reason": "The owner keeps dated audits: scripts/line-citation-exempt.txt."
-    },
-    {
-      "glob": "docs/out-of-scope/**",
-      "reason": "The ledger of rejected ideas that plugins read before they propose one."
-    },
-    {
       "glob": "docs/review/**",
       "reason": "Review rules that the pull request review reads."
     },

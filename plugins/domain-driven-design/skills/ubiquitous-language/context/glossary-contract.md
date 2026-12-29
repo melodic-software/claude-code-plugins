@@ -38,13 +38,11 @@ Shown to users as: bill
   for an operation on it: the chosen verb, then the rejected one in parentheses, `Actions: submit
   (Avoid: raise)`; several contested operations are comma-separated pairs on one line. Omit the line
   when no verb was contested.
-- **Rejected synonyms:** names considered and rejected for this concept. Follow the existing file's
-  syntax; otherwise use the plain `Avoid:` line above. Omit the line when no synonym was rejected.
+- **Rejected synonyms:** names considered and rejected for this concept (and secondary synonyms
+  ruled out in favor of the one canonical term). Follow the existing file's syntax; otherwise use
+  the plain `Avoid:` line above rather than a separate synonym marker. Omit the line when no synonym was rejected.
   The line holds only other names for the same concept: a word with a meaning of its own (a credit
   note beside an invoice) gets its own entry when the context uses it, or stays off the glossary.
-- **Also called:** optional, only for a synonym a person accepted for the same concept. `audit` and
-  [Counting a term](#counting-a-term) count it as the term itself. It is not `Avoid:`, which holds
-  rejected names. Omit the line when no synonym was accepted.
 - **No history:** an entry never records history ("formerly", "renamed from", an old name); rename
   history lives in version control. `Avoid:` stays because it states a current rule (do not use
   this word), not a past name.
@@ -84,7 +82,6 @@ and a question and its recap give the same numbers:
   `ShipmentStatus` and `shipment_id` each hold the word `shipment`.
 - Match whole words, case-insensitive; a multi-word term matches as consecutive words, so
   `paymentRequest` matches "payment request".
-- A use of an `Also called:` name counts as a use of the term.
 - Uses in the glossary and the glossary index do not count.
 - Report the uses and the number of files: `Shipment: 7 uses in 3 files`.
 
@@ -95,7 +92,8 @@ Resolve both format and location in this order:
 1. Explicit consumer configuration or repository rules, naming a path inside the current
    repository; a path outside it is ignored and never written.
 2. An existing glossary and glossary index that cover the scope, found by `locate`'s repository
-   search (a `docs/glossary.md` counts as much as a root `GLOSSARY.md`).
+   search (leading with `GLOSSARY.md` and `GLOSSARY-MAP.md`, with `docs/glossary.md` as fallback
+   discovery).
 3. A single clear convention inferred from the repository's documentation layout and accepted domain
    artifacts; persist the inference by creating the first real entry in that shape.
 4. Ask when two or more plausible choices remain. When the repository has no convention at all,
@@ -118,8 +116,8 @@ Never create an empty glossary. Re-read before every write and preserve the cons
 
 ## Domain only
 
-The glossary holds the domain's language. Framework, library and tooling nouns belong in the
-project's architecture docs, not the glossary, unless the domain gives them a distinct meaning.
+The glossary holds the domain's language. Framework, library and tooling nouns belong in code,
+types, schemas, or CLI `--help`, not the glossary, unless the domain gives them a distinct meaning.
 
 ## Multiple bounded contexts
 

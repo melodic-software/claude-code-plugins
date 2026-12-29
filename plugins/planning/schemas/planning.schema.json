@@ -74,10 +74,10 @@
       "default": "plain"
     },
     "domain_docs": {
-      "description": "Whether /planning:interview writes the project glossary and proposes ADRs in an engineering session. auto writes them; ask asks before each write; off writes neither and records them in the open-question register.",
+      "description": "Whether /planning:interview writes the project glossary and proposes ADRs in an engineering session. ask (default) asks before each write; auto writes them; off writes neither and records them in the open-question register.",
       "type": "string",
       "enum": ["auto", "ask", "off"],
-      "default": "auto"
+      "default": "ask"
     },
     "answer_audit_rounds": {
       "description": "How many rounds /planning:interview counts whose reply accepted every recommendation before it offers /planning:audit-answers, once. 0 never offers.",
@@ -121,9 +121,24 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "trivial": { "description": "The largest file count of a trivial plan.", "type": "integer", "minimum": 1, "default": 1 },
-        "small": { "description": "The largest file count of a small plan.", "type": "integer", "minimum": 2, "default": 5 },
-        "medium": { "description": "The largest file count of a medium plan.", "type": "integer", "minimum": 3, "default": 15 }
+        "trivial": {
+          "description": "The largest file count of a trivial plan.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "small": {
+          "description": "The largest file count of a small plan.",
+          "type": "integer",
+          "minimum": 2,
+          "default": 5
+        },
+        "medium": {
+          "description": "The largest file count of a medium plan.",
+          "type": "integer",
+          "minimum": 3,
+          "default": 15
+        }
       }
     },
     "plan_inventory_min_files": {
@@ -141,15 +156,29 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$", "not": { "enum": ["draft", "rationale", "angle", "judges", "total"] } },
-          "text": { "type": "string", "minLength": 1, "description": "What a strong score means, shown to the judges after the name." }
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "not": { "enum": ["draft", "rationale", "angle", "judges", "total"] }
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What a strong score means, shown to the judges after the name."
+          }
         },
         "required": ["name", "text"]
       },
       "default": [
         { "name": "goal_fit", "text": "does it deliver the stated task, no more and no less" },
-        { "name": "blast_radius", "text": "5 = smallest reach for what it delivers, and the reach is named" },
-        { "name": "test_strategy", "text": "5 = names the boundaries the tests drive and gives every phase a mechanically verifiable check" },
+        {
+          "name": "blast_radius",
+          "text": "5 = smallest reach for what it delivers, and the reach is named"
+        },
+        {
+          "name": "test_strategy",
+          "text": "5 = names the boundaries the tests drive and gives every phase a mechanically verifiable check"
+        },
         { "name": "reversibility", "text": "5 = each phase can be undone or abandoned cheaply" }
       ]
     },
@@ -310,7 +339,7 @@
         "prototype_tiers": {
           "description": "Which prototype views guests get. screenshot: picture variants. snapshot: self-contained HTML variants. live: a linked prototype server. An empty list shows prototype questions as text. The owner always sees every view.",
           "type": "array",
-          "items": {"enum": ["screenshot", "snapshot", "live"]},
+          "items": { "enum": ["screenshot", "snapshot", "live"] },
           "maxItems": 3,
           "uniqueItems": true,
           "default": ["screenshot", "snapshot"]
