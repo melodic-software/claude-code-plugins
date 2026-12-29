@@ -23,8 +23,9 @@ git_init_test_repo "$repo" || exit 2
 
 pin_a=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 pin_b=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-action_dir="$tmp/raw/$pin_a/.github/actions/check-comment-markers"
-mkdir -p "$action_dir"
+action_dir="$tmp/raw/ci-workflows/$pin_a/.github/actions/check-comment-markers"
+patterns="$tmp/raw/standards/main/components/comment-hygiene/comment-hygiene-patterns.sh"
+mkdir -p "$action_dir" "${patterns%/*}"
 export CHECK_COMMENT_HYGIENE_RAW_BASE="file://$tmp/raw"
 
 settings() {
@@ -49,7 +50,7 @@ printf '%s\n' \
   'runs:' \
   '  using: composite' >"$action_dir/action.yml"
 
-cat >"$action_dir/comment-hygiene-patterns.sh" <<'LIB'
+cat >"$patterns" <<'LIB'
 chp::scan_text() {
   local content="$1" n=0 line found=0
   while IFS= read -r line; do
@@ -138,7 +139,7 @@ check "an exclusion that the base and the branch both hold counts, and one that 
   '[[ $RC == 1 && $ERR == *"src/bad.py:2:marker:BANNED"* && $ERR != *"src/bad.sh:"* ]]'
 run -- HEAD src/bad.py
 check "a failed fetch exits 2 with the reason as its last line" \
-  '[[ $RC == 2 && $(tail -n 1 <<<"$ERR") == *"fetch of .github/actions/check-comment-markers/action.yml at ci-workflows bbbbbbbbbbbb failed"* ]]'
+  '[[ $RC == 2 && $(tail -n 1 <<<"$ERR") == *"fetch of "*"/ci-workflows/$pin_b/.github/actions/check-comment-markers/action.yml failed"* ]]'
 
 settings "$pin_a" ':(exclude)src'
 git_test_config "$repo" commit -q -am "exclude a directory"
@@ -180,16 +181,16 @@ run -- base src/bad.py
 check "an action.yml with no extensions default exits 2" '[[ $RC == 2 && $ERR == *"no extensions default"* ]]'
 cp "$tmp/action.yml.keep" "$action_dir/action.yml"
 
-cp "$action_dir/comment-hygiene-patterns.sh" "$tmp/lib.keep"
-printf 'true\n' >"$action_dir/comment-hygiene-patterns.sh"
+cp "$patterns" "$tmp/lib.keep"
+printf 'true\n' >"$patterns"
 run -- base src/bad.py
 check "a library with no chp::scan_text exits 2" '[[ $RC == 2 && $ERR == *"defines no chp::scan_text"* ]]'
 printf '%s\n' 'chp::scan_text() { [[ "$1" != *BANNED* ]] || echo "2:marker:BANNED"; return 0; }' \
-  >"$action_dir/comment-hygiene-patterns.sh"
+  >"$patterns"
 run -- base src/clean.sh src/bad.py
 check "a hit printed with return 0 is still a violation" \
   '[[ $RC == 1 && $ERR == *"src/bad.py:2:marker:BANNED"* && $ERR == *"violations in 1 of 2 files"* ]]'
-cp "$tmp/lib.keep" "$action_dir/comment-hygiene-patterns.sh"
+cp "$tmp/lib.keep" "$patterns"
 
 run -- base
 check "no files is a pass" '[[ $RC == 0 && $OUT == *"none of the 0 files"* ]]'
@@ -198,8 +199,8 @@ check "no pin-rev is a usage error" '[[ $RC == 2 && $ERR == *"usage:"* ]]'
 run -- no-such-rev src/bad.py
 check "an unreadable pin-rev exits 2" '[[ $RC == 2 && $ERR == *"cannot read .github/workflows/_pr-run-checks.yml at no-such-rev"* ]]'
 
-mkdir -p "$tmp/raw/v1/.github/actions/check-comment-markers"
-cp "$action_dir/action.yml" "$action_dir/comment-hygiene-patterns.sh" "$tmp/raw/v1/.github/actions/check-comment-markers/"
+mkdir -p "$tmp/raw/ci-workflows/v1/.github/actions/check-comment-markers"
+cp "$action_dir/action.yml" "$tmp/raw/ci-workflows/v1/.github/actions/check-comment-markers/"
 settings v1 ':(exclude)vendor/**'
 git_test_config "$repo" commit -q -am "pin v1"
 run -- HEAD src/bad.py

@@ -132,9 +132,9 @@ Every gate below has a local form.
 | `purged-em-dashes` | `scripts/check-purged-em-dashes.sh` | In-repo. |
 | `changelog-parity` | `scripts/check-changelog-parity.sh --check` | In-repo; add `--check-bump origin/main` for the version-bump check. A bare run exits 2 with a usage message. |
 | `shell-portability` | `scripts/check-shell-portability.sh origin/main` | In-repo; `--all` scans the whole tree. A bare run exits 2 with a usage message. |
-| `comment-hygiene` | `bash scripts/check-comment-hygiene.sh origin/main <files>` | In-repo wrapper; fetches the `check-comment-markers` action's own patterns library at the `run-checks.yml` ref in `origin/main`'s `.github/workflows/_pr-run-checks.yml`, so it needs network. File paths are relative to the repository root. |
+| `comment-hygiene` | `bash scripts/check-comment-hygiene.sh origin/main <files>` | In-repo wrapper; fetches the patterns of `melodic-software/standards`, and the file types of the `check-comment-markers` action at the `run-checks.yml` ref in `origin/main`'s `.github/workflows/_pr-run-checks.yml`, so it needs network. File paths are relative to the repository root. |
 | `vocabulary` | `python3 -I scripts/check-vocabulary.py [<files>]` | In-repo; with no files it scans every tracked file, as the weekly CI run does; on a pull request CI passes the changed files. Senses and allowlists: `scripts/vocabulary-senses.json`. |
-| `machine-specific-paths` | `EXTENSIONS='<extensions>' EXCLUDE='<excludes>' bash <ci-workflows-checkout>/.github/actions/check-machine-paths/check-machine-specific-paths.sh` | Run from the repository root. See [Running `machine-specific-paths` locally](#running-machine-specific-paths-locally). `scripts/check-affected.sh` runs the same scan on the changed files without a `ci-workflows` checkout. |
+| `machine-specific-paths` | `STANDARDS_DIR=<standards> EXTENSIONS='<extensions>' EXCLUDE='<excludes>' bash <ci-workflows-checkout>/.github/actions/check-machine-paths/check-machine-specific-paths.sh` | Run from the repository root. See [Running `machine-specific-paths` locally](#running-machine-specific-paths-locally). `scripts/check-affected.sh` runs the same scan on the changed files without a `ci-workflows` checkout. |
 | `policy-ratchets` | `node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --files <paths>` | Zero-dep CLI from cached `standards`; wired automatically into `scripts/pre-pr-check.sh` and `scripts/check-affected.sh`. |
 | `PR Check Contract` | `scripts/check-pr-contract-local.sh --title "<title>" --body-file <path>` | Runs cached `pr-convention-policy.mjs`, `check-body-sections.sh --contract`, `ci-squash-header-lines.sh` and `ci-follow-ups-marker.sh`. |
 
@@ -144,18 +144,18 @@ Every gate below has a local form.
 - **Claim:** every row of the mapping table is a local command; `machine-specific-paths` runs the
   composite's own entry script.
 - **Basis:** the #3522 owner decision (document running the composite's script from a
-  `ci-workflows` checkout). Verified: the script runs standalone and needs only `EXTENSIONS` and
-  `EXCLUDE`.
+  `ci-workflows` checkout). Verified: the script runs standalone and needs only `STANDARDS_DIR`,
+  `EXTENSIONS` and `EXCLUDE`.
 - **Check:** `scripts/check-affected.test.sh` fetches the composite at the `run-checks.yml` ref in
-  `.github/workflows/_pr-run-checks.yml` and fails when its `extensions` default or its patterns
-  file differs from what `scripts/check-affected.sh` uses, or when its entry script and
-  `scripts/check-affected.sh` disagree on a case.
+  `.github/workflows/_pr-run-checks.yml` and fails when its `extensions` default differs from
+  what `scripts/check-affected.sh` uses, or when its entry script and `scripts/check-affected.sh`
+  disagree on a case.
 
 ### Running `machine-specific-paths` locally
 
-The gate is a composite in `melodic-software/ci-workflows`. Its entry script runs standalone, but it
-sources `machine-path-patterns.sh` from its own directory, so run it in place from a `ci-workflows`
-checkout.
+The gate is a composite in `melodic-software/ci-workflows`. Its entry script runs standalone from a
+`ci-workflows` checkout and reads the patterns from the `melodic-software/standards` checkout that
+`STANDARDS_DIR` names.
 
 1. Read the ref from the `run-checks.yml` line of `.github/workflows/_pr-run-checks.yml`, and the
    `:(exclude)...` pathspecs from `checks.runChecks.machineSpecificPathsExclude` in `automation.json`.

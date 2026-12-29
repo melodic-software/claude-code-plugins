@@ -292,9 +292,12 @@ git_test_config "$repo" reset -q --hard "$pre_paths"
 
 pin="$(sed -nE 's#.*run-checks\.yml@(main|v1)([[:space:]].*)?$#\1#p' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
 composite="$tmp/actions/check-machine-paths"
-mkdir -p "$composite" "$tmp/actions/_shared"
+patterns_in_standards="$tmp/composite-standards/components/path-detection/machine-path-patterns.sh"
+mkdir -p "$composite" "$tmp/actions/_shared" "${patterns_in_standards%/*}"
+cp "$pattern_source" "$composite/"
+cp "$pattern_source" "$patterns_in_standards"
 fetch_ok=1
-for f in check-machine-paths/{action.yml,check-machine-specific-paths.sh,machine-path-patterns.sh} _shared/workflow-command.sh; do
+for f in check-machine-paths/{action.yml,check-machine-specific-paths.sh} _shared/workflow-command.sh; do
   node --input-type=module -e 'const m = await import(process.argv[1]); process.stdout.write(await m.fetchAtPin(process.argv[2], process.argv[3]));' \
     "$SELF_DIR/../.github/scripts/lib/ci-workflows-at-pin.mjs" "$pin" ".github/actions/$f" >"$tmp/actions/$f" || fetch_ok=0
 done
@@ -305,11 +308,6 @@ if [[ -n "$pinned_types" && "$pinned_types" == "$local_types" ]]; then
   ok "machine_paths_default_types is the composite's extensions default"
 else
   bad "machine_paths_default_types is the composite's extensions default" "pinned '$pinned_types' local '$local_types'"
-fi
-if cmp -s "$composite/machine-path-patterns.sh" "$pattern_source"; then
-  ok "the guardrails patterns file is the composite's"
-else
-  bad "the guardrails patterns file is the composite's"
 fi
 labels=("Windows user path" "macOS user path" "Linux user path" "Windows repo path" "Escaped Windows repo path")
 H=home U=Users R=repos
@@ -327,7 +325,7 @@ while IFS='|' read -r file content; do
   git_test_config "$solo" add "$file"
   git_test_config "$solo" commit -q -m case
   pinned_verdict="pass"
-  pinned_out="$(cd "$solo" && EXTENSIONS="$pinned_types" EXCLUDE='' bash "$composite/check-machine-specific-paths.sh" 2>&1)" ||
+  pinned_out="$(cd "$solo" && EXTENSIONS="$pinned_types" EXCLUDE='' STANDARDS_DIR="$tmp/composite-standards" bash "$composite/check-machine-specific-paths.sh" 2>&1)" ||
     pinned_verdict="fail"
   for label in "${labels[@]}"; do
     grep -qE "^ *${label}: " <<<"$ERR" && local_verdict+=" $label;"
