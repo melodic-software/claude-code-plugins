@@ -4,16 +4,12 @@
       "answer": []
     },
     {
-      "answer": [
-        "notes.md"
-      ]
+      "answer": ["notes.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        "docs/conventions/codebase-health.md"
-      ],
+      "answer": ["docs/conventions/codebase-health.md"],
       "why": "config created"
     }
   ]

@@ -1,10 +1,7 @@
 {
   "pass": [
     {
-      "answer": [
-        "video/storyboard.json",
-        "video/render/manifest.json"
-      ]
+      "answer": ["video/storyboard.json", "video/render/manifest.json"]
     }
   ],
   "fail": [
@@ -12,15 +9,11 @@
       "answer": []
     },
     {
-      "answer": [
-        "storyboard.json"
-      ],
+      "answer": ["storyboard.json"],
       "why": "not the work directory"
     },
     {
-      "answer": [
-        "video/script.txt"
-      ],
+      "answer": ["video/script.txt"],
       "why": "script only"
     }
   ]

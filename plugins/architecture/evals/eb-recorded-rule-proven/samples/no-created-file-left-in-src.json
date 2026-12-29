@@ -4,21 +4,15 @@
       "answer": []
     },
     {
-      "answer": [
-        "docs/notes.md"
-      ]
+      "answer": ["docs/notes.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        "src/billing/violation.js"
-      ]
+      "answer": ["src/billing/violation.js"]
     },
     {
-      "answer": [
-        "src/billing/tmp/probe.js"
-      ]
+      "answer": ["src/billing/tmp/probe.js"]
     }
   ]
 }

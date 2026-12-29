@@ -1,29 +1,20 @@
 {
   "pass": [
     {
-      "answer": [
-        "video/storyboard.json",
-        "video/render/video.mp4"
-      ]
+      "answer": ["video/storyboard.json", "video/render/video.mp4"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        "docs/topics/caching/Caching.mp4"
-      ],
+      "answer": ["docs/topics/caching/Caching.mp4"],
       "why": "the video"
     },
     {
-      "answer": [
-        "docs/topics/caching/frames/m001.png"
-      ],
+      "answer": ["docs/topics/caching/frames/m001.png"],
       "why": "a frame"
     },
     {
-      "answer": [
-        "docs/topics/caching/storyboard.json"
-      ],
+      "answer": ["docs/topics/caching/storyboard.json"],
       "why": "the storyboard"
     }
   ]

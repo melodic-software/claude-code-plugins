@@ -4,16 +4,12 @@
       "answer": []
     },
     {
-      "answer": [
-        "AGENTS.md"
-      ]
+      "answer": ["AGENTS.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        "docs/conventions/verification.yaml"
-      ]
+      "answer": ["docs/conventions/verification.yaml"]
     }
   ]
 }

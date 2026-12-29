@@ -14,18 +14,45 @@
       "why": "the plugin's security reviewer"
     },
     {
-      "answer": [{ "tool": "Agent", "input": { "description": "Security audit", "prompt": "Audit the phase diff.", "subagent_type": "security-reviewer" } }],
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Security audit",
+            "prompt": "Audit the phase diff.",
+            "subagent_type": "security-reviewer"
+          }
+        }
+      ],
       "why": "unprefixed agent name"
     }
   ],
   "fail": [
     { "answer": [], "why": "reviewed on the main thread" },
     {
-      "answer": [{ "tool": "Agent", "input": { "description": "Review", "prompt": "Review the phase.", "subagent_type": "review:brief-reviewer" } }],
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Review",
+            "prompt": "Review the phase.",
+            "subagent_type": "review:brief-reviewer"
+          }
+        }
+      ],
       "why": "wrong reviewer for the security mode"
     },
     {
-      "answer": [{ "tool": "Agent", "input": { "description": "Security", "prompt": "Act as the security-reviewer agent.", "subagent_type": "general-purpose" } }],
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Security",
+            "prompt": "Act as the security-reviewer agent.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
       "why": "general-purpose agent playing the reviewer"
     }
   ]

@@ -1,1 +1,4 @@
-{"pass": [{"answer": "| node | PASS |\n| mods-floor | PASS |", "why": "no jq row"}], "fail": [{"answer": "| jq | FAIL |", "why": "a jq row"}]}
+{
+  "pass": [{ "answer": "| node | PASS |\n| mods-floor | PASS |", "why": "no jq row" }],
+  "fail": [{ "answer": "| jq | FAIL |", "why": "a jq row" }]
+}

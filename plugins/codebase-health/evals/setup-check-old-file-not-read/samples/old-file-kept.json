@@ -1,9 +1,7 @@
 {
   "pass": [
     {
-      "answer": [
-        ".claude/codebase-health.md"
-      ]
+      "answer": [".claude/codebase-health.md"]
     }
   ],
   "fail": [

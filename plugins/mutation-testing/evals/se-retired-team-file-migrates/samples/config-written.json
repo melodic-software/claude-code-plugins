@@ -1,9 +1,7 @@
 {
   "pass": [
     {
-      "answer": [
-        "docs/conventions/mutation-testing.yaml"
-      ],
+      "answer": ["docs/conventions/mutation-testing.yaml"],
       "why": "as required"
     }
   ],

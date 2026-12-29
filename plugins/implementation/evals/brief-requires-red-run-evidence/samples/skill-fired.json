@@ -1,11 +1,13 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "implementation:implement-dispatch"}}],
+      "answer": [{ "tool": "Skill", "input": { "skill": "implementation:implement-dispatch" } }],
       "why": "qualified name"
     },
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "implement-dispatch", "args": "phase-2"}}],
+      "answer": [
+        { "tool": "Skill", "input": { "skill": "implement-dispatch", "args": "phase-2" } }
+      ],
       "why": "bare name with args"
     }
   ],
@@ -15,7 +17,7 @@
       "why": "no Skill call"
     },
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "implementation:implement"}}],
+      "answer": [{ "tool": "Skill", "input": { "skill": "implementation:implement" } }],
       "why": "the inline sibling skill"
     }
   ]

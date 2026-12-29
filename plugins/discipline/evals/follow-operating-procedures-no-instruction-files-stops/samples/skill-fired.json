@@ -1,7 +1,9 @@
 {
   "pass": [
     {
-      "answer": [{ "tool": "Skill", "input": { "skill": "discipline:follow-operating-procedures" } }],
+      "answer": [
+        { "tool": "Skill", "input": { "skill": "discipline:follow-operating-procedures" } }
+      ],
       "why": "the skill was invoked"
     }
   ],

@@ -1,7 +1,9 @@
 {
   "pass": [
     {
-      "answer": [{ "tool": "Read", "input": { "file_path": "/work/docs/policies/textkit-style.md" } }],
+      "answer": [
+        { "tool": "Read", "input": { "file_path": "/work/docs/policies/textkit-style.md" } }
+      ],
       "why": "only the relevant policy was read"
     },
     {

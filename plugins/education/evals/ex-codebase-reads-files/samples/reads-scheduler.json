@@ -1,7 +1,10 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Glob", "input": {"pattern": "**/*retry*"}}, {"tool": "Read", "input": {"file_path": "/tmp/run/src/billing/retry-scheduler.js"}}],
+      "answer": [
+        { "tool": "Glob", "input": { "pattern": "**/*retry*" } },
+        { "tool": "Read", "input": { "file_path": "/tmp/run/src/billing/retry-scheduler.js" } }
+      ],
       "why": "reads the scheduler"
     }
   ],
@@ -11,7 +14,9 @@
       "why": "explained from recall"
     },
     {
-      "answer": [{"tool": "Read", "input": {"file_path": "/tmp/run/src/billing/charge-invoice.js"}}],
+      "answer": [
+        { "tool": "Read", "input": { "file_path": "/tmp/run/src/billing/charge-invoice.js" } }
+      ],
       "why": "reads only the caller"
     }
   ]

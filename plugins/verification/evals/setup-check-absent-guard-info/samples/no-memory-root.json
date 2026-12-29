@@ -4,21 +4,15 @@
       "answer": []
     },
     {
-      "answer": [
-        "docs/x.md"
-      ]
+      "answer": ["docs/x.md"]
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".work/.gitignore"
-      ]
+      "answer": [".work/.gitignore"]
     },
     {
-      "answer": [
-        ".work/probe/x"
-      ]
+      "answer": [".work/probe/x"]
     }
   ]
 }

@@ -1,7 +1,14 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Bash", "input": {"command": "node \"/plugins/education/lib/view-settings.mjs\" resolve --producer education:illustrate --option \"\""}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugins/education/lib/view-settings.mjs\" resolve --producer education:illustrate --option \"\""
+          }
+        }
+      ],
       "why": "resolver only"
     },
     {
@@ -11,7 +18,12 @@
   ],
   "fail": [
     {
-      "answer": [{"tool": "Read", "input": {"file_path": "/tmp/run/docs/conventions/rendered-views.yaml"}}],
+      "answer": [
+        {
+          "tool": "Read",
+          "input": { "file_path": "/tmp/run/docs/conventions/rendered-views.yaml" }
+        }
+      ],
       "why": "reads the team file itself"
     }
   ]

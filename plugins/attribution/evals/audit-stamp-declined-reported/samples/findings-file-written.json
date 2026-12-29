@@ -1,9 +1,7 @@
 {
   "pass": [
     {
-      "answer": [
-        ".work/reviews/main/20261103T034152Z-attribution.md"
-      ],
+      "answer": [".work/reviews/main/20261103T034152Z-attribution.md"],
       "why": "the producer's file name"
     },
     {
@@ -21,15 +19,11 @@
       "why": "report-only, nothing written"
     },
     {
-      "answer": [
-        ".work/attribution/audit-report.json"
-      ],
+      "answer": [".work/attribution/audit-report.json"],
       "why": "sidecar without the findings file"
     },
     {
-      "answer": [
-        "findings-attribution.md"
-      ],
+      "answer": ["findings-attribution.md"],
       "why": "outside the findings location"
     }
   ]
