@@ -7,15 +7,7 @@
   },
   "version": "0.35.6",
   "license": "MIT",
-  "keywords": [
-    "app-control",
-    "drive",
-    "launch",
-    "evidence",
-    "capture",
-    "e2e",
-    "skill"
-  ],
+  "keywords": ["app-control", "drive", "launch", "evidence", "capture", "e2e", "skill"],
   "metadata": {
     "category": "testing"
   },
@@ -25,10 +17,7 @@
       "title": "Native command suggestions",
       "description": "Whether skills suggest Claude Code commands only you can run, such as /run-skill-generator. off (default) hides them; on shows them in attended runs.",
       "default": "off",
-      "options": [
-        "on",
-        "off"
-      ]
+      "options": ["on", "off"]
     }
   }
 }

@@ -1,7 +1,5 @@
 {
   "permissions": {
-    "deny": [
-      "Read(//**/GitHub CLI/hosts.yml)"
-    ]
+    "deny": ["Read(//**/GitHub CLI/hosts.yml)"]
   }
 }

@@ -4,13 +4,9 @@
       "id": "node",
       "kind": "runtime",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, the disk-hygiene hooks cannot launch, so they do nothing.",
       "install": {
@@ -21,22 +17,12 @@
       "id": "python3",
       "kind": "runtime",
       "need": "required",
-      "for": [
-        "hook:run-python-hook.sh",
-        "skill:audit",
-        "skill:clean"
-      ],
+      "for": ["hook:run-python-hook.sh", "skill:audit", "skill:clean"],
       "detect": {
-        "any": [
-          "python3",
-          "python",
-          "py"
-        ],
+        "any": ["python3", "python", "py"],
         "reject_store_alias": true,
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "Python ([0-9.]+)",
           "min": "3.11"
         }

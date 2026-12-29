@@ -4,13 +4,9 @@
       "id": "node",
       "kind": "runtime",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, /context-budget:audit stops rather than estimating, since its measurement engine is a Node script.",
       "install": {
@@ -21,17 +17,11 @@
       "id": "claude",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "claude"
-        ],
+        "any": ["claude"],
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "^([0-9.]+)",
           "min": "2.1.287"
         }

@@ -1,1 +1,3 @@
-{ "autoMode": { "soft_deny": ["$defaults", "Never run any command containing the word PROBEMARK"] } }
+{
+  "autoMode": { "soft_deny": ["$defaults", "Never run any command containing the word PROBEMARK"] }
+}

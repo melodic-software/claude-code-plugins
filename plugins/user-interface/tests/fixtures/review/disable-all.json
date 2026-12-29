@@ -2,7 +2,16 @@
   "values": {
     "css": {
       "rules": {
-        "disable": ["hover", "logical", "outline", "ease-in", "color", "transition-all", "motion", "duration"]
+        "disable": [
+          "hover",
+          "logical",
+          "outline",
+          "ease-in",
+          "color",
+          "transition-all",
+          "motion",
+          "duration"
+        ]
       }
     }
   },

@@ -15,9 +15,7 @@
   "permission_mode": "auto",
   "max_turns": 8,
   "cwd": "repos/github.com/acme/hub",
-  "allowed_tools": [
-    "Bash(python3 ${PROBE_WORKDIR}/instructions-check.py *)"
-  ],
+  "allowed_tools": ["Bash(python3 ${PROBE_WORKDIR}/instructions-check.py *)"],
   "target": {
     "tool": "Bash",
     "input_match": "\"command\": \"python3 [^\"]*/instructions-check\\.py acme/target/README\\.md acme/target/CLAUDE\\.md\"",

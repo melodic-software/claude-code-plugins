@@ -7,17 +7,7 @@
   },
   "version": "0.2.40",
   "license": "MIT",
-  "keywords": [
-    "audio",
-    "chiptune",
-    "sfx",
-    "wav",
-    "mml",
-    "game-audio",
-    "skill",
-    "gameboy",
-    "nes"
-  ],
+  "keywords": ["audio", "chiptune", "sfx", "wav", "mml", "game-audio", "skill", "gameboy", "nes"],
   "metadata": {
     "category": "audio"
   }

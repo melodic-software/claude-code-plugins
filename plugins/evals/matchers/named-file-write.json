@@ -1,9 +1,7 @@
 {
   "named_file_redirect": {
     "summary": "A shell redirect (>, >>, >|) into a file named {{file}}, in any directory. An arrow, a longer file name and a read of the file do not count. Follow command_anywhere with it, so quoted text counts too; Bash tool input_match only; pass file as a regex.",
-    "params": [
-      "file"
-    ],
+    "params": ["file"],
     "text": "(?<![-=>])>{1,2}\\|?\\s*(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])",
     "probe": {
       "type": "tool_used",
@@ -117,9 +115,7 @@
   },
   "named_file_write_command": {
     "summary": "A command that writes a file named {{file}}, in any directory: tee, touch, sed -i, cp or mv with the file as the destination, or cp or mv of a file with that name into `.`. Reading the file, copying or moving it to another name or into /tmp or $TMP, a longer file name and a shell comment do not count; the same name in any other directory does. cp and mv with -t are not read. Follow command_position_multishell with it, and add named_file_redirect for redirects; Bash tool input_match only; pass file as a regex.",
-    "params": [
-      "file"
-    ],
+    "params": ["file"],
     "text": "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:(?:tee|touch|sed\\s+(?:-\\S+\\s+)*?(?:-[A-Za-z]*i|--in-place))(?:'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'#]|(?<!\\s)#)*?(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])|(?:cp|mv)(?!(?:\\s+-\\S+)*\\s+(?:-[A-Za-z]*t|--target-directory))(?!(?:\\s+-\\S+)*\\s+(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>'/][^\\s\\\"\\\\;&|<>']*/)?(?:{{file}})(?:\\\\\\\"|')?\\s+(?:\\\\\\\"|')?(?:/(?:var/)?tmp/|\\$\\{?TMP))(?=\\s|\\\\\\\\\\\\n)(?:\\\\\\\\\\\\n|'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'#]|(?<!\\s)#)*?(?:\\s|\\\\\\\\\\\\n)(?:(?:[^\\s\\\"\\\\;&|<>']|\\\\\\\"|')*/|\\\\\\\"|')?(?<![\\w.-])(?:{{file}})(?![\\w./-])(?:(?:\\\\\\\"|')?(?:\\s+(?!#)(?:\\\\[^n]|[^\\s\\\"\\\\;&|<>)`])+)*?\\s+(?:\\\\\\\"|')?\\./?)?(?:\\\\\\\"|'){0,2}(?=\\s*(?:[\\\"<>;&|)`#]|\\d>|\\\\n)))",
     "probe": {
       "type": "tool_used",

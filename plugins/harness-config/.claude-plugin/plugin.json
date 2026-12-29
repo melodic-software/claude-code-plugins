@@ -24,10 +24,7 @@
       "title": "Native command suggestions",
       "description": "Whether skills suggest Claude Code commands only you can run, such as /permissions. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in harness-config.yaml beats this option; a personal harness-config.local.yaml beats that.",
       "default": "off",
-      "options": [
-        "on",
-        "off"
-      ]
+      "options": ["on", "off"]
     }
   },
   "keywords": [

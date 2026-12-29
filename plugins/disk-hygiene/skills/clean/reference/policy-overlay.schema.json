@@ -3,10 +3,7 @@
   "$id": "policy-overlay.schema.json",
   "title": "disk-hygiene policy overlay",
   "description": "A standing policy file (the JSON file the policy_file option names, then <home>/disk-hygiene.yaml and <home>/disk-hygiene.local.yaml in the project, YAML with the same keys) or an explicit --policy file. Layers apply in that order and only add: an overlay can disable or add hints, add protected path globs, and, at version 2, add rules. No overlay can weaken a hard guard. The one exception to only-add is the version 2 elevation opt-in. The engine loader (load_policy, apply_policy_overlay) enforces the constraints this schema cannot express: hint ids and classes in a rule must exist in the merged hint set, additional hint ids must not collide with an existing id, and a repository file may set elevation only to never.",
-  "oneOf": [
-    { "$ref": "#/$defs/overlayV1" },
-    { "$ref": "#/$defs/overlayV2" }
-  ],
+  "oneOf": [{ "$ref": "#/$defs/overlayV1" }, { "$ref": "#/$defs/overlayV2" }],
   "$defs": {
     "nonEmptyString": { "type": "string", "minLength": 1 },
     "hintClass": {

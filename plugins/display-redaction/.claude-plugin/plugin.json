@@ -7,14 +7,7 @@
   },
   "version": "0.2.16",
   "license": "MIT",
-  "keywords": [
-    "mod",
-    "redaction",
-    "screen-share",
-    "recording",
-    "display",
-    "hooks"
-  ],
+  "keywords": ["mod", "redaction", "screen-share", "recording", "display", "hooks"],
   "engines": {
     "claude-code": ">=2.1.287"
   },

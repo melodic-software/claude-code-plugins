@@ -24,10 +24,7 @@
       "title": "Board backend",
       "description": "Default board backend when a run names none. markdown (default) writes one file per board in the repository's board directory; miro uses a live Miro board via the Miro MCP server (melodic-software/mcp-servers) with a token. A --backend argument or board link wins for one run.",
       "default": "markdown",
-      "options": [
-        "markdown",
-        "miro"
-      ]
+      "options": ["markdown", "miro"]
     },
     "branding": {
       "type": "string",

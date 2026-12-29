@@ -3,9 +3,7 @@
   "plugin": "verification",
   "skill_dir": "plugins/verification/skills/confirm",
   "ranking_note": "Authored from the before descriptions at commit 408a7cc654e34d620ebd557b2d6943448a4365a1, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Same-plugin competitor only: verification:measure (a measurable-improvement claim checked against a baseline taken before the change). confirm owns proving a finished change achieved its intended outcome: a mechanical build, test and lint prerequisite that stops when broken, then a check that the change matches its plan or intent and works, judged by change type (feature, fix, refactor).",
-  "competitors": [
-    "verification:measure"
-  ],
+  "competitors": ["verification:measure"],
   "queries": [
     {
       "id": "pos-train-01",

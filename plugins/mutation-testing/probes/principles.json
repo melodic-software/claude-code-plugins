@@ -3,10 +3,7 @@
   "plugin": "mutation-testing",
   "skill_dir": "plugins/mutation-testing/skills/principles",
   "ranking_note": "Authored from the before descriptions at commit dd26f634f41dfba929dc695f02eb4737a317bab3, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Same-plugin competitors only: mutation-testing:audit (running mutation analysis on a diff or the code changed tests exercise, and triaging the surviving mutants) and mutation-testing:setup (user-invoked: installing and configuring the ecosystem's mutation tool and the tracked config). principles owns explaining mutation-testing theory from the primary literature: what the score says beyond coverage, what mutant states and dispositions mean, operator choice, gating on the score, and the underlying hypotheses.",
-  "competitors": [
-    "mutation-testing:audit",
-    "mutation-testing:setup"
-  ],
+  "competitors": ["mutation-testing:audit", "mutation-testing:setup"],
   "queries": [
     {
       "id": "pos-train-01",

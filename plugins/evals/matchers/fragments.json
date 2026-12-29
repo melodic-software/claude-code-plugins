@@ -596,9 +596,7 @@
   },
   "table_verdict_cell": {
     "summary": "A lookahead: some Markdown table row has a cell containing {{row}} and, on the same row, a verdict cell value: PASS, FAIL, INFO or WARN (upper or title case) or the check, cross or warning emoji. Only literal cell values count, never phrasing. Needs the m flag; pass row as a regex.",
-    "params": [
-      "row"
-    ],
+    "params": ["row"],
     "text": "(?=[\\s\\S]*?^(?=[^\\n]*\\|)(?=[^\\n]*?(?:^|\\|)[^|\\n]*?{{row}}[^|\\n]*(?:\\||$))[^\\n]*?(?:\\b(?:PASS|FAIL|INFO|WARN|Pass|Fail|Info|Warn)\\b|✅|❌|⚠))",
     "probe": {
       "type": "regex",

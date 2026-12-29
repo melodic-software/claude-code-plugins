@@ -64,9 +64,7 @@
       "caveats": [
         "Scoped rules are often correct policy. This row exists so they are never presented as token savings, not to discourage them."
       ],
-      "citations": [
-        "https://code.claude.com/docs/en/agent-sdk/permissions#allow-and-deny-rules"
-      ],
+      "citations": ["https://code.claude.com/docs/en/agent-sdk/permissions#allow-and-deny-rules"],
       "verified": "2026-08-17",
       "recheckTrigger": "Any documentation change claiming scoped rules affect what is sent, or a measured scoped deny moving a tool bucket."
     },
@@ -185,9 +183,7 @@
         "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=0 (or false, no, off) forces the full prompt on every model, even where an experiment or server configuration would pick the lean one. It adds weight, so it is never the emitted config; found in the consumer's environment, it explains a full-prompt baseline on a model that would otherwise be lean.",
         "Headless sdk-mode /context may omit a System prompt category at this version; a lean-vs-full delta then surfaces only in the buckets that move."
       ],
-      "citations": [
-        "https://code.claude.com/docs/en/env-vars"
-      ],
+      "citations": ["https://code.claude.com/docs/en/env-vars"],
       "verified": "2026-11-21",
       "recheckTrigger": "Either variable's env-vars row changes, the first command in reference/lean-prompt-selector.md prints nothing or the selector no longer reads lean_prompt first, or the lean prompt becomes default everywhere (the lever then measures zero universally)."
     },
@@ -330,9 +326,7 @@
       "caveats": [
         "The working payload lever for agents is disabling the plugin that ships them (or removing the agent file for project agents)."
       ],
-      "citations": [
-        "https://code.claude.com/docs/en/sub-agents"
-      ],
+      "citations": ["https://code.claude.com/docs/en/sub-agents"],
       "verified": "2026-08-17",
       "recheckTrigger": "The sub-agents page changes its description of agent deny rules, or the measured deny starts removing the description."
     },
@@ -423,9 +417,7 @@
       "caveats": [
         "Exists for prompt-caching stability, not for savings; evaluating it on one row is exactly the confident-wrong-number trap."
       ],
-      "citations": [
-        "https://code.claude.com/docs/en/cli-reference#cli-flags"
-      ],
+      "citations": ["https://code.claude.com/docs/en/cli-reference#cli-flags"],
       "verified": "2026-08-17",
       "recheckTrigger": "The flag's documented behavior changes."
     },
@@ -444,9 +436,7 @@
       "caveats": [
         "Disclosed because minimal-style savings advice circulates; the discarded engineering instructions are why it looks cheap."
       ],
-      "citations": [
-        "https://code.claude.com/docs/en/output-styles"
-      ],
+      "citations": ["https://code.claude.com/docs/en/output-styles"],
       "verified": "2026-08-17",
       "recheckTrigger": "keep-coding-instructions changes default or the page changes what a custom style omits."
     },
@@ -487,9 +477,7 @@
       "caveats": [
         "Vendor releases have cut this substantially in the past; the floor is re-measured per version, never assumed stable."
       ],
-      "citations": [
-        "https://code.claude.com/docs/en/settings"
-      ],
+      "citations": ["https://code.claude.com/docs/en/settings"],
       "verified": "2026-08-17",
       "recheckTrigger": "Any release note announcing system-prompt or tool-description reductions — re-measure the floor."
     },
@@ -509,9 +497,7 @@
         "Raising the cap puts more command output into the turn. Lowering it spills sooner. Neither is a startup-payload saving.",
         "The settings page's removed taskOutputMaxChars key is a different row. Do not emit that key."
       ],
-      "citations": [
-        "https://code.claude.com/docs/en/settings-reference#bashoutputmaxchars"
-      ],
+      "citations": ["https://code.claude.com/docs/en/settings-reference#bashoutputmaxchars"],
       "verified": "2026-09-28",
       "recheckTrigger": "The bashOutputMaxChars settings row changes its clamp, its default, or which commands it covers, or the key is removed."
     },
@@ -530,9 +516,7 @@
       "caveats": [
         "The changelog entry that added this key alongside bashOutputMaxChars is older than the removal. The settings page is the authority for whether the key still does anything."
       ],
-      "citations": [
-        "https://code.claude.com/docs/en/settings-reference#taskoutputmaxchars"
-      ],
+      "citations": ["https://code.claude.com/docs/en/settings-reference#taskoutputmaxchars"],
       "verified": "2026-09-28",
       "recheckTrigger": "The taskOutputMaxChars settings row drops the removal warning, or a release note restores the TaskOutput tool."
     }

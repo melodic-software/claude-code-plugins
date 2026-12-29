@@ -26,11 +26,7 @@
       "title": "Proof level",
       "description": "Evidence /verification:confirm requires. path (default): a live run only for runtime-affecting paths. live: a live drive for any change with a runnable surface. strict: unit, live and performance proof per phase. The stricter of this and the default branch's docs/conventions/verification.yaml wins.",
       "default": "path",
-      "options": [
-        "path",
-        "live",
-        "strict"
-      ]
+      "options": ["path", "live", "strict"]
     },
     "live_workers": {
       "type": "number",
@@ -44,10 +40,7 @@
       "title": "Native command suggestions",
       "description": "Whether skills suggest Claude Code commands only you can run, such as /verify. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in verification.yaml beats this option.",
       "default": "off",
-      "options": [
-        "on",
-        "off"
-      ]
+      "options": ["on", "off"]
     }
   }
 }

@@ -4,13 +4,9 @@
       "id": "node",
       "kind": "runtime",
       "need": "optional",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, the prerequisites checker cannot run and no dependency is verified; the plugin's own skills are unaffected.",
       "install": {
@@ -25,20 +21,12 @@
       "id": "python",
       "kind": "runtime",
       "need": "required",
-      "for": [
-        "skill:manage",
-        "skill:setup"
-      ],
+      "for": ["skill:manage", "skill:setup"],
       "detect": {
-        "any": [
-          "python3",
-          "python"
-        ],
+        "any": ["python3", "python"],
         "reject_store_alias": true,
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "Python ([0-9.]+)",
           "min": "3.6"
         }
@@ -54,14 +42,9 @@
       "id": "pwsh",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "skill:manage",
-        "skill:setup"
-      ],
+      "for": ["skill:manage", "skill:setup"],
       "detect": {
-        "any": [
-          "pwsh"
-        ]
+        "any": ["pwsh"]
       },
       "degrade": "Without PowerShell 7, the provisioning steps cannot run, and /kindle-dedrm:setup reports FAIL.",
       "install": {
@@ -74,14 +57,9 @@
       "id": "calibredb",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "skill:manage",
-        "skill:setup"
-      ],
+      "for": ["skill:manage", "skill:setup"],
       "detect": {
-        "any": [
-          "calibredb"
-        ]
+        "any": ["calibredb"]
       },
       "degrade": "Without Calibre, books cannot be imported or converted to EPUB, and /kindle-dedrm:setup reports FAIL.",
       "install": {
@@ -94,13 +72,9 @@
       "id": "curl",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "skill:manage"
-      ],
+      "for": ["skill:manage"],
       "detect": {
-        "any": [
-          "curl"
-        ]
+        "any": ["curl"]
       },
       "degrade": "Without curl, the /kindle-dedrm:manage drift check cannot probe upstream URLs and reports them as unreachable.",
       "install": {
@@ -115,13 +89,9 @@
       "id": "gh",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "skill:manage"
-      ],
+      "for": ["skill:manage"],
       "detect": {
-        "any": [
-          "gh"
-        ]
+        "any": ["gh"]
       },
       "degrade": "Without gh, the /kindle-dedrm:manage drift check cannot read the DeDRM_tools releases and reports that source as unreachable.",
       "install": {

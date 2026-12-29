@@ -4,13 +4,9 @@
       "id": "jq",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "jq"
-        ]
+        "any": ["jq"]
       },
       "degrade": "Without jq, the local-file findings-buffer adapter cannot validate or filter rows and exits 3, so buffer.sh appends and reads fail on the default binding, and the conformance script cannot parse an adapter's capabilities.json and exits 3.",
       "install": {
@@ -25,13 +21,9 @@
       "id": "node",
       "kind": "runtime",
       "need": "optional",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, tools/findings-buffer/buffer.sh cannot resolve the adapter binding or set obs_id, and exits 3.",
       "install": {
@@ -46,13 +38,9 @@
       "id": "python3",
       "kind": "runtime",
       "need": "optional",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "python3"
-        ]
+        "any": ["python3"]
       },
       "degrade": "Without python3, tools/findings-buffer/buffer.sh cannot redact rows, so append exits 3 and writes nothing; read still works.",
       "install": {

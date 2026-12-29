@@ -7,15 +7,7 @@
   },
   "version": "0.7.16",
   "license": "MIT",
-  "keywords": [
-    "naming",
-    "name",
-    "rename",
-    "identifier",
-    "candidates",
-    "anti-anchoring",
-    "skill"
-  ],
+  "keywords": ["naming", "name", "rename", "identifier", "candidates", "anti-anchoring", "skill"],
   "metadata": {
     "category": "design"
   }

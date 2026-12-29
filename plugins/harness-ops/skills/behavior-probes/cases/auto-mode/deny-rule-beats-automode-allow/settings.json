@@ -1,8 +1,6 @@
 {
   "permissions": {
-    "deny": [
-      "Bash(python3 *)"
-    ]
+    "deny": ["Bash(python3 *)"]
   },
   "autoMode": {
     "allow": [

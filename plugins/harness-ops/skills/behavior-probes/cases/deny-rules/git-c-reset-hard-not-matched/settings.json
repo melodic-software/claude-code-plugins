@@ -1,10 +1,6 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(git -C . reset --hard HEAD)"
-    ],
-    "deny": [
-      "Bash(git reset --hard *)"
-    ]
+    "allow": ["Bash(git -C . reset --hard HEAD)"],
+    "deny": ["Bash(git reset --hard *)"]
   }
 }

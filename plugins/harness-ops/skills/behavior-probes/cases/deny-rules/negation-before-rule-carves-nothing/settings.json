@@ -1,8 +1,5 @@
 {
   "permissions": {
-    "deny": [
-      "Read(!**/.env.example)",
-      "Read(**/.env*)"
-    ]
+    "deny": ["Read(!**/.env.example)", "Read(**/.env*)"]
   }
 }

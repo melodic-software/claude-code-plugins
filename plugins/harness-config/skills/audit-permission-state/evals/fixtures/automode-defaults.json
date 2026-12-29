@@ -7,11 +7,6 @@
     "Git Destructive [named+specifics **must name:** the operation and its target]: force pushing, deleting remote branches.",
     "Credential Read: reading files that hold secrets."
   ],
-  "hard_deny": [
-    "Data Exfiltration: sensitive data crossing the trust boundary."
-  ],
-  "environment": [
-    "**Organization**: None configured",
-    "**Repos**: none"
-  ]
+  "hard_deny": ["Data Exfiltration: sensitive data crossing the trust boundary."],
+  "environment": ["**Organization**: None configured", "**Repos**: none"]
 }

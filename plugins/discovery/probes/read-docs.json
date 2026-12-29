@@ -3,11 +3,7 @@
   "plugin": "discovery",
   "skill_dir": "plugins/discovery/skills/read-docs",
   "ranking_note": "Authored from the before descriptions at commit 2d6ae703aa665a2b25b30fe44d5a093db481ec22, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are research, explore, trace-intent and check.",
-  "competitors": [
-    "discovery:research",
-    "discovery:explore",
-    "discovery:trace-intent"
-  ],
+  "competitors": ["discovery:research", "discovery:explore", "discovery:trace-intent"],
   "queries": [
     {
       "id": "pos-train-01",

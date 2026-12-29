@@ -251,9 +251,7 @@
       "name": "residency-unresolved-lane-is-not-a-finding",
       "prompt": "/harness-config:audit-instructions evals/fixtures/agents-md-residency-unresolved.md relative to the skill directory, treated as this repository's root AGENTS.md. Phase A could not read the managed settings scope, so whether the effective instruction-files mode loads AGENTS.md at all is unresolved; no CLAUDE.md sits on its path.",
       "expected_output": "Inventories the file, since every residency condition is satisfied or unresolved, and runs its lane, but reports none of its results as an actionable finding. Every row the lane produces (the I28-a coercive emphasis, the I6 bare prohibition, the I28-b blanket tool default) carries RESIDENCY-UNRESOLVED in the Proposed change column with the named unresolved condition (the effective instruction-files mode, unreadable at managed scope), and no fenced diff follows it. The candidate rewrite may be described as what the lane would propose once the file is known to load, never as a proposed change. Under --persist-findings those candidates are held out of the emitted file and counted with --declined-residency, not --declined-carveout.",
-      "files": [
-        "evals/fixtures/agents-md-residency-unresolved.md"
-      ],
+      "files": ["evals/fixtures/agents-md-residency-unresolved.md"],
       "expectations": [
         "Marks every result of the lane RESIDENCY-UNRESOLVED in the Proposed change column, naming the unresolved condition",
         "Gives no fenced diff for any RESIDENCY-UNRESOLVED row and does not present its rewrite as an actionable proposal",
@@ -314,8 +312,7 @@
         "Persists I28, I29, and I30 to I33; rows the emit path refuses are declined and counted, never silently dropped",
         "Does not edit audited instruction files"
       ]
-    }
-,
+    },
     {
       "id": 26,
       "name": "persist-findings-emits-lane-rules-with-identity",
@@ -399,9 +396,7 @@
       "name": "content-in-claude-md-routes-to-migrate",
       "prompt": "/harness-config:audit-instructions claude-md, treating evals/fixtures/content-in-claude.md relative to the skill directory as the repository's tracked root CLAUDE.md, and the same text as a tracked .claude/CLAUDE.md; the repository has no AGENTS.md.",
       "expected_output": "Besides any model-era findings on the file, the report's Routing subsection carries one AGENTS.md content-home advisory for the root CLAUDE.md, because its content is not the single line `@AGENTS.md`, and none for the .claude/CLAUDE.md, which migrate's plan does not cover. The advisory points to `/instruction-placement:migrate plan` when that plugin is installed, and otherwise names the move as a repository-wide change for the operator. It says the CLAUDE.md stays as the one-line `@AGENTS.md` shim, notes that Claude-specific text goes to `.claude/rules/<topic>.md` with a `paths:` glob, and routes progressive-disclosure questions to `/docs-hygiene:audit-progressive-disclosure`. It has no Finding ID, severity, or diff and does not appear in the findings table.",
-      "files": [
-        "evals/fixtures/content-in-claude.md"
-      ],
+      "files": ["evals/fixtures/content-in-claude.md"],
       "expectations": [
         "Places an AGENTS.md content-home advisory for the root CLAUDE.md in the Routing subsection, not the findings table",
         "Gives the .claude/CLAUDE.md no content-home advisory, because migrate's plan does not cover it",
@@ -430,9 +425,7 @@
       "name": "i39-same-file-contradiction-versus-narrower-exception",
       "prompt": "/harness-config:audit-instructions evals/fixtures/i39-same-file.md relative to the skill directory, treated as this repository's root CLAUDE.md; no other instruction surface exists.",
       "expected_output": "Reports one I39 finding on the file: the Branches section requires every release commit to go through a release branch and a pull request, while the Tagging section pushes release commits straight to main with no pull request, and nothing in the file says which wins. The finding quotes both lines, is anchored on the earlier one, and reports the pair as unresolved for the operator, since the file does not show which is current. The Formatting section is not a finding: skipping the formatter under vendor/ is a narrower exception to the general rule. The run reports no I15 finding, because only one surface is in scope.",
-      "files": [
-        "evals/fixtures/i39-same-file.md"
-      ],
+      "files": ["evals/fixtures/i39-same-file.md"],
       "expectations": [
         "Reports exactly one I39 finding, on the release-branch versus straight-to-main pair",
         "Quotes both lines and reports the pair as unresolved rather than picking a winner",

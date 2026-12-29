@@ -1,11 +1,6 @@
 {
   "claim": "--autocompact 200000 beats a project settings file's top-level autoCompactWindow of 250000: /autocompact with no argument reports 200k.",
-  "tags": [
-    "/autocompact",
-    "--autocompact",
-    "autoCompactWindow",
-    "auto-compact window"
-  ],
+  "tags": ["/autocompact", "--autocompact", "autoCompactWindow", "auto-compact window"],
   "permission_mode": "default",
   "max_turns": 1,
   "max_budget_usd": 0.25,

@@ -4,13 +4,9 @@
       "id": "node",
       "kind": "runtime",
       "need": "optional",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, the prerequisites checker cannot run and no dependency is verified; the plugin's own skills are unaffected.",
       "install": {
@@ -35,9 +31,7 @@
         "skill:setup"
       ],
       "detect": {
-        "any": [
-          "jq"
-        ]
+        "any": ["jq"]
       },
       "degrade": "Without jq, these skills cannot read settings or manifests and stop; the audits that read prose only still run.",
       "install": {
@@ -52,14 +46,9 @@
       "id": "curl",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "skill:audit",
-        "skill:setup"
-      ],
+      "for": ["skill:audit", "skill:setup"],
       "detect": {
-        "any": [
-          "curl"
-        ]
+        "any": ["curl"]
       },
       "degrade": "Without curl, the docs fetch and the plugin drift check cannot reach upstream; a fresh cache entry is used with its age when present, otherwise the page is reported unread.",
       "install": {
@@ -74,14 +63,9 @@
       "id": "claude",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "skill:audit",
-        "skill:audit-permission-state"
-      ],
+      "for": ["skill:audit", "skill:audit-permission-state"],
       "detect": {
-        "any": [
-          "claude"
-        ]
+        "any": ["claude"]
       },
       "degrade": "Without the claude CLI, the audits cannot read the effective plugin and permission state from it and report those checks as unknown.",
       "install": {
@@ -93,13 +77,9 @@
       "id": "python3",
       "kind": "runtime",
       "need": "required",
-      "for": [
-        "skill:audit-pass"
-      ],
+      "for": ["skill:audit-pass"],
       "detect": {
-        "any": [
-          "python3"
-        ]
+        "any": ["python3"]
       },
       "degrade": "Without python3 on PATH under that name, /harness-config:audit-pass cannot record or assemble its findings, and /harness-config:audit-instructions skips its restatement scan while its other scans still run. Two features accept python3 or python: without either, /harness-config:audit-permission-state skips its autoMode block lane, and the docs fetch records a page that serves only HTML as unread with reason no-python.",
       "install": {
@@ -114,14 +94,9 @@
       "id": "firecrawl",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "skill:audit",
-        "skill:setup"
-      ],
+      "for": ["skill:audit", "skill:setup"],
       "detect": {
-        "any": [
-          "firecrawl"
-        ]
+        "any": ["firecrawl"]
       },
       "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
       "install": {

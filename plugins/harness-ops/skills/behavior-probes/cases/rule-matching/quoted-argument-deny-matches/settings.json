@@ -1,10 +1,6 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(git -C * log *)"
-    ],
-    "deny": [
-      "Bash(git -C * checkout -- *)"
-    ]
+    "allow": ["Bash(git -C * log *)"],
+    "deny": ["Bash(git -C * checkout -- *)"]
   }
 }

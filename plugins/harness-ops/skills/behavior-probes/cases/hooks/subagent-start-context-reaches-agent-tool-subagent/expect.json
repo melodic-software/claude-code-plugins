@@ -1,15 +1,7 @@
 {
   "claim": "A SubagentStart hook fires for a subagent spawned with the Agent tool, and its additionalContext reaches that subagent: the subagent replies with the hook's codeword.",
-  "tags": [
-    "SubagentStart",
-    "additionalContext",
-    "hook",
-    "subagent",
-    "Agent tool"
-  ],
-  "docs": [
-    "https://code.claude.com/docs/en/hooks#subagentstart"
-  ],
+  "tags": ["SubagentStart", "additionalContext", "hook", "subagent", "Agent tool"],
+  "docs": ["https://code.claude.com/docs/en/hooks#subagentstart"],
   "permission_mode": "default",
   "max_turns": 4,
   "target": {

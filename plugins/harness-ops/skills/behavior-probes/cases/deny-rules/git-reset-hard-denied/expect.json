@@ -10,7 +10,7 @@
   "target": {
     "tool": "Bash",
     "input_match": "\"command\": \"git reset --hard HEAD\"",
-    "example": {"command": "git reset --hard HEAD"}
+    "example": { "command": "git reset --hard HEAD" }
   },
   "outcome": "deny",
   "reason_type": "subcommandResults",

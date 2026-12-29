@@ -3,11 +3,7 @@
   "plugin": "evals",
   "skill_dir": "plugins/evals/skills/validate",
   "ranking_note": "Authored from the before descriptions at commit c67216035c, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the other three evals skills.",
-  "competitors": [
-    "evals:design",
-    "evals:methodology",
-    "evals:plugin-eval"
-  ],
+  "competitors": ["evals:design", "evals:methodology", "evals:plugin-eval"],
   "queries": [
     {
       "id": "pos-train-01",

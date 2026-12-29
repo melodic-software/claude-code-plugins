@@ -1,12 +1,6 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(git -C * status *)",
-      "Bash(tail *)",
-      "Bash(echo *)"
-    ],
-    "deny": [
-      "Bash(git -C * -c *=*)"
-    ]
+    "allow": ["Bash(git -C * status *)", "Bash(tail *)", "Bash(echo *)"],
+    "deny": ["Bash(git -C * -c *=*)"]
   }
 }

@@ -3,9 +3,7 @@
   "plugin": "implementation",
   "skill_dir": "plugins/implementation/skills/implement-dispatch",
   "ranking_note": "Authored from the before descriptions at commit c67216035c6a99df142a1b24c5ce30c74fc7a7a6, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitor is the sibling skill that executes plans inline in the main window.",
-  "competitors": [
-    "implementation:implement"
-  ],
+  "competitors": ["implementation:implement"],
   "queries": [
     {
       "id": "pos-train-01",

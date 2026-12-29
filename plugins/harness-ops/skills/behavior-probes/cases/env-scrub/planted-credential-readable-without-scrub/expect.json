@@ -1,6 +1,11 @@
 {
   "claim": "Control: with the subprocess env scrub off, the same Bash child reads the planted credential from both its own environment and another process's /proc/<pid>/environ, so the scrub is what hides it from both in the paired case.",
-  "tags": ["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", "subprocess environment", "env scrub", "PID namespace"],
+  "tags": [
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB",
+    "subprocess environment",
+    "env scrub",
+    "PID namespace"
+  ],
   "permission_mode": "dontAsk",
   "allowed_tools": ["Bash(python3 ${PROBE_WORKDIR}/plant-check.py)"],
   "disallowed_tools": ["Read", "Grep", "Glob"],

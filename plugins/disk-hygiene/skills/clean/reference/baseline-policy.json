@@ -17,10 +17,7 @@
     "Pictures",
     "Videos"
   ],
-  "protected_name_globs": [
-    "Dropbox (*)",
-    "OneDrive - *"
-  ],
+  "protected_name_globs": ["Dropbox (*)", "OneDrive - *"],
   "disk_image_name_globs": [
     "*.vhd",
     "*.vhdx",
@@ -312,7 +309,7 @@
       "kind": "name_glob",
       "pattern": ".bashrc",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -323,7 +320,7 @@
       "kind": "name_glob",
       "pattern": ".bash_profile",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -334,7 +331,7 @@
       "kind": "name_glob",
       "pattern": ".bash_login",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -345,7 +342,7 @@
       "kind": "name_glob",
       "pattern": ".bash_aliases",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -356,7 +353,7 @@
       "kind": "name_glob",
       "pattern": ".profile",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -367,7 +364,7 @@
       "kind": "name_glob",
       "pattern": ".zshrc",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -378,7 +375,7 @@
       "kind": "name_glob",
       "pattern": ".zshenv",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -389,7 +386,7 @@
       "kind": "name_glob",
       "pattern": ".zprofile",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -400,7 +397,7 @@
       "kind": "name_glob",
       "pattern": ".zlogin",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -411,7 +408,7 @@
       "kind": "name_glob",
       "pattern": ".gitconfig",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -422,7 +419,7 @@
       "kind": "name_glob",
       "pattern": ".gitmodules",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -433,7 +430,7 @@
       "kind": "name_glob",
       "pattern": ".mcp.json",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -444,7 +441,7 @@
       "kind": "name_glob",
       "pattern": ".npmrc",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -455,7 +452,7 @@
       "kind": "name_glob",
       "pattern": ".yarnrc*",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -466,7 +463,7 @@
       "kind": "name_glob",
       "pattern": "*bunfig.toml",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -477,7 +474,7 @@
       "kind": "name_glob",
       "pattern": ".netrc",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -488,7 +485,7 @@
       "kind": "name_glob",
       "pattern": "package.json",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -499,7 +496,7 @@
       "kind": "name_glob",
       "pattern": "package-lock.json",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -510,7 +507,7 @@
       "kind": "name_glob",
       "pattern": "yarn.lock",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -521,7 +518,7 @@
       "kind": "name_glob",
       "pattern": "pnpm-lock.yaml",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -532,7 +529,7 @@
       "kind": "name_glob",
       "pattern": ".env",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -543,7 +540,7 @@
       "kind": "name_glob",
       "pattern": ".env.*",
       "entry_types": ["file"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "Zero-byte file at a name the Claude Code sandbox write-denies; on Linux and WSL2 the sandbox holds the denial with a 0-byte placeholder that a killed session leaves behind (claude doctor lists them); remove only while no other Claude Code session runs in this folder. A non-empty file of this name is real config and never matches"
     },
@@ -554,7 +551,7 @@
       "kind": "name_glob",
       "pattern": "node_modules",
       "entry_types": ["directory"],
-      "requires": {"zero_bytes": true},
+      "requires": { "zero_bytes": true },
       "confidence_ceiling": "medium",
       "reason": "node_modules tree holding only empty directories (such as node_modules/.bin), the shape a killed Claude Code sandboxed session leaves at a write-denied path on Linux and WSL2; a tree holding any file is a real install and never matches"
     },
@@ -609,7 +606,7 @@
       "kind": "path_glob",
       "pattern": ".pip",
       "entry_types": ["directory"],
-      "requires": {"absent_children": ["pip.conf"]},
+      "requires": { "absent_children": ["pip.conf"] },
       "confidence_ceiling": "medium",
       "reason": "pip's legacy per-user config directory ($HOME/.pip) holding no pip.conf; current pip keeps config in ~/.config/pip and its cache in ~/.cache/pip (pip cache purge)"
     },
@@ -628,7 +625,7 @@
       "kind": "path_glob",
       "pattern": ".semgrep",
       "entry_types": ["directory"],
-      "requires": {"absent_children": ["settings.yml"]},
+      "requires": { "absent_children": ["settings.yml"] },
       "confidence_ceiling": "medium",
       "reason": "Semgrep CLI user data folder holding no settings.yml (where the API token is stored); the rest is the semgrep.log run log"
     },
@@ -638,7 +635,9 @@
       "kind": "path_glob",
       "pattern": ".storybook",
       "entry_types": ["directory"],
-      "requires": {"absent_children": ["main.js", "main.ts", "main.cjs", "main.mjs", "main.tsx", "main.jsx"]},
+      "requires": {
+        "absent_children": ["main.js", "main.ts", "main.cjs", "main.mjs", "main.tsx", "main.jsx"]
+      },
       "confidence_ceiling": "medium",
       "reason": "Storybook per-user folder (settings.json, instances/), recreated with defaults; onboarding and checklist state resets. A folder with a main.* file is a project's Storybook config and never matches"
     },
@@ -720,7 +719,7 @@
       "kind": "path_glob",
       "pattern": ".docker-link-swap.lock",
       "entry_types": ["file"],
-      "requires": {"absent_siblings": [".docker-link-swap.json"]},
+      "requires": { "absent_siblings": [".docker-link-swap.json"] },
       "confidence_ceiling": "medium",
       "reason": "Legacy home-root lock of the evals plugin's Docker link swap, which now keeps its state under ~/.ev; with no legacy manifest beside it, no run reads it. A legacy manifest is the evals plugin's to restore (docker-links restore), never this engine's to delete"
     }

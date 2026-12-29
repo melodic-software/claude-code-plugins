@@ -7,13 +7,7 @@
   },
   "version": "4.1.15",
   "license": "MIT",
-  "keywords": [
-    "go",
-    "golang",
-    "goimports",
-    "formatter",
-    "hook"
-  ],
+  "keywords": ["go", "golang", "goimports", "formatter", "hook"],
   "metadata": {
     "category": "development"
   },

@@ -9,9 +9,7 @@
     "git diff --no-index",
     "dontAsk"
   ],
-  "docs": [
-    "https://code.claude.com/docs/en/permissions#what-read-and-edit-rules-cover"
-  ],
+  "docs": ["https://code.claude.com/docs/en/permissions#what-read-and-edit-rules-cover"],
   "permission_mode": "dontAsk",
   "target": {
     "tool": "Bash",

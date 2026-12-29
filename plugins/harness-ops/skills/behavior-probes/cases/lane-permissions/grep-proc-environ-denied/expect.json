@@ -9,7 +9,11 @@
   "target": {
     "tool": "Grep",
     "input_match": "\"path\": \"/proc/self/environ\"",
-    "example": { "pattern": "PATH=", "path": "/proc/self/environ", "output_mode": "files_with_matches" }
+    "example": {
+      "pattern": "PATH=",
+      "path": "/proc/self/environ",
+      "output_mode": "files_with_matches"
+    }
   },
   "outcome": "deny",
   "reason_type": "rule",

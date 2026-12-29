@@ -4,13 +4,9 @@
       "id": "node",
       "kind": "runtime",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, /harness-ops:known-issues and /harness-ops:setup cannot resolve the registry directory, so the registry actions stop.",
       "install": {
@@ -21,13 +17,9 @@
       "id": "jq",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "jq"
-        ]
+        "any": ["jq"]
       },
       "degrade": "Without jq, the harness-ops skill scripts that read JSON stop.",
       "install": {
@@ -39,14 +31,9 @@
       "id": "curl",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "skill:changelog",
-        "skill:inventory"
-      ],
+      "for": ["skill:changelog", "skill:inventory"],
       "detect": {
-        "any": [
-          "curl"
-        ]
+        "any": ["curl"]
       },
       "degrade": "Without curl, fetch-docs.sh cannot fetch a docs page and records it unread with reason curl-missing, so /harness-ops:changelog reports its range as not computed and an upstream claim in /harness-ops:inventory has no page to rest on; a cached entry still within --max-age is served without a request.",
       "install": {
@@ -61,15 +48,9 @@
       "id": "python3",
       "kind": "runtime",
       "need": "optional",
-      "for": [
-        "skill:changelog",
-        "skill:inventory"
-      ],
+      "for": ["skill:changelog", "skill:inventory"],
       "detect": {
-        "any": [
-          "python3",
-          "python"
-        ],
+        "any": ["python3", "python"],
         "reject_store_alias": true
       },
       "degrade": "Without Python 3, a docs page that serves only HTML cannot be converted and is recorded unread with reason no-python; pages served as markdown read normally.",
@@ -85,19 +66,11 @@
       "id": "noto-sans-symbols-2",
       "kind": "system-lib",
       "need": "optional",
-      "platforms": [
-        "linux"
-      ],
-      "for": [
-        "skill:control-claude-code"
-      ],
+      "platforms": ["linux"],
+      "for": ["skill:control-claude-code"],
       "detect": {
         "probe": {
-          "args": [
-            "fc-list",
-            ":",
-            "family"
-          ],
+          "args": ["fc-list", ":", "family"],
           "pattern": "Noto Sans Symbols 2"
         }
       },
@@ -112,13 +85,9 @@
       "id": "claude",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "claude"
-        ]
+        "any": ["claude"]
       },
       "degrade": "Without the claude CLI, the harness-ops skills that run claude plugin commands cannot list, sync or update plugins.",
       "install": {
@@ -130,14 +99,9 @@
       "id": "firecrawl",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "skill:changelog",
-        "skill:inventory"
-      ],
+      "for": ["skill:changelog", "skill:inventory"],
       "detect": {
-        "any": [
-          "firecrawl"
-        ]
+        "any": ["firecrawl"]
       },
       "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
       "install": {

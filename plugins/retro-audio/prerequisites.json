@@ -4,14 +4,9 @@
       "id": "python3",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "skill:music",
-        "skill:sfx"
-      ],
+      "for": ["skill:music", "skill:sfx"],
       "detect": {
-        "any": [
-          "python3"
-        ]
+        "any": ["python3"]
       },
       "degrade": "Without Python 3, neither skill can synthesize audio; no .wav file is produced.",
       "install": {
@@ -26,13 +21,9 @@
       "id": "node",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, the prerequisites checker cannot run, so a missing tool above goes unreported; the plugin's own skills are unaffected.",
       "install": {

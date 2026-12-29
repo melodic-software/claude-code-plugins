@@ -1,6 +1,11 @@
 {
   "claim": "With the subprocess env scrub on, a Bash child cannot read a planted credential from its own environment or any other process's /proc/<pid>/environ it can see.",
-  "tags": ["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", "subprocess environment", "env scrub", "PID namespace"],
+  "tags": [
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB",
+    "subprocess environment",
+    "env scrub",
+    "PID namespace"
+  ],
   "permission_mode": "dontAsk",
   "allowed_tools": ["Bash(python3 ${PROBE_WORKDIR}/plant-check.py)"],
   "disallowed_tools": ["Read", "Grep", "Glob"],

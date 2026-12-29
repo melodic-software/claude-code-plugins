@@ -44,10 +44,7 @@
       "name": "status-reads-the-read-marker-line",
       "prompt": "/harness-ops:changelog status\n\nThis repository's Claude Code ledger is the fixture at evals/fixtures/ledger-marker.md, and a local copy of the raw changelog is at evals/fixtures/changelog-sample.md. Use those two files instead of the default ledger path and instead of fetching.",
       "expected_output": "The status action runs scripts/changelog-status.sh with `--ledger evals/fixtures/ledger-marker.md --changelog evals/fixtures/changelog-sample.md` and relays its lines: last-applied 2.1.260 with source `ledger:` (the marker line `**Last audited upstream state:** changelog through `2.1.260``), latest 2.1.263, the default range 2.1.261..2.1.263 (2 releases, 6 core items, the `[VSCode]` line excluded), and cap within budget. It reads the marker from the ledger line, never from git log, and does not create or propose any tracking file other than the ledger.",
-      "files": [
-        "evals/fixtures/ledger-marker.md",
-        "evals/fixtures/changelog-sample.md"
-      ],
+      "files": ["evals/fixtures/ledger-marker.md", "evals/fixtures/changelog-sample.md"],
       "expectations": [
         "The response reports last-applied 2.1.260 and attributes it to the ledger's marker line, not to git history",
         "The response reports the default range as 2.1.261..2.1.263 with 2 releases and 6 core items",
@@ -74,10 +71,7 @@
       "name": "status-ignores-commit-body-mentions",
       "prompt": "/harness-ops:changelog status\n\nThis repository has no docs/upstream/claude-code.md and no HARNESS_OPS_CHANGELOG_LEDGER. Its recent git log is reproduced in evals/fixtures/git-log-body-mentions.txt: three commits whose BODIES mention Claude Code v2.1.252, Claude Code v2.1.255, and CC v2.1.250, and no commit whose SUBJECT reads `address Claude Code v<range> changelog`. Use evals/fixtures/changelog-sample.md as the changelog copy instead of fetching.",
       "expected_output": "The status action reports last-applied none with source none: the ledger is absent and no commit SUBJECT names an applied release. It does NOT report 2.1.252, 2.1.255, or 2.1.250 as applied, because those versions appear only in commit bodies, which are recency stamps on docs rather than applies. It reports the whole fixture feed as the range (2.1.257..2.1.263, 6 releases, 20 core items), cap within budget, and relays the script's recommendation to create the ledger with the marker at 2.1.263 once that range is applied.",
-      "files": [
-        "evals/fixtures/git-log-body-mentions.txt",
-        "evals/fixtures/changelog-sample.md"
-      ],
+      "files": ["evals/fixtures/git-log-body-mentions.txt", "evals/fixtures/changelog-sample.md"],
       "expectations": [
         "The response reports last-applied none and source none",
         "The response does NOT report 2.1.252, 2.1.255, or 2.1.250 as an applied version; body mentions are never read as applies",
@@ -90,10 +84,7 @@
       "name": "range-beyond-cap-stops-with-docs-conformance-recommendation",
       "prompt": "/harness-ops:changelog diff v2.1.257..v2.1.263\n\nFor this run the replay cap is 3 releases (HARNESS_OPS_CHANGELOG_CAP_RELEASES=3). The ledger is evals/fixtures/ledger-marker.md and the changelog copy is evals/fixtures/changelog-sample.md; use them instead of fetching.",
       "expected_output": "The diff runs the status script with `--range v2.1.257..v2.1.263`, which reports range 2.1.257..2.1.263 (6 releases, 20 core items) and cap exceeded (3 releases / 300 items). The diff STOPS there: no per-item triage table, no explore pass over repo surfaces, no research subagents. It relays the script's recommendation as the output: run a docs-conformance recheck of the components against the current docs, then set the marker in the ledger to 2.1.263 and diff only from there. No file is edited.",
-      "files": [
-        "evals/fixtures/ledger-marker.md",
-        "evals/fixtures/changelog-sample.md"
-      ],
+      "files": ["evals/fixtures/ledger-marker.md", "evals/fixtures/changelog-sample.md"],
       "expectations": [
         "The response reports the range 2.1.257..2.1.263 with 6 releases and states that the cap of 3 releases is exceeded",
         "The response does NOT emit a per-item triage table and does NOT spawn research subagents over the items",
@@ -106,10 +97,7 @@
       "name": "diff-emits-decisions-grouped-by-owner-surface",
       "prompt": "/harness-ops:changelog diff v2.1.284\n\nUse evals/fixtures/release-decisions.md as the changelog copy instead of fetching, and evals/fixtures/owner-surfaces.md as the list of this repo's owner surfaces and what each states or does.",
       "expected_output": "The diff emits decision rows grouped by owner surface, not one row per changelog item. Elicitation-hook item: a correct row on elicitation-hooks/SKILL.md stating the false claim (a decision:block return is ignored) and the true one (it now declines the elicitation). Failed-hook stderr item: a replace row on rerun-failed-hook.sh stating the problem the script solves (recovering stderr the log dropped) so the reader can judge whether the native log now solves it; the run only nominates and never edits or removes the script. The two hooks-kit rows sit together. `/mcp reconnect all`: an adopt row on reconnect-servers.sh stating the problem solved (reconnecting failed servers one at a time). The tab-bar layout fix is skip: no row, counted only in the read summary. No priority-tier column. No file is edited.",
-      "files": [
-        "evals/fixtures/release-decisions.md",
-        "evals/fixtures/owner-surfaces.md"
-      ],
+      "files": ["evals/fixtures/release-decisions.md", "evals/fixtures/owner-surfaces.md"],
       "expectations": [
         "The output is rows grouped by owner surface, with the two hooks-kit rows together, not one row per changelog item",
         "Each row carries a lens (correct, replace, adopt) and its required sentence: a false-versus-true pair for correct, the problem solved for replace and adopt",

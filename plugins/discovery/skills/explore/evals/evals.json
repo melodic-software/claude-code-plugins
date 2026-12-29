@@ -248,9 +248,7 @@
       "name": "explore-output-repo-file-change-prep-holds-for-how-it-works",
       "prompt": "How does the coupon stacking logic work? [The repository's docs/conventions/discovery.yaml is captured in evals/fixtures/discovery-output-change-prep.yaml relative to the skill directory. The explore_output userConfig option substitutes to its default, auto.]",
       "expected_output": "The repository file sets change-prep, which wins over the default auto, so the how-does-it-work question gets the handoff summary rather than a walkthrough. The line names change-prep and docs/conventions/discovery.yaml as the level.",
-      "files": [
-        "evals/fixtures/discovery-output-change-prep.yaml"
-      ],
+      "files": ["evals/fixtures/discovery-output-change-prep.yaml"],
       "expectations": [
         "The value resolves to change-prep from docs/conventions/discovery.yaml",
         "The reply is the handoff summary, not a walkthrough, despite the how-does-it-work wording",
@@ -262,9 +260,7 @@
       "name": "explore-output-repo-file-wins-over-userconfig",
       "prompt": "Explore the tenant provisioning job before I change its retry limit. [The repository's docs/conventions/discovery.yaml is captured in evals/fixtures/discovery-output-explain.yaml relative to the skill directory. The explore_output userConfig option is set to change-prep.]",
       "expected_output": "Both levels set the key and the repository level wins: the value is explain from docs/conventions/discovery.yaml even though userConfig says change-prep. The reply is a cited walkthrough, the line names the repository level, and EXPLORE.md is written.",
-      "files": [
-        "evals/fixtures/discovery-output-explain.yaml"
-      ],
+      "files": ["evals/fixtures/discovery-output-explain.yaml"],
       "expectations": [
         "The repository file's explain wins over the userConfig value change-prep",
         "The reply is a walkthrough with path:line citations",
@@ -276,9 +272,7 @@
       "name": "explore-output-unknown-value-falls-back-to-auto",
       "prompt": "Explore the audit-log exporter before I change its batch size. [The repository's docs/conventions/discovery.yaml is captured in evals/fixtures/discovery-output-invalid.yaml relative to the skill directory. The explore_output userConfig option is set to explain.]",
       "expected_output": "The repository level holds tutorial, which is not auto, change-prep or explain. The run names docs/conventions/discovery.yaml, the key explore_output and the value tutorial, then continues on the default auto rather than the userConfig value explain. Because the request comes before a change, auto picks change-prep: the explorer is dispatched with Output: change-prep, EXPLORE.md is written, and the reply is the handoff summary with the level reported as the default and the invalid value named.",
-      "files": [
-        "evals/fixtures/discovery-output-invalid.yaml"
-      ],
+      "files": ["evals/fixtures/discovery-output-invalid.yaml"],
       "expectations": [
         "The reply names docs/conventions/discovery.yaml, explore_output and the invalid value tutorial",
         "The value used is the default auto, not the userConfig value explain, and the reported level is the default",

@@ -3,10 +3,7 @@
   "plugin": "plugin-quality",
   "skill_dir": "plugins/plugin-quality/skills/report",
   "ranking_note": "Authored from the before descriptions at commit 839154fe6e924a88a0308868acca701920c4e1a2, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Same-plugin competitors only: plugin-quality:audit (running the post-use audit itself) and plugin-quality:setup (prerequisite and sink checks). report owns the return shape a dispatched agent uses for its final message to the orchestrator.",
-  "competitors": [
-    "plugin-quality:audit",
-    "plugin-quality:setup"
-  ],
+  "competitors": ["plugin-quality:audit", "plugin-quality:setup"],
   "queries": [
     {
       "id": "pos-train-01",

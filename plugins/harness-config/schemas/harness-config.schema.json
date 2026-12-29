@@ -14,10 +14,16 @@
       "minProperties": 2,
       "additionalProperties": false,
       "properties": {
-        "surface": { "$ref": "#/$defs/text", "description": "The surface, as the audit names it (a repo-relative path, or a scope label such as user:settings.json)." }
+        "surface": {
+          "$ref": "#/$defs/text",
+          "description": "The surface, as the audit names it (a repo-relative path, or a scope label such as user:settings.json)."
+        }
       },
       "patternProperties": {
-        "^anchor/v[1-9][0-9]*$": { "$ref": "#/$defs/text", "description": "The site's anchor under that algorithm version." }
+        "^anchor/v[1-9][0-9]*$": {
+          "$ref": "#/$defs/text",
+          "description": "The site's anchor under that algorithm version."
+        }
       }
     },
     "entry": {
@@ -26,11 +32,26 @@
       "required": ["check", "claim", "sites", "reason", "date"],
       "additionalProperties": false,
       "properties": {
-        "check": { "$ref": "#/$defs/text", "description": "The plugin-qualified check that raised the finding." },
-        "claim": { "$ref": "#/$defs/text", "description": "The canonical claim id plus bound parameters." },
-        "sites": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/site" }, "description": "Every site the finding is about." },
+        "check": {
+          "$ref": "#/$defs/text",
+          "description": "The plugin-qualified check that raised the finding."
+        },
+        "claim": {
+          "$ref": "#/$defs/text",
+          "description": "The canonical claim id plus bound parameters."
+        },
+        "sites": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/site" },
+          "description": "Every site the finding is about."
+        },
         "reason": { "$ref": "#/$defs/text", "description": "Why the finding is accepted." },
-        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "When it was accepted, as YYYY-MM-DD." }
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "When it was accepted, as YYYY-MM-DD."
+        }
       }
     }
   },
@@ -40,7 +61,12 @@
       "description": "How long a suppression stays current before the audit reports it.",
       "additionalProperties": false,
       "properties": {
-        "max_days": { "type": "integer", "minimum": 1, "maximum": 999999, "description": "Days after its date that a suppression entry is reported for reconfirmation; it is reported, never removed. Default 90." }
+        "max_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999,
+          "description": "Days after its date that a suppression entry is reported for reconfirmation; it is reported, never removed. Default 90."
+        }
       }
     },
     "time_units": {
@@ -67,8 +93,15 @@
             "additionalProperties": false,
             "properties": {
               "rule": { "$ref": "#/$defs/text", "description": "The rule, in one line." },
-              "enforcer": { "$ref": "#/$defs/text", "description": "What holds it: a file, type, helper or check." },
-              "rung": { "type": "string", "pattern": "^[a-z][a-z-]*$", "description": "A rung id of the enforcement ladder the plugin carries; an id the ladder does not list is reported and skipped." }
+              "enforcer": {
+                "$ref": "#/$defs/text",
+                "description": "What holds it: a file, type, helper or check."
+              },
+              "rung": {
+                "type": "string",
+                "pattern": "^[a-z][a-z-]*$",
+                "description": "A rung id of the enforcement ladder the plugin carries; an id the ladder does not list is reported and skipped."
+              }
             }
           }
         }

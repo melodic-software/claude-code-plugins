@@ -4,11 +4,7 @@
     {
       "id": "motion",
       "title": "Motion and animation",
-      "types": [
-        "web",
-        "touch-web",
-        "app"
-      ],
+      "types": ["web", "touch-web", "app"],
       "triggers": [
         "animation",
         "motion",
@@ -60,10 +56,7 @@
         "skills/write-css/reference/motion.md",
         "skills/write-css/reference/show-and-hide.md"
       ],
-      "routing_concerns": [
-        "animation-authoring",
-        "animation-audit"
-      ],
+      "routing_concerns": ["animation-authoring", "animation-audit"],
       "audit": {
         "order": 6,
         "procedure": "skills/audit/reference/motion.md"
@@ -72,10 +65,7 @@
     {
       "id": "component-api",
       "title": "Component API",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "component API",
         "props API",
@@ -103,9 +93,7 @@
         }
       ],
       "recipes": [],
-      "routing_concerns": [
-        "component-libraries"
-      ],
+      "routing_concerns": ["component-libraries"],
       "audit": {
         "order": 10,
         "procedure": null
@@ -114,10 +102,7 @@
     {
       "id": "web-layout",
       "title": "Layout and spacing",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "layout",
         "spacing",
@@ -153,10 +138,7 @@
     {
       "id": "typography",
       "title": "Typography",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "typography",
         "typeface",
@@ -212,9 +194,7 @@
         "skills/write-css/reference/foundations.md",
         "skills/write-css/reference/text-and-media.md"
       ],
-      "routing_concerns": [
-        "typography-color"
-      ],
+      "routing_concerns": ["typography-color"],
       "audit": {
         "order": 8,
         "procedure": null
@@ -223,10 +203,7 @@
     {
       "id": "color",
       "title": "Color",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "color",
         "palette",
@@ -267,9 +244,7 @@
         "skills/write-css/reference/foundations.md",
         "skills/write-css/reference/interaction.md"
       ],
-      "routing_concerns": [
-        "typography-color"
-      ],
+      "routing_concerns": ["typography-color"],
       "audit": {
         "order": 4,
         "procedure": null
@@ -278,10 +253,7 @@
     {
       "id": "shape-and-depth",
       "title": "Shape and depth",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "border radius",
         "rounded corners",
@@ -316,10 +288,7 @@
     {
       "id": "forms",
       "title": "Forms and inputs",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "form fields",
         "input field",
@@ -351,9 +320,7 @@
           "read_when": "always"
         }
       ],
-      "recipes": [
-        "skills/write-css/reference/interaction.md"
-      ],
+      "recipes": ["skills/write-css/reference/interaction.md"],
       "routing_concerns": [],
       "audit": {
         "order": 3,
@@ -363,10 +330,7 @@
     {
       "id": "marketing-pages",
       "title": "Marketing pages",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "landing page",
         "marketing page",
@@ -399,12 +363,8 @@
           "read_when": "always"
         }
       ],
-      "recipes": [
-        "skills/write-css/reference/show-and-hide.md"
-      ],
-      "routing_concerns": [
-        "visual-direction"
-      ],
+      "recipes": ["skills/write-css/reference/show-and-hide.md"],
+      "routing_concerns": ["visual-direction"],
       "audit": {
         "order": 16,
         "procedure": null
@@ -413,10 +373,7 @@
     {
       "id": "icons",
       "title": "Icons and illustrations",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "icon set",
         "iconography",
@@ -435,12 +392,8 @@
           "read_when": "always"
         }
       ],
-      "recipes": [
-        "skills/write-css/reference/text-and-media.md"
-      ],
-      "routing_concerns": [
-        "icons-imagery"
-      ],
+      "recipes": ["skills/write-css/reference/text-and-media.md"],
+      "routing_concerns": ["icons-imagery"],
       "audit": {
         "order": 14,
         "procedure": null
@@ -449,10 +402,7 @@
     {
       "id": "layout-stability",
       "title": "Layout stability",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "layout shift",
         "content jumps",
@@ -493,10 +443,7 @@
     {
       "id": "states",
       "title": "Interface states",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "empty state",
         "loading state",
@@ -529,10 +476,7 @@
     {
       "id": "theming",
       "title": "Theming and dark mode",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "dark mode",
         "dark theme",
@@ -553,9 +497,7 @@
           "read_when": "always"
         }
       ],
-      "recipes": [
-        "skills/write-css/reference/foundations.md"
-      ],
+      "recipes": ["skills/write-css/reference/foundations.md"],
       "routing_concerns": [],
       "audit": {
         "order": 13,
@@ -565,10 +507,7 @@
     {
       "id": "generic-defaults",
       "title": "Generic defaults",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "looks AI-generated",
         "looks generic",
@@ -600,10 +539,7 @@
     {
       "id": "accessibility",
       "title": "Accessibility",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "accessibility",
         "a11y",
@@ -632,12 +568,8 @@
           "read_when": "always"
         }
       ],
-      "recipes": [
-        "skills/write-css/reference/interaction.md"
-      ],
-      "routing_concerns": [
-        "accessibility-review"
-      ],
+      "recipes": ["skills/write-css/reference/interaction.md"],
+      "routing_concerns": ["accessibility-review"],
       "audit": {
         "order": 2,
         "procedure": null
@@ -646,10 +578,7 @@
     {
       "id": "touch",
       "title": "Touch and mobile web",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "mobile web",
         "feels wrong on my phone",
@@ -696,10 +625,7 @@
     {
       "id": "web-performance",
       "title": "Web performance",
-      "types": [
-        "web",
-        "touch-web"
-      ],
+      "types": ["web", "touch-web"],
       "triggers": [
         "LCP",
         "largest contentful paint",

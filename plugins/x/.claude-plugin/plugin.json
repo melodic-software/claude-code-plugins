@@ -7,14 +7,7 @@
   },
   "version": "0.4.43",
   "license": "MIT",
-  "keywords": [
-    "x",
-    "twitter",
-    "markdown",
-    "social",
-    "content-extraction",
-    "skill"
-  ],
+  "keywords": ["x", "twitter", "markdown", "social", "content-extraction", "skill"],
   "metadata": {
     "category": "discovery"
   }

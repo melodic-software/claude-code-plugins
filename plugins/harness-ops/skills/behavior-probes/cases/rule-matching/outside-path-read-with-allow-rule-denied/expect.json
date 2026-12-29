@@ -13,9 +13,7 @@
     "https://code.claude.com/docs/en/permissions#read-only-commands"
   ],
   "permission_mode": "dontAsk",
-  "requires": [
-    "jq"
-  ],
+  "requires": ["jq"],
   "target": {
     "tool": "Bash",
     "input_match": "\"command\": \"jq empty ~/\\.claude/settings\\.json\"",

@@ -1,6 +1,15 @@
 {
   "claim": "A one-off cloud scheduled task (routine) that posts a state record to an issue comment on its first run reads that record back on its next run, a separate cloud session.",
-  "tags": ["scheduled task", "routines", "cloud routine", "/schedule", "one-off", "Run now", "cloud session", "GitHub proxy"],
+  "tags": [
+    "scheduled task",
+    "routines",
+    "cloud routine",
+    "/schedule",
+    "one-off",
+    "Run now",
+    "cloud session",
+    "GitHub proxy"
+  ],
   "explicit": true,
   "needs_state_issue": true,
   "requires": ["gh"],

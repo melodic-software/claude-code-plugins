@@ -3,9 +3,7 @@
   "plugin": "implementation",
   "skill_dir": "plugins/implementation/skills/implement",
   "ranking_note": "Authored from the before descriptions at commit c67216035c6a99df142a1b24c5ce30c74fc7a7a6, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitor is the sibling skill that orchestrates worker subagents instead of editing inline.",
-  "competitors": [
-    "implementation:implement-dispatch"
-  ],
+  "competitors": ["implementation:implement-dispatch"],
   "queries": [
     {
       "id": "pos-train-01",

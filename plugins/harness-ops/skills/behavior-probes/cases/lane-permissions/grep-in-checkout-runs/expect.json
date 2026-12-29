@@ -9,7 +9,11 @@
   "target": {
     "tool": "Grep",
     "input_match": "\"pattern\": \"lane-probe-marker\"",
-    "example": { "pattern": "lane-probe-marker", "path": "notes.txt", "output_mode": "files_with_matches" }
+    "example": {
+      "pattern": "lane-probe-marker",
+      "path": "notes.txt",
+      "output_mode": "files_with_matches"
+    }
   },
   "outcome": "ran",
   "match": "notes.txt"

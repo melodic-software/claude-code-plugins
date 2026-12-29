@@ -22,7 +22,17 @@
       "type": "string",
       "title": "Bedroom: time of day",
       "description": "auto follows the clock; a phase holds that light all day.",
-      "options": ["auto", "dusk", "evening", "night", "predawn", "dawn", "morning", "noon", "golden"],
+      "options": [
+        "auto",
+        "dusk",
+        "evening",
+        "night",
+        "predawn",
+        "dawn",
+        "morning",
+        "noon",
+        "golden"
+      ],
       "default": "auto"
     },
     "date": {
@@ -89,14 +99,7 @@
       "default": true
     }
   },
-  "keywords": [
-    "mod",
-    "theme",
-    "backdrop",
-    "desktop",
-    "shader",
-    "svg"
-  ],
+  "keywords": ["mod", "theme", "backdrop", "desktop", "shader", "svg"],
   "metadata": {
     "category": "claude-code"
   }

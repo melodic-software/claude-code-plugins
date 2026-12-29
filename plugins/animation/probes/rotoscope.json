@@ -3,10 +3,7 @@
   "plugin": "animation",
   "skill_dir": "plugins/animation/skills/rotoscope",
   "ranking_note": "Authored from the before descriptions at commit dfef32de45, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement.",
-  "competitors": [
-    "animation:learn-style",
-    "animation:produce"
-  ],
+  "competitors": ["animation:learn-style", "animation:produce"],
   "queries": [
     {
       "id": "pos-train-01",

@@ -39,21 +39,14 @@
       "title": "New-plugin install policy",
       "description": "Sync action for catalog plugins not yet installed. ask (default) offers them in AskUserQuestion chunks, at most 4 options per question and 4 questions per call; a chunk of 1 is a single-select Install/Skip question. Each pick is installed and enabled. all installs every one; none only reports them.",
       "default": "ask",
-      "options": [
-        "ask",
-        "all",
-        "none"
-      ]
+      "options": ["ask", "all", "none"]
     },
     "directory_source_pull": {
       "type": "string",
       "title": "Directory-source pull",
       "description": "Sync action for a directory marketplace whose git checkout is clean, on a branch with an upstream, and only behind it. ask (default) offers to run git pull --ff-only and continues the sync with the refreshed catalog; never only reports the command. An autonomous session never asks or pulls.",
       "default": "ask",
-      "options": [
-        "ask",
-        "never"
-      ]
+      "options": ["ask", "never"]
     },
     "quiet_auto_update_marketplaces": {
       "type": "string",
@@ -82,10 +75,7 @@
       "title": "Native command suggestions",
       "description": "Whether skills suggest Claude Code commands only you can run, such as /doctor. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in harness-ops.yaml beats this option.",
       "default": "off",
-      "options": [
-        "on",
-        "off"
-      ]
+      "options": ["on", "off"]
     },
     "otel_store_reset_doc": {
       "type": "string",

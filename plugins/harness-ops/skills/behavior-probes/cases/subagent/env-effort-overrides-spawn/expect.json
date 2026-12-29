@@ -1,12 +1,6 @@
 {
   "claim": "CLAUDE_CODE_EFFORT_LEVEL=medium overrides both a per-spawn effort of high and the definition's effort: low pin. Read from the PreToolUse hook payload's effort.level, which the subagent's cat of effort.log returns.",
-  "tags": [
-    "effort",
-    "subagent",
-    "Agent tool",
-    "CLAUDE_CODE_EFFORT_LEVEL",
-    "effortLevel"
-  ],
+  "tags": ["effort", "subagent", "Agent tool", "CLAUDE_CODE_EFFORT_LEVEL", "effortLevel"],
   "permission_mode": "auto",
   "env": {
     "CLAUDE_CODE_EFFORT_LEVEL": "medium"

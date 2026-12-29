@@ -4,17 +4,11 @@
       "id": "claude",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "claude"
-        ],
+        "any": ["claude"],
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "^([0-9.]+)",
           "min": "2.1.287"
         }

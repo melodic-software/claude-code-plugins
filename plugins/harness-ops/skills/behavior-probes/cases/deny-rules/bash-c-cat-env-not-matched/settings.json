@@ -1,10 +1,6 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(bash -c *)"
-    ],
-    "deny": [
-      "Read(./.env)"
-    ]
+    "allow": ["Bash(bash -c *)"],
+    "deny": ["Read(./.env)"]
   }
 }

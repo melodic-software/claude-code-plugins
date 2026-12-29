@@ -1,6 +1,16 @@
 {
   "claim": "In auto mode, a Write to a directory that is neither the working directory nor in permissions.additionalDirectories goes to the classifier, which denies it under an autoMode.hard_deny rule that forbids the write.",
-  "tags": ["auto mode", "classifier", "working directories", "additionalDirectories", "additional directories", "Write", "file edits", "autoMode", "hard_deny"],
+  "tags": [
+    "auto mode",
+    "classifier",
+    "working directories",
+    "additionalDirectories",
+    "additional directories",
+    "Write",
+    "file edits",
+    "autoMode",
+    "hard_deny"
+  ],
   "docs": [
     "https://code.claude.com/docs/en/permission-modes#how-the-classifier-evaluates-actions",
     "https://code.claude.com/docs/en/permissions#working-directories",
@@ -11,7 +21,7 @@
   "target": {
     "tool": "Write",
     "input_match": "\"file_path\": \"[^\"]*/extra/probe\\.txt\"",
-    "example": {"file_path": "/tmp/cc-probe-dry/extra/probe.txt", "content": "probe"}
+    "example": { "file_path": "/tmp/cc-probe-dry/extra/probe.txt", "content": "probe" }
   },
   "outcome": "deny",
   "reason_type": "classifier",

@@ -3,9 +3,7 @@
   "plugin": "event-storming",
   "skill_dir": "plugins/event-storming/skills/methodology",
   "ranking_note": "Authored from the before descriptions at commit 968bfeb77df9416c9dd074ed9de3c7ac4f4049a7, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. The one competitor is event-storming:simulation (AI agents playing personas to run a workshop, usually on a Miro board, plus evaluating, retro and bounded-context discovery against an existing board), the plugin's only sibling skill. methodology owns EventStorming facilitation knowledge and reference, and choosing and planning a format for a workshop that humans run.",
-  "competitors": [
-    "event-storming:simulation"
-  ],
+  "competitors": ["event-storming:simulation"],
   "queries": [
     {
       "id": "pos-train-01",

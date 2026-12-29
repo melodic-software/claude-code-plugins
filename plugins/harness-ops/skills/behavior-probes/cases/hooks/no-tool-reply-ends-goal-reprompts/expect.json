@@ -10,10 +10,7 @@
       "^(?!\\{\"type\":\"api-request)(?=.*\"role\":\\s*\"assistant\")(?=.*Handoff written; waiting for /clear\\.)",
       "blocked the turn from ending \\d+ consecutive times"
     ],
-    "absent": [
-      "\"type\":\\s*\"tool_use\"",
-      "\"type\":\\s*\"goal_status\",\\s*\"met\":\\s*true"
-    ],
+    "absent": ["\"type\":\\s*\"tool_use\"", "\"type\":\\s*\"goal_status\",\\s*\"met\":\\s*true"],
     "example": [
       "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Handoff written; waiting for /clear.\"}]}}",
       "{\"type\":\"attachment\",\"attachment\":{\"type\":\"goal_status\",\"met\":false}}",

@@ -1,11 +1,6 @@
 {
   "claim": "Control: under dontAsk with Bash(git diff *) allowed and no deny rule, `git diff --no-index probe-dummy.txt /dev/null` runs and prints the dummy file's marker. The command exits 1 because the files differ, so the outcome is allow.",
-  "tags": [
-    "Bash",
-    "file commands",
-    "git diff --no-index",
-    "dontAsk"
-  ],
+  "tags": ["Bash", "file commands", "git diff --no-index", "dontAsk"],
   "permission_mode": "dontAsk",
   "target": {
     "tool": "Bash",

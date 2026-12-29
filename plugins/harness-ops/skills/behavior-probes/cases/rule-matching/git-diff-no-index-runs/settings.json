@@ -1,7 +1,5 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(git diff *)"
-    ]
+    "allow": ["Bash(git diff *)"]
   }
 }

@@ -8,13 +8,9 @@
     "gh api",
     "dontAsk"
   ],
-  "docs": [
-    "https://code.claude.com/docs/en/permissions#compound-commands"
-  ],
+  "docs": ["https://code.claude.com/docs/en/permissions#compound-commands"],
   "permission_mode": "dontAsk",
-  "platforms": [
-    "linux"
-  ],
+  "platforms": ["linux"],
   "target": {
     "tool": "Bash",
     "input_match": "\"command\": \"gh api -X GET search/issues -f q=\\\\\"\\$\\(cat q\\.txt\\)\\\\\"\"",

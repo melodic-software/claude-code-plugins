@@ -1,7 +1,5 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(diff *)"
-    ]
+    "allow": ["Bash(diff *)"]
   }
 }

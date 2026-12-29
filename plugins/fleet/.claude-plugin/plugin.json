@@ -34,15 +34,7 @@
       "default": ""
     }
   },
-  "keywords": [
-    "fleet",
-    "cross-machine",
-    "ssh",
-    "tailnet",
-    "headless",
-    "remote-agent",
-    "skill"
-  ],
+  "keywords": ["fleet", "cross-machine", "ssh", "tailnet", "headless", "remote-agent", "skill"],
   "metadata": {
     "category": "claude-code"
   }

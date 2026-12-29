@@ -7,15 +7,7 @@
   },
   "version": "1.1.9",
   "license": "MIT",
-  "keywords": [
-    "plugin-audit",
-    "audit",
-    "review",
-    "quality",
-    "work-item",
-    "context-usage",
-    "skill"
-  ],
+  "keywords": ["plugin-audit", "audit", "review", "quality", "work-item", "context-usage", "skill"],
   "metadata": {
     "category": "claude-code"
   }

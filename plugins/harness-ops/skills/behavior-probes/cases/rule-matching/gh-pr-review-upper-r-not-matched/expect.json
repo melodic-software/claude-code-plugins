@@ -8,13 +8,9 @@
     "gh pr review",
     "dontAsk"
   ],
-  "docs": [
-    "https://code.claude.com/docs/en/permissions#wildcard-patterns"
-  ],
+  "docs": ["https://code.claude.com/docs/en/permissions#wildcard-patterns"],
   "permission_mode": "dontAsk",
-  "platforms": [
-    "linux"
-  ],
+  "platforms": ["linux"],
   "target": {
     "tool": "Bash",
     "input_match": "\"command\": \"gh pr review 1 -R o/r\"",

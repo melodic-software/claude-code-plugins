@@ -9,9 +9,7 @@
     "model",
     "dontAsk"
   ],
-  "docs": [
-    "https://code.claude.com/docs/en/permissions#agent-subagents"
-  ],
+  "docs": ["https://code.claude.com/docs/en/permissions#agent-subagents"],
   "permission_mode": "dontAsk",
   "max_turns": 4,
   "target": {

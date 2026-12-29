@@ -7,13 +7,9 @@
       "id": "goimports",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "hook:go-format.sh"
-      ],
+      "for": ["hook:go-format.sh"],
       "detect": {
-        "any": [
-          "goimports"
-        ]
+        "any": ["goimports"]
       },
       "degrade": "Without goimports, the hook cannot format edited Go files.",
       "install": {
@@ -24,13 +20,9 @@
       "id": "jq",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "hook:go-format.sh"
-      ],
+      "for": ["hook:go-format.sh"],
       "detect": {
-        "any": [
-          "jq"
-        ]
+        "any": ["jq"]
       },
       "degrade": "Without jq, the go-format hooks skip their work.",
       "install": {
@@ -41,13 +33,9 @@
       "id": "node",
       "kind": "runtime",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, the go-format hooks cannot launch, so they do nothing.",
       "install": {

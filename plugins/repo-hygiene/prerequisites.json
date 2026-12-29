@@ -4,18 +4,11 @@
       "id": "jq",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "skill:clean",
-        "hook:destructive-guard.sh"
-      ],
+      "for": ["skill:clean", "hook:destructive-guard.sh"],
       "detect": {
-        "any": [
-          "jq"
-        ],
+        "any": ["jq"],
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "jq-([0-9.]+)",
           "min": "1.6"
         }
@@ -33,13 +26,9 @@
       "id": "gh",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "skill:clean"
-      ],
+      "for": ["skill:clean"],
       "detect": {
-        "any": [
-          "gh"
-        ]
+        "any": ["gh"]
       },
       "degrade": "Without gh, the branch audit cannot detect squash-merged branches and reports PRDataUnavailable; the default-branch lookup falls back to the local remote head.",
       "install": {
@@ -54,13 +43,9 @@
       "id": "node",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, the destructive-command guard cannot launch, so /repo-hygiene:clean runs without it, and the prerequisites checker cannot run.",
       "install": {
@@ -75,17 +60,11 @@
       "id": "shfmt",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "hook:destructive-guard.sh"
-      ],
+      "for": ["hook:destructive-guard.sh"],
       "detect": {
-        "any": [
-          "shfmt"
-        ],
+        "any": ["shfmt"],
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "v?([0-9.]+)",
           "min": "3.14.1"
         }
@@ -102,17 +81,11 @@
       "id": "shfmt-tested-range",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "hook:destructive-guard.sh"
-      ],
+      "for": ["hook:destructive-guard.sh"],
       "detect": {
-        "any": [
-          "shfmt"
-        ],
+        "any": ["shfmt"],
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "v?([0-9.]+)",
           "min": "3.14.1",
           "below": "3.15.0"
