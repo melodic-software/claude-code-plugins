@@ -13,10 +13,9 @@ from types import ModuleType
 from typing import Any
 
 from babysit_gh import READ_FLOOR_REFUSAL
-from babysit_util import is_json_array, is_json_object, json_array, json_object
+from babysit_util import is_json_array, is_json_object, json_object
 from babysit_verify_evidence_constants import (
     CHECKS_WORKFLOW,
-    DRAFT_STEP,
     WORKFLOW_PATH,
 )
 from babysit_verify_evidence_models import (
@@ -329,19 +328,12 @@ class _ReaderRecordsMixin:
                     f"the jobs of run {run_id} could not be read whole"
                 )
             ci = _ve().merge_policy.gate_entries(list(map(json_object, jobs)))
-            listed_steps = json_array(ci[0].get("steps")) if len(ci) == 1 else []
-            steps = [
-                step
-                for step in map(json_object, listed_steps)
-                if step.get("name") == DRAFT_STEP
-            ]
-            conclusion = steps[0].get("conclusion") if len(steps) == 1 else None
-            if conclusion not in ("success", "skipped"):
+            conclusion = ci[0].get("conclusion") if len(ci) == 1 else None
+            if conclusion is None:
                 raise _UnreadableError(
-                    f"run {run_id}'s draft state: ci-status lists no conclusion "
-                    f"for {DRAFT_STEP}"
+                    f"run {run_id}'s draft state: it lists no conclusion for ci-status"
                 )
-            self._draft_runs[run_id] = conclusion == "success"
+            self._draft_runs[run_id] = conclusion == "skipped"
         return self._draft_runs[run_id]
 
 

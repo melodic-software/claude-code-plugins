@@ -57,17 +57,17 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       run_full: ${{ steps.detect.outputs.docs_only != 'true' }}
-      run_tests: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true }}
-      run_bash: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.bash != 'false' }}
-      run_python: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.python != 'false' }}
-      run_node: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.node != 'false' }}
-      run_shell: ${{ github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,') }}
+      run_tests: ${{ steps.detect.outputs.docs_only != 'true' }}
+      run_bash: ${{ steps.detect.outputs.docs_only != 'true' && steps.plan.outputs.bash != 'false' }}
+      run_python: ${{ steps.detect.outputs.docs_only != 'true' && steps.plan.outputs.python != 'false' }}
+      run_node: ${{ steps.detect.outputs.docs_only != 'true' && steps.plan.outputs.node != 'false' }}
+      run_shell: ${{ !contains(steps.match.outputs.skipped, ',lint_shell,') }}
       run_check_tests: ${{ steps.base.outputs.ref == '' }}
-      run_selection: ${{ steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.suites.outputs.any != 'false' }}
+      run_selection: ${{ steps.base.outputs.ref != '' && steps.suites.outputs.any != 'false' }}
       run_workflows: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',workflows,') }}
-      run_skill_checker: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
+      run_skill_checker: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
       run_manifests: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}
-      run_hook_budget_windows: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.hook_budget_scope.outputs.applies != 'false' }}
+      run_hook_budget_windows: ${{ steps.detect.outputs.docs_only != 'true' && steps.hook_budget_scope.outputs.applies != 'false' }}
       lane_base: ${{ steps.base.outputs.ref }}
       standards_sha: ${{ steps.standards.outputs.sha }}
       shell_partitions: ${{ steps.shell_shards.outputs.partitions }}
@@ -344,49 +344,41 @@ f="$scratch/consumer-not-cancelled.yml"
 xform_insert_after "$base" "  gamma:" "    if: \${{ !cancelled() }}" "$f"
 expect "a consumer carrying !cancelled() is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
-draft_gate="\${{ github.event.pull_request.draft != true }}"
+guarded_gate="\${{ !cancelled() && needs.select-tests.result == 'success' }}"
 skip_as_fail="$scratch/skip-as-fail.yml"
 xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: fail" "$skip_as_fail"
 
-f="$scratch/consumer-draft-gate.yml"
-xform_insert_after "$skip_as_fail" "  gamma:" "    if: $draft_gate" "$f"
-expect "a consumer carrying exactly the draft form of the gate is allowed" 0 "scope resolved once" --check "$f"
+f="$scratch/consumer-guarded-gate.yml"
+xform_insert_after "$skip_as_fail" "  gamma:" "    if: $guarded_gate" "$f"
+expect "a consumer carrying exactly the guarded form of the gate is allowed" 0 "scope resolved once" --check "$f"
 
-f="$scratch/consumer-draft-gate-always.yml"
-xform_insert_after "$skip_as_fail" "  gamma:" "    if: \${{ github.event.pull_request.draft != true || always() }}" "$f"
-expect "the draft gate widened with always() is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
+f="$scratch/consumer-guarded-gate-always.yml"
+xform_insert_after "$skip_as_fail" "  gamma:" "    if: \${{ !cancelled() && needs.select-tests.result == 'success' || always() }}" "$f"
+expect "the guarded gate widened with always() is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
-f="$scratch/consumer-draft-gate-flipped.yml"
-xform_insert_after "$skip_as_fail" "  gamma:" "    if: ${draft_gate/draft != true/draft == true}" "$f"
-expect "the draft gate with its polarity flipped is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
+f="$scratch/consumer-guarded-gate-flipped.yml"
+xform_insert_after "$skip_as_fail" "  gamma:" "    if: ${guarded_gate/result == /result != }" "$f"
+expect "the guarded gate with its polarity flipped is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
 expect "the aggregate failing every skip is allowed" 0 "scope resolved once" --check "$skip_as_fail"
-
-f="$scratch/skip-as-draft.yml"
-xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: \${{ github.event.pull_request.draft && 'pass' || 'fail' }}" "$f"
-expect "the aggregate passing skips only on a draft is allowed" 0 "scope resolved once" --check "$f"
-
-f="$scratch/skip-as-draft-options-json.yml"
-xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          options-json: \${{ format('{{\"treat-skipped-as\":{0},\"exempt-authors\":\"dependabot[bot]\"}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail')) }}" "$f"
-expect "the aggregate passing skips only on a draft via options-json is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/skip-as-pass-options-json.yml"
 xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          options-json: '{\"treat-skipped-as\":\"pass\"}'" "$f"
 expect "the aggregate passing skips everywhere via options-json is rejected" 1 "A SKIPPED LANE NEVER PASSES" --check "$f"
 
-f="$scratch/skip-as-draft-flipped.yml"
-xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: \${{ github.event.pull_request.draft && 'fail' || 'pass' }}" "$f"
-expect "the draft form with its values flipped is rejected" 1 "A SKIPPED LANE NEVER PASSES" --check "$f"
+f="$scratch/skip-as-pass-on-draft.yml"
+xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: \${{ github.event.pull_request.draft && 'pass' || 'fail' }}" "$f"
+expect "the aggregate passing skips on a draft is rejected" 1 "A SKIPPED LANE NEVER PASSES" --check "$f"
 
 f="$scratch/skip-as-pass.yml"
 xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: pass" "$f"
 expect "the aggregate passing skips everywhere is rejected" 1 "A SKIPPED LANE NEVER PASSES" --check "$f"
 
-f="$scratch/draft-gate-no-skip-as.yml"
-xform_insert_after "$base" "  gamma:" "    if: $draft_gate" "$f"
-expect "a draft-gated lane with no treat-skipped-as on the aggregate is rejected" 1 "sets no treat-skipped-as" --check "$f"
+f="$scratch/guarded-gate-no-skip-as.yml"
+xform_insert_after "$base" "  gamma:" "    if: $guarded_gate" "$f"
+expect "a guarded lane with no treat-skipped-as on the aggregate is rejected" 1 "sets no treat-skipped-as" --check "$f"
 
-skip_form="${draft_gate% \}\}} && needs.select-tests.outputs.run_python == 'true' }}"
+skip_form="\${{ needs.select-tests.outputs.run_python == 'true' }}"
 ordered="$scratch/ordered-skip.yml"
 xform_insert_after "$skip_as_fail" "      - gamma" "      - test-python" "$scratch/o1.yml"
 xform_replace_line "$scratch/o1.yml" "      - name: Aggregate lane results" \
@@ -453,7 +445,7 @@ awk '
   skip { next }
   /^          treat-skipped-as: fail$/ { next }
   /^          results: \$\{\{ steps\.lanes\.outputs\.results \}\}$/ {
-    print "          options-json: ${{ format(\x27{{\"treat-skipped-as\":{0},\"needs-status\":{{\"select-tests\":{1},\"alpha\":{2},\"beta\":{3},\"delta\":{4},\"test-python\":{5}}},\"scope-outputs\":{{\"run_python\":{6}}},\"scope-map\":{{\"test-python\":\"run_python\"}}}}\x27, toJSON(github.event.pull_request.draft && \x27pass\x27 || \x27fail\x27), toJSON(needs.select-tests.result), toJSON(needs.alpha.result), toJSON(needs.beta.result), toJSON(needs.delta.result), toJSON(needs.test-python.result), toJSON(needs.select-tests.outputs.run_python)) }}"
+    print "          options-json: ${{ format(\x27{{\"treat-skipped-as\":\"fail\",\"needs-status\":{{\"select-tests\":{0},\"alpha\":{1},\"beta\":{2},\"delta\":{3},\"test-python\":{4}}},\"scope-outputs\":{{\"run_python\":{5}}},\"scope-map\":{{\"test-python\":\"run_python\"}}}}\x27, toJSON(needs.select-tests.result), toJSON(needs.alpha.result), toJSON(needs.beta.result), toJSON(needs.delta.result), toJSON(needs.test-python.result), toJSON(needs.select-tests.outputs.run_python)) }}"
     next
   }
   { print }
@@ -564,12 +556,8 @@ xform_replace_line "$base" "if: needs.select-tests.outputs.run_node == 'true'" "
 expect "a step gated on an output outside the table is rejected" 1 "which the resolver's output table does not name" --check "$f"
 
 f="$scratch/inverted-narrowing.yml"
-xform_replace_line "$base" "      run_node:" "      run_node: \${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.node == 'true' }}" "$f"
+xform_replace_line "$base" "      run_node:" "      run_node: \${{ steps.detect.outputs.docs_only != 'true' && steps.plan.outputs.node == 'true' }}" "$f"
 expect "a narrowing row comparing against 'true' is rejected" 1 "FAIL-CLOSED DEFAULT" --check "$f"
-
-f="$scratch/skill-checker-no-draft.yml"
-xform_replace_line "$base" "      run_skill_checker:" "      run_skill_checker: \${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',skill_checker,') }}" "$f"
-expect "a run_skill_checker row without its draft term is rejected" 1 "FAIL-CLOSED DEFAULT" --check "$f"
 
 f="$scratch/feed-output-mismatch.yml"
 xform_replace_line "$base" "alpha-node=" "            alpha-node=\${{ needs.select-tests.outputs.run_full == 'false' && 'success' || steps.node-work.outcome }}" "$f"

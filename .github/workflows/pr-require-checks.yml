@@ -33,7 +33,7 @@ jobs:
   select-tests:
     name: Select Tests
     needs: [check-earlier-pass]
-    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     permissions: { contents: read, pull-requests: read, statuses: read }
@@ -49,7 +49,7 @@ jobs:
   lint-repo:
     name: Lint Repo
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 24
     permissions: { contents: read, checks: read }
@@ -68,13 +68,13 @@ jobs:
   pr-run-checks:
     name: PR Run Checks
     needs: [check-earlier-pass]
-    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' && github.event.pull_request.draft != true && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && github.event.pull_request.draft != true }}
     permissions: { contents: read, pull-requests: read }
     uses: $/.github/workflows/_pr-run-checks.yml
   lint-shell:
     name: Lint Shell (${{ matrix.partition }})
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' && needs.select-tests.outputs.run_shell == 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     permissions: { contents: read, checks: read }
@@ -101,7 +101,7 @@ jobs:
   check-plugins:
     name: Check Plugins
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 19
     permissions:
@@ -129,7 +129,7 @@ jobs:
   check-hook-budget-linux:
     name: Check Hook Budget Linux
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions: { contents: read }
@@ -143,7 +143,7 @@ jobs:
   check-catalog:
     name: Check Catalog
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 9
     permissions: { contents: read }
@@ -168,7 +168,7 @@ jobs:
   check-skills:
     name: Check Skills
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 21
     permissions: { contents: read, checks: read }
@@ -189,7 +189,7 @@ jobs:
   test-bash:
     name: Test Bash (${{ matrix.partition }})
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' && needs.select-tests.outputs.run_bash == 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions: { contents: read }
@@ -212,7 +212,7 @@ jobs:
   verify-test-scope:
     name: Verify Test Scope
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' && needs.select-tests.outputs.run_selection == 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     permissions: { contents: read }
@@ -236,7 +236,7 @@ jobs:
   test-python:
     name: Test Python (${{ matrix.partition }})
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true && needs.select-tests.outputs.run_python == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' && needs.select-tests.outputs.run_python == 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 13
     permissions: { contents: read }
@@ -257,7 +257,7 @@ jobs:
   test-node:
     name: Test Node (${{ matrix.partition }})
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true && needs.select-tests.outputs.run_node == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' && needs.select-tests.outputs.run_node == 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 11
     permissions: { contents: read }
@@ -274,7 +274,7 @@ jobs:
   check-tests:
     name: Check Tests
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true && needs.select-tests.outputs.run_check_tests == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' && needs.select-tests.outputs.run_check_tests == 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     cache-mode: none
@@ -292,7 +292,7 @@ jobs:
   check-hook-budget-windows:
     name: Check Hook Budget Windows
     needs: [select-tests]
-    if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true && needs.select-tests.outputs.run_hook_budget_windows == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests.result == 'success' && needs.select-tests.outputs.run_hook_budget_windows == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
     env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
@@ -323,7 +323,7 @@ jobs:
       - test-node
       - check-tests
       - check-hook-budget-windows
-    if: ${{ !cancelled() && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     cache-mode: none
@@ -370,11 +370,6 @@ jobs:
       - name: Write the rate-limit-aware read helper
         if: ${{ !cancelled() }}
         run: '. "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" && ci_gh_read_install_runner "$RUNNER_TEMP" "$GH_READ_JOB_SECONDS" "$GH_READ_MARGIN_SECONDS" "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"'
-      - name: Note a draft
-        if: github.event.pull_request.draft == true
-        env:
-          REASON: "CI Status: this pull request was a draft when this run started, so lint and tests did not run. Fix: finish the work, then mark the pull request ready for review; that starts a new run with the full checks. If it is already ready and no newer run exists, convert it to a draft and mark it ready again. Not a fix: rerunning this check, because a rerun reuses this run's draft event, or changing the draft policy."
-        run: 'echo "::error::$REASON" && echo "$REASON" >>"$GITHUB_STEP_SUMMARY"'
       - name: Write the source-control trust settings
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.tip.outputs.sha != '' && hashFiles('.base/.github/source-control-settings.json') != '' }}
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
@@ -426,7 +421,7 @@ jobs:
         run: bash "$BASE_DIR/scripts/ci-prepare-base-config.sh"
       - name: Check out the run's standards commit
         id: standards
-        if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true)) }}
+        if: ${{ !cancelled() && (github.event_name == 'merge_group' || github.event_name == 'pull_request') }}
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with: { ref: "${{ env.STANDARDS_COMMIT || 'main' }}" }
       - name: Resolve merge-group hold options
@@ -464,11 +459,10 @@ jobs:
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          draft: refuse
-          options-json: ${{ format('{{"treat-skipped-as":{0},"earlier-pass-job":"check-earlier-pass","needs-status":{{"check-earlier-pass":{{"result":{1},"outputs":{{"run-url":{2}}}}},"select-tests":{3},"lint-repo":{4},"pr-run-checks":{5},"lint-shell":{6},"check-plugins":{7},"check-hook-budget-linux":{8},"check-catalog":{9},"check-skills":{10},"test-bash":{11},"verify-test-scope":{12},"test-python":{13},"test-node":{14},"check-tests":{15},"check-hook-budget-windows":{16}}},"scope-outputs":{{"run_shell":{17},"run_bash":{18},"run_python":{19},"run_node":{20},"run_check_tests":{21},"run_selection":{22},"run_hook_budget_windows":{23}}},"scope-map":{{"lint-shell":"run_shell","test-bash":"run_bash","test-python":"run_python","test-node":"run_node","check-tests":"run_check_tests","verify-test-scope":"run_selection","check-hook-budget-windows":"run_hook_budget_windows"}}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(needs.check-earlier-pass.result), toJSON(needs.check-earlier-pass.outputs.run-url), toJSON(needs.select-tests.result), toJSON(needs.lint-repo.result), toJSON(needs.pr-run-checks.result), toJSON(needs.lint-shell.result), toJSON(needs.check-plugins.result), toJSON(needs.check-hook-budget-linux.result), toJSON(needs.check-catalog.result), toJSON(needs.check-skills.result), toJSON(needs.test-bash.result), toJSON(needs.verify-test-scope.result), toJSON(needs.test-python.result), toJSON(needs.test-node.result), toJSON(needs.check-tests.result), toJSON(needs.check-hook-budget-windows.result), toJSON(needs.select-tests.outputs.run_shell), toJSON(needs.select-tests.outputs.run_bash), toJSON(needs.select-tests.outputs.run_python), toJSON(needs.select-tests.outputs.run_node), toJSON(needs.select-tests.outputs.run_check_tests), toJSON(needs.select-tests.outputs.run_selection), toJSON(needs.select-tests.outputs.run_hook_budget_windows)) }}
+          options-json: ${{ format('{{"treat-skipped-as":"fail","earlier-pass-job":"check-earlier-pass","needs-status":{{"check-earlier-pass":{{"result":{0},"outputs":{{"run-url":{1}}}}},"select-tests":{2},"lint-repo":{3},"pr-run-checks":{4},"lint-shell":{5},"check-plugins":{6},"check-hook-budget-linux":{7},"check-catalog":{8},"check-skills":{9},"test-bash":{10},"verify-test-scope":{11},"test-python":{12},"test-node":{13},"check-tests":{14},"check-hook-budget-windows":{15}}},"scope-outputs":{{"run_shell":{16},"run_bash":{17},"run_python":{18},"run_node":{19},"run_check_tests":{20},"run_selection":{21},"run_hook_budget_windows":{22}}},"scope-map":{{"lint-shell":"run_shell","test-bash":"run_bash","test-python":"run_python","test-node":"run_node","check-tests":"run_check_tests","verify-test-scope":"run_selection","check-hook-budget-windows":"run_hook_budget_windows"}}}}', toJSON(needs.check-earlier-pass.result), toJSON(needs.check-earlier-pass.outputs.run-url), toJSON(needs.select-tests.result), toJSON(needs.lint-repo.result), toJSON(needs.pr-run-checks.result), toJSON(needs.lint-shell.result), toJSON(needs.check-plugins.result), toJSON(needs.check-hook-budget-linux.result), toJSON(needs.check-catalog.result), toJSON(needs.check-skills.result), toJSON(needs.test-bash.result), toJSON(needs.verify-test-scope.result), toJSON(needs.test-python.result), toJSON(needs.test-node.result), toJSON(needs.check-tests.result), toJSON(needs.check-hook-budget-windows.result), toJSON(needs.select-tests.outputs.run_shell), toJSON(needs.select-tests.outputs.run_bash), toJSON(needs.select-tests.outputs.run_python), toJSON(needs.select-tests.outputs.run_node), toJSON(needs.select-tests.outputs.run_check_tests), toJSON(needs.select-tests.outputs.run_selection), toJSON(needs.select-tests.outputs.run_hook_budget_windows)) }}
       - name: Resolve review verdict options
         id: verdict_options
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}

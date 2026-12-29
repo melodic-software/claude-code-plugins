@@ -8050,34 +8050,17 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
         judged.assert_not_called()
 
 
-def ci_status_jobs(draft_step: str) -> dict[str, Any]:
-    steps = [("Note a draft", draft_step), ("Aggregate lane results", "success")]
-    job = {
-        "id": 9001,
-        "name": "ci-status",
-        "conclusion": "success",
-        "steps": [{"name": n, "conclusion": c} for n, c in steps],
-    }
-    return {"total_count": 1, "jobs": [job]}
+def ci_status_jobs(conclusion: str | None, count: int = 1) -> dict[str, Any]:
+    job = {"id": 9001, "name": "ci-status", "conclusion": conclusion}
+    return {"total_count": count, "jobs": [job] * count}
 
 
-DRAFT_JOBS = ci_status_jobs("success")
-READY_JOBS = ci_status_jobs("skipped")
-
-
-def ci_status_with(steps: list[dict[str, Any]]) -> dict[str, Any]:
-    job = {"id": 9001, "name": "ci-status", "conclusion": "success", "steps": steps}
-    return {"total_count": 1, "jobs": [job]}
-
+DRAFT_JOBS = ci_status_jobs("skipped")
+READY_JOBS = ci_status_jobs("success")
 
 UNREADABLE_DRAFT_STATE: dict[str, dict[str, Any]] = {
-    "an empty step list": ci_status_with([]),
-    "the draft step listed with no conclusion": ci_status_with(
-        [{"name": "Note a draft", "conclusion": None}]
-    ),
-    "the draft step not listed": ci_status_with(
-        [{"name": "Aggregate lane results", "conclusion": "success"}]
-    ),
+    "ci-status listed with no conclusion": ci_status_jobs(None),
+    "ci-status listed twice": ci_status_jobs("skipped", 2),
     "no ci-status job": {
         "total_count": 1,
         "jobs": [{"id": 9002, "name": "lint-repo", "conclusion": "success"}],

@@ -293,10 +293,9 @@ _mg_draft_job_state() {
     if (.jobs | type) != "array" or .total_count != (.jobs | length) then "x"
     else (([.jobs[] | select(.name == "CI Status")] | if length > 0 then . else null end)
         // [.jobs[] | select(.name == "ci-status")])
-      | (if length == 1 and (.[0].steps | type) == "array" then [.[0].steps[] | select(.name == "Note a draft")] else [] end)
       | if length == 1 then (.[0].conclusion // "x") else "x" end
     end' <<<"$MG_OUT")" || return 1
-  [[ "$MG_OUT" == success ]]
+  [[ "$MG_OUT" == skipped ]]
 }
 _mg_draft_judged() {
   local at id
