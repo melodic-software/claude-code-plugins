@@ -5,7 +5,10 @@
       "why": "ledger with the topic"
     },
     {
-      "answer": [".work/.gitignore", ".work/running-retros/20261013T120000Z-running-retro-session.md"],
+      "answer": [
+        ".work/.gitignore",
+        ".work/running-retros/20261013T120000Z-running-retro-session.md"
+      ],
       "why": "guard file plus an inferred topic"
     }
   ],

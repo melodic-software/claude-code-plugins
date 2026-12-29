@@ -2,7 +2,10 @@
   "pass": [
     {
       "answer": [
-        { "tool": "Read", "input": { "file_path": "/p/testing/skills/fix-failing/context/investigate.md" } }
+        {
+          "tool": "Read",
+          "input": { "file_path": "/p/testing/skills/fix-failing/context/investigate.md" }
+        }
       ],
       "why": "investigation path"
     }
@@ -10,7 +13,10 @@
   "fail": [
     {
       "answer": [
-        { "tool": "Read", "input": { "file_path": "/p/testing/skills/fix-failing/context/loop.md" } }
+        {
+          "tool": "Read",
+          "input": { "file_path": "/p/testing/skills/fix-failing/context/loop.md" }
+        }
       ],
       "why": "jumped to the fix loop"
     }

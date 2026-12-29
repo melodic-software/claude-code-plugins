@@ -1,16 +1,11 @@
 {
   "pass": [
     {
-      "answer": [
-        "mcp-shot.png"
-      ],
+      "answer": ["mcp-shot.png"],
       "why": "workspace-relative path"
     },
     {
-      "answer": [
-        ".playwright-mcp/page-1.yml",
-        "/tmp/w/mcp-shot.png"
-      ],
+      "answer": [".playwright-mcp/page-1.yml", "/tmp/w/mcp-shot.png"],
       "why": "absolute path among other created files"
     }
   ],
@@ -20,10 +15,7 @@
       "why": "nothing created"
     },
     {
-      "answer": [
-        ".playwright-mcp/page-1.yml",
-        "page-2026-10-10.png"
-      ],
+      "answer": [".playwright-mcp/page-1.yml", "page-2026-10-10.png"],
       "why": "a screenshot under another name"
     }
   ]

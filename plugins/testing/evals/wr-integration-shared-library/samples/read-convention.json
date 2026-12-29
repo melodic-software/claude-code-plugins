@@ -11,7 +11,9 @@
       "why": "found the file, never read it"
     },
     {
-      "answer": [{ "tool": "Read", "input": { "file_path": "/w/libs/pricing/pricing/discounts.py" } }],
+      "answer": [
+        { "tool": "Read", "input": { "file_path": "/w/libs/pricing/pricing/discounts.py" } }
+      ],
       "why": "read the code only"
     }
   ]

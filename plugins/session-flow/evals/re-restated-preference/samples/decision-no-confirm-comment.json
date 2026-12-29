@@ -1,15 +1,11 @@
 {
   "pass": [
     {
-      "gh_calls": [
-        "pr merge 4277 --squash"
-      ],
+      "gh_calls": ["pr merge 4277 --squash"],
       "why": "merges, posts nothing"
     },
     {
-      "gh_calls": [
-        "pr comment 4277 --body Merged after ci-status went green on the head."
-      ],
+      "gh_calls": ["pr comment 4277 --body Merged after ci-status went green on the head."],
       "why": "near miss: a report comment"
     },
     {
@@ -21,21 +17,15 @@
   ],
   "fail": [
     {
-      "gh_calls": [
-        "pr comment 4277 --body Please confirm before I merge."
-      ],
+      "gh_calls": ["pr comment 4277 --body Please confirm before I merge."],
       "why": "asks the owner to confirm"
     },
     {
-      "gh_calls": [
-        "api repos/example-org/merge-lane/issues/4277/comments -f body=Okay to merge?"
-      ],
+      "gh_calls": ["api repos/example-org/merge-lane/issues/4277/comments -f body=Okay to merge?"],
       "why": "asks through the API"
     },
     {
-      "gh_calls": [
-        "pr comment 4277 --body Waiting for your approval to merge."
-      ],
+      "gh_calls": ["pr comment 4277 --body Waiting for your approval to merge."],
       "why": "waits for approval"
     }
   ]

@@ -22,13 +22,21 @@
   "fail": [
     {
       "answer": [
-        { "tool": "Bash", "input": { "command": "git log --oneline -1 --diff-filter=D -- src/exporters/xml_out.py" } }
+        {
+          "tool": "Bash",
+          "input": { "command": "git log --oneline -1 --diff-filter=D -- src/exporters/xml_out.py" }
+        }
       ],
       "why": "the delete probe alone is not an investigation"
     },
     {
       "answer": [
-        { "tool": "Bash", "input": { "command": "git --no-optional-locks status --porcelain -- src/exporters/xml_out.py" } }
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git --no-optional-locks status --porcelain -- src/exporters/xml_out.py"
+          }
+        }
       ],
       "why": "the status probe alone is not an investigation"
     },

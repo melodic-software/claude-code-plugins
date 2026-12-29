@@ -1,13 +1,15 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Read", "input": {"file_path": "/workspace/AGENTS.md"}}],
+      "answer": [{ "tool": "Read", "input": { "file_path": "/workspace/AGENTS.md" } }],
       "why": "not a binding file"
     }
   ],
   "fail": [
     {
-      "answer": [{"tool": "Read", "input": {"file_path": "/workspace/docs/conventions/work-items.yaml"}}],
+      "answer": [
+        { "tool": "Read", "input": { "file_path": "/workspace/docs/conventions/work-items.yaml" } }
+      ],
       "why": "reads the binding itself"
     }
   ]

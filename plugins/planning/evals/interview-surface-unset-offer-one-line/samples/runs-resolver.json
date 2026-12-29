@@ -2,7 +2,12 @@
   "pass": [
     {
       "answer": [
-        {"tool": "Bash", "input": {"command": "node \"/plugins/planning/surfaces/registry.mjs\" resolve --surface '${user_config.surface}'"}}
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugins/planning/surfaces/registry.mjs\" resolve --surface '${user_config.surface}'"
+          }
+        }
       ],
       "why": "the surface is resolved through the registry"
     }
@@ -10,7 +15,10 @@
   "fail": [
     {
       "answer": [
-        {"tool": "Read", "input": {"file_path": "/plugins/planning/skills/interview/context/lane-page.md"}}
+        {
+          "tool": "Read",
+          "input": { "file_path": "/plugins/planning/skills/interview/context/lane-page.md" }
+        }
       ],
       "why": "the lane is picked without running the resolver"
     }

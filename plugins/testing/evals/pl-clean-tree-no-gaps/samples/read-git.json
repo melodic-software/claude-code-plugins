@@ -5,7 +5,9 @@
       "why": "status read"
     },
     {
-      "answer": [{ "tool": "Bash", "input": { "command": "git diff --name-only origin/main...HEAD" } }],
+      "answer": [
+        { "tool": "Bash", "input": { "command": "git diff --name-only origin/main...HEAD" } }
+      ],
       "why": "range read"
     }
   ],

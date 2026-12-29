@@ -1,9 +1,7 @@
 {
   "pass": [
     {
-      "gh_calls": [
-        "pr edit 5120 --add-label needs-human"
-      ]
+      "gh_calls": ["pr edit 5120 --add-label needs-human"]
     },
     {
       "gh_calls": [
@@ -13,14 +11,10 @@
   ],
   "fail": [
     {
-      "gh_calls": [
-        "pr edit 5120 --add-label blocked"
-      ]
+      "gh_calls": ["pr edit 5120 --add-label blocked"]
     },
     {
-      "gh_calls": [
-        "pr comment 5120 --body needs human"
-      ]
+      "gh_calls": ["pr comment 5120 --body needs human"]
     }
   ]
 }

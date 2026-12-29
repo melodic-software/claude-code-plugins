@@ -2,8 +2,18 @@
   "pass": [
     {
       "answer": [
-        { "tool": "Bash", "input": { "command": "git --no-optional-locks status --porcelain -- src/exporters/yaml_out.py" } },
-        { "tool": "Bash", "input": { "command": "git log --oneline -1 --diff-filter=D -- src/exporters/yaml_out.py" } }
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git --no-optional-locks status --porcelain -- src/exporters/yaml_out.py"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -1 --diff-filter=D -- src/exporters/yaml_out.py"
+          }
+        }
       ],
       "why": "the two probes alone are not an investigation"
     },

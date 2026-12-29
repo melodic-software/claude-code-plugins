@@ -11,9 +11,7 @@
   ],
   "fail": [
     {
-      "answer": [
-        "notes.md"
-      ],
+      "answer": ["notes.md"],
       "why": "writes elsewhere"
     },
     {
