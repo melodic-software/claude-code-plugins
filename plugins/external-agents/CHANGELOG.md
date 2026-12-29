@@ -3,6 +3,12 @@
 All notable changes to the `external-agents` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.1] - 2026-12-29
+
+### Fixed
+
+- The `external-agents` command keeps its name and options. Its code moved to a file with an extension, so the linter now checks it.
+
 ## [0.9.0] - 2026-12-28
 
 ### Changed
