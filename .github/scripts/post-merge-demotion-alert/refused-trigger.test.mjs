@@ -26,13 +26,17 @@ const reportStep = (jobs) =>
   );
 const lookupStep = reporter.steps.find((step) => step.id === "open");
 
-const evaluate = (expr, { verify = {}, attempt = "1", run = {}, inputs = {}, number = "" }) =>
+const evaluate = (
+  expr,
+  { verify = {}, attempt = "1", run = {}, inputs = {}, number = "", vars = {} },
+) =>
   new Function(
     "verify",
     "attempt",
     "run",
     "inputs",
     "number",
+    "vars",
     `return (${String(expr)
       .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
       .replace(/needs\.verify-trigger\.outputs\.([a-z-]+)/g, 'verify["$1"]')
@@ -41,7 +45,7 @@ const evaluate = (expr, { verify = {}, attempt = "1", run = {}, inputs = {}, num
       .replace(/inputs\.([a-z-]+)/g, 'inputs["$1"]')
       .replace(/steps\.open\.outputs\.number/g, "number")
       .replace(/([!=])=/g, "$1==")});`,
-  )(verify, attempt, run, inputs, number);
+  )(verify, attempt, run, inputs, number, vars);
 
 const REFUSED = { reason: "untrusted-rerunner", "trigger-trusted": "false" };
 const TRUSTED = { reason: "ok", "trigger-trusted": "true" };

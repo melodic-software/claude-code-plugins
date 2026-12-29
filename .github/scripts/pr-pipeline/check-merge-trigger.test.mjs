@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { admits } from "../lib/gate-expression.mjs";
-import { workflowText } from "../lib/workflow-text.mjs";
+import { expandOptionsJson, workflowText } from "../lib/workflow-text.mjs";
 import { evaluateMergeTrigger, loadSelfMergingAppIds } from "./check-merge-trigger.mjs";
 
 function findRepoRoot(startUrl) {
@@ -31,9 +31,10 @@ const CAPTURED_RUN = JSON.parse(
   readFileSync(new URL("./fixtures/workflow-run-sample.json", import.meta.url), "utf8"),
 );
 
-const RESOLVE_MERGE_IF = workflowText(
-  readFileSync(new URL("../../workflows/on-pull-request-merge.yml", import.meta.url), "utf8"),
-).jobIf("resolve-merge");
+const readWorkflow = (name) =>
+  workflowText(readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8"));
+const RESOLVER = readWorkflow("_resolve-merge.yml");
+const RESOLVE_MERGE_IF = RESOLVER.jobIf("resolve-merge");
 const CHECKS = { name: "PR Require Checks", path: ".github/workflows/pr-require-checks.yml" };
 const QUEUE_REUSE_CHECKS = { ...CHECKS, name: `${CAPTURED_RUN.head_sha}: ${CHECKS.name}` };
 const REVIEW = {
@@ -183,6 +184,27 @@ test("resolve-merge admits direct triggers without a workflow_run", () => {
     startsResolver("pull_request_target", { pull_request: { user: { login: "dependabot[bot]" } } }),
     true,
   );
+});
+
+test("the merge job passes what the resolver read, inside options-json only", () => {
+  const job = readWorkflow("on-pull-request-merge.yml").job("merge-pull-request");
+  const options = expandOptionsJson({ "options-json": /^ {6}options-json: (.*)$/m.exec(job)[1] });
+  for (const name of ["base-ref", "verify-hold", "is-fork", "is-draft"]) {
+    assert.equal(options[name], `\${{ needs.resolve-merge.outputs['${name}'] }}`);
+  }
+  assert.equal(options["broker-url"], "${{ vars.LANES_BROKER_URL }}");
+  assert.equal(options["broker-audience"], "${{ vars.LANES_BROKER_AUDIENCE }}");
+  assert.doesNotMatch(job, /^ {6}base-ref:/m);
+  assert.equal(
+    RESOLVER.outputs("resolve-merge")["base-ref"],
+    "${{ steps.resolve.outputs['base-ref'] }}",
+  );
+});
+
+test("merge resolver runs of different triggers neither cancel nor block each other", () => {
+  const job = RESOLVER.job("resolve-merge");
+  assert.match(job, /^ {6}cancel-in-progress: false$/m);
+  assert.match(job, /^ {6}group: .*github\.event\.workflow_run\.workflow_id/m);
 });
 
 function evaluateRun(workflow_run) {

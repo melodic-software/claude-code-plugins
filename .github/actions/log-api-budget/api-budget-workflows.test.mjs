@@ -187,8 +187,8 @@ test("ci-status sets the shell read floor to the read-floor default", () => {
 const tip = "steps.tip.outputs.sha";
 const resolved = "needs.resolve-unblock.outputs.tip";
 const sparseJobs = [
-  ["on-pull-request-merge", "resolve-merge", tip],
-  ["on-pull-request-unblock", "resolve-unblock", tip],
+  ["_resolve-merge", "resolve-merge", tip],
+  ["_resolve-unblock", "resolve-unblock", tip],
   ["on-pull-request-unblock", "report-merge-queue-escalation", resolved],
   ["on-pull-request-unblock", "dispatch-release-blocker", resolved],
   ["pr-require-checks", "ci-status", tip],

@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/on-pull-request-unblock.yml .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs .github/scripts/pr-pipeline/fixtures/gql-pr-21065.json .github/scripts/lib/fixtures/trusted-actors.json scripts/ci-deps/package.json
+// test-scope: .github/workflows/on-pull-request-unblock.yml .github/workflows/_resolve-unblock.yml .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs .github/scripts/pr-pipeline/fixtures/gql-pr-21065.json .github/scripts/lib/fixtures/trusted-actors.json scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -11,9 +11,11 @@ import { ciDepsRequire, REPO_ROOT_URL, tempDir } from "./github-test-helpers.mjs
 const { parse } = ciDepsRequire()("yaml");
 
 const WORKFLOW = ".github/workflows/on-pull-request-unblock.yml";
-const source = readFileSync(new URL(WORKFLOW, REPO_ROOT_URL), "utf8");
-const { jobs, on } = parse(source.replaceAll(/\['([\w-]+)'\]/g, ".$1"));
+const readWorkflow = (path) =>
+  parse(readFileSync(new URL(path, REPO_ROOT_URL), "utf8").replaceAll(/\['([\w-]+)'\]/g, ".$1"));
+const { jobs, on } = readWorkflow(WORKFLOW);
 const unblock = jobs["unblock-pull-request"];
+const resolver = readWorkflow(".github/workflows/_resolve-unblock.yml").jobs["resolve-unblock"];
 const SWITCHES_ON = { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" };
 const ELIGIBLE = { proceed: "true", "pr-number": "7" };
 
@@ -46,7 +48,9 @@ const runWorkflow = ({
   const verifies = starts("verify-trigger", {}, "success");
   const needs = { "verify-trigger": { outputs: { proceed: verifies ? verdict : "" } } };
   const status = verifies && !failed ? "success" : "failure";
-  const resolves = starts("resolve-unblock", needs, status);
+  const inputs = { "verify-proceed": needs["verify-trigger"].outputs.proceed };
+  const resolves =
+    starts("resolve-unblock", needs, status) && admits(resolver.if, { github, vars, inputs });
   needs["resolve-unblock"] = { outputs: resolves ? resolved : {} };
   const call = starts("unblock-pull-request", needs, status)
     ? `called with ${evaluate(unblock.with["verify-proceed"], { needs })}`

@@ -6,6 +6,12 @@ workflows:
     '.github/workflows/_measure-skill-edit-pass.yml':
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/_pr-run-checks.yml': []
+    '.github/workflows/_resolve-merge.yml':
+        - 'actions/checkout@v7'
+        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/_resolve-unblock.yml':
+        - 'actions/checkout@v7'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/_upstream-apply-changelog-leg.yml':
         - 'actions/checkout@v7'
         - 'actions/upload-artifact@v7'
@@ -57,9 +63,7 @@ workflows:
     '.github/workflows/on-command-label.yml': []
     '.github/workflows/on-issue-triage.yml': []
     '.github/workflows/on-mutation-tests.yml': []
-    '.github/workflows/on-pull-request-merge.yml':
-        - 'actions/checkout@v7'
-        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/on-pull-request-merge.yml': []
     '.github/workflows/on-pull-request-review.yml': []
     '.github/workflows/on-pull-request-unblock.yml':
         - 'actions/checkout@v7'
@@ -191,7 +195,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-c3853f46755ade877c901c9cffb7b00c8e0529cb'
+        commit: 'sha1-eb3c14c465a28632bb6cd340326fc1ea58e43238'
         owner_id: 58273638
         repo_id: 1277198087
         uses:

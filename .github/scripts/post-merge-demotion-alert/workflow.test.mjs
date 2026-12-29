@@ -392,6 +392,7 @@ test("close-cleared runs on the 4-hour schedule on main and on a close dispatch,
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
+    .replace(/\bvars\./g, "ctx.vars?.")
     .replace(/([!=])=/g, "$1==");
   const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
   const admits = (ctxArg) => {
