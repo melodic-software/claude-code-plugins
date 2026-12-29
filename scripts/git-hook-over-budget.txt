@@ -1,4 +1,4 @@
-# Plugin hook entries that run over their scaled 3 s budget on their own, or within 15% of it, where
+# Plugin hook entries that run over their scaled budget on their own, or within 15% of it, where
 # runner noise alone could fail the gate: <entry> <linux|windows> <lines per file it starts at>.
 # Delete a row once its entry fits; a new row needs a measured reason it cannot be made faster.
 # ShellCheck alone takes over 4 s on one 10,000-line script with dataflow analysis off.

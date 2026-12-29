@@ -426,7 +426,7 @@ unless its output is a person-facing safety alert:
   them. go-format's and powershell-format's end-of-turn rows and options are removed too
   ([#20858](https://github.com/melodic-software/claude-code-plugins/issues/20858)): go-format has
   no lint, and its `pre-commit` `format` entry blocks a staged file `goimports` cannot parse;
-  powershell-format's whole-file analysis exceeds the 3 s git-hook budget, so CI is its only full
+  powershell-format's whole-file analysis exceeds the git-hook budget, so CI is its only full
   lint check (`plugins/powershell-format/README.md`).
 - **Background:** plugin-diagnostics' hook-failure audit and toolchain's `advisory` result gate
   run with `async: true`.

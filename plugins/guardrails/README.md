@@ -171,7 +171,7 @@ bash beside git's sh.
 | `pre-push-content` | pre-push | The same scan as `pre-commit-content` (it shares that entry's `git-hooks/content-scan.sh`), on every pushed ref, for commits that check never judged: made before the hooks were installed, by a tool or clone without them, or rebased or cherry-picked in. Each pushed commit is judged on the lines it adds to its parent, so a secret one commit adds and a later commit removes still fails the push, which would publish it in history; a merge is judged on what it adds against every parent. A new branch starts from its merge-base with the default branch, and commits the push destination already holds are not judged again: the remote-tracking refs name them when that remote fetches from the URL being pushed to, else `git ls-remote` does. Each finding names its commit, and the fix is to rewrite that commit. |
 
 `git-hooks/reference-verify.sh` is not a git hook entry: at about 10 s on a 44-file change it is
-over the 3 s push budget. `/source-control:pull-request` runs it in the pre-PR check, once per
+over the push budget. `/source-control:pull-request` runs it in the pre-PR check, once per
 head, and this marketplace's CI runs it in its Lint Repo job, both as `reference-verify.sh --base <default branch>`,
 as `scripts/check-affected.sh` does. It runs `cli-flag-verify`, `skill-reference-verify`
 and `stale-path-verify` on the lines the branch adds from its merge-base with that ref, pushed

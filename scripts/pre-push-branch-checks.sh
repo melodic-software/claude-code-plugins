@@ -32,7 +32,6 @@ gate="$SCRIPT_DIR/check-changelog-fragments.sh"
 self="${0##*/}"
 pushed_to="${1:-origin}"
 zero=0000000000000000000000000000000000000000
-hook_budget_ms=3000
 default_deadline_ms=1500
 budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
 if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
@@ -42,9 +41,8 @@ if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
 else
   [[ -z "$budget_ms" ]] ||
     echo "$self: PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$budget_ms is not a whole number of ms, so it is ignored." >&2
-  budget_ms=$hook_budget_ms
+  budget_ms=""
   deadline_ms=$default_deadline_ms
-  budget_text="the ${budget_ms} ms hook budget"
 fi
 started="${EPOCHREALTIME:-}"
 parallel_started=""
@@ -57,6 +55,10 @@ report_time() {
   ((checks_ran)) && [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
   local ms split=""
   ms="$(since_ms "$started")"
+  if [[ -z "$budget_ms" ]]; then
+    pre_push_extra::read_hook_budget budget_ms "$git_common_dir" || return 0
+    budget_text="the ${budget_ms} ms hook budget"
+  fi
   ((ms > budget_ms)) || return 0
   [[ -z "$parallel_started" ]] ||
     split=" (git state and fragment checks $((ms - $(since_ms "$parallel_started"))) ms, whole-branch checks $(since_ms "$parallel_started") ms)"
@@ -64,7 +66,7 @@ report_time() {
 }
 trap report_time EXIT
 
-top="$(git rev-parse --show-toplevel 2>/dev/null)" && cd "$top" || exit 0
+{ IFS= read -r top && IFS= read -r git_common_dir; } < <(git rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>/dev/null) && cd "$top" || exit 0
 head_sha="$(git rev-parse HEAD 2>/dev/null)" || exit 0
 remote=origin
 while IFS=' ' read -r key url; do

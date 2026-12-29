@@ -6,7 +6,7 @@ On every commit that stages a `.ps1`, `.psm1`, or `.psd1` file, its PSScriptAnal
 `Invoke-Formatter` on the lines the commit adds, formatting in place and re-staging the result. It
 covers every author, human or agent, once the entry is installed with
 `/powershell-format:setup apply install-git-hooks`. `Invoke-ScriptAnalyzer` linting is left to CI:
-a whole-file analysis of a large script runs past the 3 s a git hook job may take.
+a whole-file analysis of a large script takes longer than a git hook may.
 
 It uses **your repository's own analyzer settings**. It ships no rules of its own
 and runs only when your repo has opted into a `PSScriptAnalyzerSettings.psd1`. The hooks run

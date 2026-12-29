@@ -69,7 +69,7 @@ and what reaches the model.
 - At `pre-commit`, every formatter rewrites the staged files and re-stages them. A file with
   unstaged changes is left alone and fails (see Rewrites in the runtime contract), because
   re-staging it would stage the author's unstaged hunks too.
-- A formatter too slow for the 3 s commit budget (the `dotnet format` class) runs in CI only.
+- A formatter too slow for the commit budget (the `dotnet format` class) runs in CI only.
 - A format and lint plugin keeps the two concerns apart: a `format` entry that rewrites and a `lint`
   entry that reports, each resolved on its own ([Hooks run the shipped adapter](#hooks-run-the-shipped-adapter)). Formatting includes
   import ordering; no lint autofix runs in the per-edit hook or at `pre-commit`.
@@ -527,7 +527,7 @@ gate's fixture and follow the order in [the rubric](#the-rubric), rule 3.
 | --- | --- | --- |
 | In-session formatter (`PostToolUse`, per matching edit) | 1 s median per fire | judgment from the measured spread; revisit after per-edit measurements on a Windows host |
 | Commit (`pre-commit` set) | the organization's budget for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | the organization's rule; measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). |
-| Push (`pre-push`) | the organization's budget for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` | the same rule; `pre-push-content` measured 0.17 s on a 28-file push. The whole-branch checks in `branch-checks` stop at 1.5 s and leave the rest to CI, because the secrets and machine-path scan runs after them in the same 3 s and took 1.44 s at p90 over 146 pushes (one WSL2 host, 2026-12-14; recheck when the scan's work changes) |
+| Push (`pre-push`) | the organization's budget for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` | the same rule; `pre-push-content` measured 0.17 s on a 28-file push. The whole-branch checks in `branch-checks` stop at 1.5 s and leave the rest to CI, because the secrets and machine-path scan runs after them within the same budget and took 1.44 s at p90 over 146 pushes (one WSL2 host, 2026-12-14; recheck when the scan's work changes) |
 
 ### Measured rows
 
@@ -614,7 +614,7 @@ either raises the Windows commit ceiling or moves `standards-yamllint`,
 `standards-format-markdown`, and `standards-comment-lint` to CI-only on Windows.
 
 On Linux WSL2, `reference-verify` took 1.25 s on the 28-file sample and 10.6 s on 44 files,
-and `lint-full` 11.8 s on 44 files, both over the 3 s push budget, so both run in CI and the pre-PR
+and `lint-full` 11.8 s on 44 files, both over the push budget, so both run in CI and the pre-PR
 check. On native Windows Git Bash, process-spawn overhead pushes `scripts/check-affected.sh`
 to 191-328 s and `reference-verify` to 44-67 s. Change-scoped tests stay in CI: `--tests` adds
 1.0 s on a change that selects no suite, 90.7 s on a one-file script edit and 145.7 s on the

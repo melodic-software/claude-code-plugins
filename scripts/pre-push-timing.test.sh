@@ -20,6 +20,8 @@ HOOK="$SELF_DIR/pre-push-branch-checks.sh"
 . "$SELF_DIR/lib/fixture-tree.sh"
 # shellcheck source=lib/host-reference.sh
 . "$SELF_DIR/lib/host-reference.sh"
+# shellcheck source=lib/hook-budget-fixture.sh
+. "$SELF_DIR/lib/hook-budget-fixture.sh"
 
 export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=600000
 BUDGET_DESK_MS=3000
@@ -98,6 +100,7 @@ if ! { git_test_config "$f" update-ref refs/heads/main "$REAL_HEAD" &&
   fail "the fixture could not check out HEAD"
   test_harness::report || exit 1
 fi
+hook_budget_fixture::write "$f/.git" "$BUDGET_DESK_MS" || exit 2
 cp "$HOOK" "$f/scripts/pre-push-branch-checks.sh"
 cp "$SELF_DIR/lib/pre-push-extra-checks.sh" "$f/scripts/lib/pre-push-extra-checks.sh"
 cp "$SELF_DIR/check-fixture-git-isolation.sh" "$f/scripts/check-fixture-git-isolation.sh"
