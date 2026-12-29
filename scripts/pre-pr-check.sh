@@ -470,7 +470,7 @@ if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.
   biome_flags=(--linter-enabled=false)
   register_check "js-lint" "sh \"\$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/javascript-format/git-hooks/lint.sh)\" --worktree"
 fi
-((${#js_files[@]})) && register_check "biome" "bash scripts/run-biome.sh check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
+((${#js_files[@]})) && register_check "biome" "node --run biome -- check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
 ((${#md_files[@]})) && register_check "lychee-offline" "lychee --offline ${md_files[*]}"
 ((${#go_files[@]})) && register_check "goimports" "goimports -w ${go_files[*]}"
@@ -799,7 +799,7 @@ run_one() {
         printf 'SKIP tool missing: biome\n'
         return 3
       fi
-      PATH="${bin%/*}:$PATH" bash "$SCRIPT_DIR/run-biome.sh" check ${biome_flags[@]+"${biome_flags[@]}"} "${js_files[@]}" || rc=$?
+      PATH="${bin%/*}:$PATH" node --run biome -- check ${biome_flags[@]+"${biome_flags[@]}"} "${js_files[@]}" || rc=$?
       ;;
     js-lint)
       run_js_lint || rc=$?

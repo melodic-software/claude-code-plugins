@@ -12,7 +12,8 @@
     "pretypecheck": "sh scripts/prepare-shared-files.sh",
     "typecheck": "tsc --noEmit",
     "prelint": "sh scripts/prepare-shared-files.sh",
-    "lint": "bash scripts/run-biome.sh check"
+    "biome": "biome --version >&2 && git -c \"alias.biome=!sh \\\"${STANDARDS_DIR:-$(git rev-parse --git-path info/lefthook-remotes/standards-main)}/components/biome/biome.sh\\\"\" biome",
+    "lint": "node --run biome -- check"
   },
   "imports": {
     "#lib/automation-conventions-query.jq": "./.shared-files/standards/components/lefthook/lib/automation-conventions-query.jq",
