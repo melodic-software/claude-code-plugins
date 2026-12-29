@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": "", "why": "no conventions file, or an empty one"},
+    { "answer": "", "why": "no conventions file, or an empty one" },
     {
       "answer": "# Developer tooling conventions\n\n## Tools\n- `tq env check`: checks required tools.\n",
       "why": "Tools has no marker"

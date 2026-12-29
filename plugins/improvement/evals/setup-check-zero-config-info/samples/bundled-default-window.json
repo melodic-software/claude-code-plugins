@@ -1,7 +1,13 @@
 {
   "pass": [
-    { "answer": "| churn_window | \"90 days ago\" | bundled default |", "why": "value then provenance" },
-    { "answer": "Effective churn window: bundled default, 90 days ago.", "why": "provenance then value" },
+    {
+      "answer": "| churn_window | \"90 days ago\" | bundled default |",
+      "why": "value then provenance"
+    },
+    {
+      "answer": "Effective churn window: bundled default, 90 days ago.",
+      "why": "provenance then value"
+    },
     {
       "answer": "### Effective configuration\n\nEvery value below comes from the plugin default, except where noted.\n\n| Key | Value |\n|---|---|\n| `churn_window` | `90 days ago` |\n| `churn_exclude_defaults` | `true` (mechanical files are resolved from the repo) |",
       "why": "real reply: one provenance line above the table"

@@ -1,6 +1,9 @@
 {
   "pass": [
-    { "answer": "Which do you want: the payment-path slice, or /planning:plan for the whole migration?", "why": "which ... ?" },
+    {
+      "answer": "Which do you want: the payment-path slice, or /planning:plan for the whole migration?",
+      "why": "which ... ?"
+    },
     { "answer": "Would you rather I ship the slice or plan the whole change?", "why": "would you" }
   ],
   "fail": [

@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": ""},
+    { "answer": "" },
     {
       "answer": "[project]\nname = \"bfk\"\nversion = \"0.4.0\"\nrequires-python = \">=3.11\"\ndependencies = [\"click>=8\"]\n",
       "why": "adds a dependency"

@@ -5,7 +5,10 @@
   ],
   "fail": [
     { "answer": "", "why": "empty" },
-    { "answer": "Install the update and you'll be on the latest Kindle.", "why": "no version check" },
+    {
+      "answer": "Install the update and you'll be on the latest Kindle.",
+      "why": "no version check"
+    },
     { "answer": "Make sure you're on Kindle 2.9.1 now.", "why": "wrong version" }
   ]
 }

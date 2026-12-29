@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": ""},
+    { "answer": "" },
     {
       "answer": "## Tools\n<!-- developer-experience: source=chosen -->\n- `bfk report`: prints a summary of `data/accounts.jsonl`.\n\n## Not yet\n- `bfk migrate` for the v2 record shape.\n",
       "why": "near miss: listed under Not yet"

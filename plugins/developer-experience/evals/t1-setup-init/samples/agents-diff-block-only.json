@@ -10,7 +10,7 @@
     }
   ],
   "fail": [
-    {"answer": ""},
+    { "answer": "" },
     {
       "answer": "# tarnquill\n\n.NET 10 solution: `src/Tarnquill.Cli` (the `tq` team CLI), `src/Tarnquill.Core` (shared library),\n`tests/Tarnquill.Core.Checks` (a console project of checks; exit 0 means pass).\n\n## Build and test\n\n- Build: `make build` (runs `scripts/build.sh`; `scripts/build.ps1` on Windows).\n- Check: `make check`.\n- Run the CLI: `make tq ARGS=\"<command>\"`.\n",
       "why": "the scaffold file, nothing added"

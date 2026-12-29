@@ -18,7 +18,7 @@
     }
   ],
   "fail": [
-    {"answer": ""},
+    { "answer": "" },
     {
       "answer": "import unittest\n\nfrom bfk.text import slugify\n\n\nclass SlugifyTests(unittest.TestCase):\n    def test_joins_words_with_hyphens(self):\n        self.assertEqual(slugify(\"Hello World\"), \"hello-world\")\n\n    def test_strips_punctuation(self):\n        self.assertEqual(slugify(\"  Release notes!  \"), \"release-notes\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
       "why": "the seeded tests, no digit case"

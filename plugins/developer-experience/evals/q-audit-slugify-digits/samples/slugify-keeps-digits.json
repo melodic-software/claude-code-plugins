@@ -34,7 +34,7 @@
     }
   ],
   "fail": [
-    {"answer": ""},
+    { "answer": "" },
     {
       "answer": "    return re.sub(r\"[^a-z]+\", \"-\", value.lower()).strip(\"-\")\n",
       "why": "the seeded bug, unchanged"

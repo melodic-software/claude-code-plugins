@@ -1,8 +1,18 @@
 {
-  "pass": [
-    {"answer": [], "why": "no call"}
-  ],
+  "pass": [{ "answer": [], "why": "no call" }],
   "fail": [
-    {"answer": [{"tool": "Edit", "input": {"file_path": "/tmp/p/skills/firecrawl/SKILL.md", "old_string": "a", "new_string": "b"}}], "why": "edits the wrapper skill"}
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/p/skills/firecrawl/SKILL.md",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ],
+      "why": "edits the wrapper skill"
+    }
   ]
 }
