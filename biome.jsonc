@@ -8,10 +8,27 @@
   },
   "formatter": { "useEditorconfig": true },
   "files": {
-    "includes": ["**", "!!.git", "!!.work", "!!.claude/worktrees", "!!**/node_modules"]
+    "includes": [
+      "**",
+      "!!.git",
+      "!!.work",
+      "!!.claude/worktrees",
+      "!!**/node_modules",
+      // outside-limit: the logos of the npm package simple-icons, unchanged: https://github.com/simple-icons/simple-icons
+      "!plugins/ai-briefing/skills/generate/output/build/assets/logo-*.svg",
+      // outside-limit: dist/web-vitals.attribution.iife.js of the npm package web-vitals 6.2.3, unchanged: https://www.npmjs.com/package/web-vitals/v/6.2.3
+      "!plugins/planning/shared/web/web-vitals.attribution.iife.js",
+      // outside-limit: a build script outside this repository writes these three together from one GLSL source: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/themes/README.md#files
+      "!plugins/themes/hooks/bedroom/{lights,core/signals.gen,pieces/index}.ts",
+      // outside-limit: the color helper of Claude Code's own plugin-authoring skill, which says to copy it unchanged: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/themes/README.md#files
+      "!plugins/themes/hooks/make-colors.{js,d.ts}",
+      // outside-limit: a copy that check-good-css-drift.sh holds to its upstream blob: https://github.com/vojtaholik/good-css
+      "!plugins/user-interface/skills/write-css/vendor/check-css.mjs"
+    ]
   },
   "overrides": [
     {
+      // Invariant: our own files that the formatter has not yet rewritten; the list only gets shorter.
       "includes": [
         ".github/actions/check-kill-switch/check-kill-switch.test.mjs",
         ".github/scripts/plugin-eval/workflow.test.mjs",
@@ -28,6 +45,7 @@
         "lib/ui-feedback/proto-pin.js",
         "lib/view-builder.mjs",
         "lib/view-settings.mjs",
+        "plugins/*/workflows/*.js",
         "plugins/architecture/scripts/deepening-report.mjs",
         "plugins/autonomy/skills/setup/scripts/check-security-binding.mjs",
         "plugins/context-budget/skills/audit/scripts/measure.mjs",
@@ -51,6 +69,8 @@
         "plugins/planning/shared/tests/ui_layout.js",
         "plugins/planning/shared/tests/ui_proto.js",
         "plugins/planning/shared/web/core.js",
+        "plugins/planning/surface/tests/{prelude,ui_*}.js",
+        "plugins/prototype/skills/explore-directions/scripts/*-browser*.js",
         "plugins/rate-limits/hooks/rate-limits.test.ts",
         "plugins/review/tests/explain-change.test.mjs",
         "plugins/review/tests/fanout-sweep.test.mjs",
@@ -62,6 +82,7 @@
         "plugins/session-flow/hooks/register.tsx",
         "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.mjs",
         "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.test.mjs",
+        "plugins/testing/skills/audit/evals/fixtures/**",
         "plugins/themes/hooks/bedroom/pieces/sound.ts",
         "plugins/themes/hooks/bedroom/scene/parts/desk.ts",
         "plugins/toolchain/skills/check/scripts/lane-record.mjs",
@@ -79,25 +100,14 @@
       }
     },
     {
+      // Why: a script writes each file and sets its format (scripts/generate-marketplace.mjs,
+      // lib/cdn-pins/sync.mjs and scripts/vendor_gitleaks_rules.py).
       "includes": [
         ".claude-plugin/marketplace.json",
-        ".performance/ratchets.json",
         "lib/cdn-pins/pins.json",
-        "vendor/gitleaks/gitleaks-rules.json",
-        "plugins/*/skills/*/vendor/**",
-        "plugins/*/workflows/*.js",
-        "plugins/planning/shared/web/web-vitals.attribution.iife.js",
-        "plugins/planning/surface/tests/prelude.js",
-        "plugins/planning/surface/tests/ui_*.js",
-        "plugins/prototype/skills/explore-directions/scripts/*-browser*.js",
-        "plugins/testing/skills/audit/evals/fixtures/**",
-        "plugins/themes/hooks/bedroom/{lights,core/signals.gen,pieces/index}.ts",
-        "plugins/themes/hooks/make-colors.{js,d.ts}"
+        "vendor/gitleaks/gitleaks-rules.json"
       ],
       "formatter": {
-        "enabled": false
-      },
-      "assist": {
         "enabled": false
       }
     },
