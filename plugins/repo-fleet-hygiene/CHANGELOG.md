@@ -3,6 +3,12 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.70] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/prerequisites.mjs`.
+
 ## [0.28.69] - 2026-12-28
 
 ### Changed

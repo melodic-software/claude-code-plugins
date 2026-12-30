@@ -3,6 +3,14 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.8] - 2026-12-30
+
+### Changed
+
+- Remove the retired `docs/architecture/landscape.json` citation from the bundled comment keep-list reference.
+
+- `/code-tidying:remove-comments`: the shipped keep list is now fetched from `standards/engineering/code-comments.md` in melodic-software/standards, which owns the comment rule. The rule is unchanged.
+
 ## [3.1.7] - 2026-12-28
 
 ### Fixed

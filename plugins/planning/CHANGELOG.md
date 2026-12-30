@@ -3,6 +3,17 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.15.0] - 2026-12-30
+
+### Changed
+
+- Change the default `domain_docs` setting from `auto` to `ask`, record ADR candidates instead of auto-writing in unattended runs, gate `/planning:plan close-out` ADR creation on explicit human approval, and mark `docs/out-of-scope/` strictly opt-in.
+
+- The retirement record check also refuses a path with a control character from U+0080 to U+009F.
+
+- The shared page loads its error messages and its view of the session from two new files, error-messages.js and snapshot-view.js.
+- A refused action that no part of the page handles is recorded with its code. An error in a listener of the page is recorded too.
+
 ## [8.14.2] - 2026-12-28
 
 ### Fixed

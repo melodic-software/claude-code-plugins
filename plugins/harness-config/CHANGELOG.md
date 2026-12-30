@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.16.1] - 2026-12-30
+
+### Changed
+
+- Remove the retired `docs/out-of-scope/shared-surface-instruction-governance.md` reference from `conflict-criteria.md`.
+
 ## [7.16.0] - 2026-12-28
 
 ### Changed

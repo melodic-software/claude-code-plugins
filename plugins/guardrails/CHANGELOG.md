@@ -3,6 +3,21 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.0.0] - 2026-12-30
+
+### Changed
+
+- The git hooks `pre-commit-content` and `pre-push-content` find home folders with one Gitleaks rule, on every text file. A placeholder name such as `alice` or `user` now passes. The finding reads "home folder of one person".
+- **Breaking:** before you update, install `gitleaks` where these two hooks are installed. They now stop a commit or push that adds text when it is missing, and name the install page. `setup check` and a notice at session start list it.
+
+### Removed
+
+- The merge guard no longer ignores a pr-verify FAIL that was judged on a draft. Drafts start no checks any more, so no such FAIL arises, and every FAIL at the head now counts.
+
+### Fixed
+
+- With the rule `ps-unparsable-dynamic-invocation` allowed, the guard read `Invoke-Expression; git reset --hard` without its separator, so it allowed the git command that follows. It now checks that command, as it already did after `iex`.
+
 ## [10.6.3] - 2026-12-29
 
 ### Changed

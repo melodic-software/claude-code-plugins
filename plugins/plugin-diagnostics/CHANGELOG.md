@@ -3,6 +3,12 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.14] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/plugin-options.mjs`, `lib/prerequisites.mjs`.
+
 ## [1.1.13] - 2026-12-28
 
 ### Changed

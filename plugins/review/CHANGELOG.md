@@ -3,6 +3,16 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.2.0] - 2026-12-30
+
+### Changed
+
+- Qualify convention and ADR deferral in `code-reviewer` and `architecture-guardian` so modernization intent, live code, and higher standards take precedence over stale docs.
+
+- The retirement record check also refuses a path with a control character from U+0080 to U+009F.
+
+- With `loosened_check_decision_record` set, the issue links the decision and says in neutral words what the owner decided. A word-for-word quote is no longer needed.
+
 ## [14.1.1] - 2026-12-28
 
 ### Changed

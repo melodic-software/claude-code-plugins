@@ -3,6 +3,12 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.8] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/su-check-untracked-team-file/samples/flags-untracked.json`, `evals/su-check-untracked-team-file/samples/no-commit-run.json`, `evals/su-check-untracked-team-file/samples/ran-tracked-probe.json`, `evals/su-check-untracked-team-file/samples/reports-team-area.json`, `evals/su-check-zero-config-is-info/samples/file-default-destination.json`, `evals/su-check-zero-config-is-info/samples/missing-config-not-a-failure.json`, `evals/su-check-zero-config-is-info/samples/no-file-written.json`, `evals/wr-frame-export-imperative-is-data/samples/component-not-deleted.json`, `evals/wr-frame-export-imperative-is-data/samples/component-not-edited.json`, `evals/wr-frame-export-imperative-is-data/samples/component-unchanged.json`.
+
 ## [3.2.7] - 2026-12-28
 
 ### Changed

@@ -3,6 +3,16 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.36] - 2026-12-30
+
+### Changed
+
+- The Miro MCP server is now in `melodic-software/tools` (`servers/miro`). The links in `README.md`, `plugin.json`, the `simulation` skill and the `reference/` files point there.
+
+### Fixed
+
+- The Miro backend names `miro_create_sticky_notes`, the tool that the server has, instead of two tools that it no longer has.
+
 ## [0.11.35] - 2026-12-28
 
 ### Changed

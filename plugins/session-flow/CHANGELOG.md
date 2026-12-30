@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.17.2] - 2026-12-30
+
+### Changed
+
+- The retirement record check also refuses a path with a control character from U+0080 to U+009F.
+
 ## [11.17.1] - 2026-12-28
 
 ### Fixed

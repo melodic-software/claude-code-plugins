@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.34.12] - 2026-12-30
+
+### Changed
+
+- The retirement record check also refuses a path with a control character from U+0080 to U+009F.
+
 ## [0.34.11] - 2026-12-28
 
 ### Changed

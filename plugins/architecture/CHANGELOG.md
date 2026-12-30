@@ -3,6 +3,13 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.12] - 2026-12-30
+
+### Changed
+
+- Require explicit owner confirmation (Tier 3) before writing or retiring ADRs in `/architecture:adr`.
+- Add optional `## Confirmation` section to the bundled ADR template and stop copying legacy `Status:`, `Date:`, and `Supersedes:` headers when the repository enforces `adr-policy`.
+
 ## [8.0.11] - 2026-12-28
 
 ### Changed

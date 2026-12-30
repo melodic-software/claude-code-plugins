@@ -3,6 +3,14 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.10] - 2026-12-30
+
+### Changed
+
+- Inline the settled agent-run artifact attestation scope boundary in `plugins/autonomy/README.md` and remove references to the retired `docs/out-of-scope/` directory.
+
+- The stop rule in `reference/guardrails.md` says that a stop rule recorded by the organization replaces the three built-in reasons, except that a HIGH or CRITICAL security or cost risk always stops for a person. `structural-plan-approval` now follows the stop rule like the other classes, so a plan with a HIGH or CRITICAL security or cost risk also stops for a person. Nothing else changes for an organization that recorded none.
+
 ## [7.0.9] - 2026-12-28
 
 ### Changed

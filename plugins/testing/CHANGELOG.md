@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.7.1] - 2026-12-30
+
+### Changed
+
+- Add a modernization and refactoring carve-out in `/testing:write` so tests follow target standards rather than mirroring legacy idioms.
+
 ## [10.7.0] - 2026-12-28
 
 ### Changed

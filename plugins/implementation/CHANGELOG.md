@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.6.2] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/brief-names-plan-pointer/samples/skill-fired.json`, `evals/brief-requires-red-run-evidence/samples/skill-fired.json`, `evals/control-docs-phase-no-red-run/samples/skill-fired.json`, `evals/implement-type-decision-no-idioms-declared-proceeds-on-neutral-rules/samples/no-record-written.json`, `evals/item-list-dispatches-ready-items-on-base/samples/skill-fired.json`.
+
 ## [1.6.1] - 2026-12-28
 
 ### Changed

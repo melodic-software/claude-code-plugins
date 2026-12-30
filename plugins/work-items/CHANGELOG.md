@@ -3,6 +3,14 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.1.3] - 2026-12-30
+
+### Changed
+
+- Check ADRs for still-valid constraints instead of blind deferral in `/work-items:decompose` and `/work-items:triage`, lead glossary discovery with `GLOSSARY.md` and `GLOSSARY-MAP.md`, and mark `docs/out-of-scope/` strictly opt-in.
+
+- The triage sweep describes how a cost hold clears without asking for a word-for-word quote.
+
 ## [23.1.2] - 2026-12-28
 
 ### Changed

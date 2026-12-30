@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [1.2.0] - 2026-12-30
+
+### Changed
+
+- `/evals:plugin-eval select` no longer asks for an eval run when an edit changes only the layout of a strict JSON file. Any other difference, a file with comments, and an added, deleted or renamed file still ask for the run.
+
 ## [1.1.1] - 2026-12-28
 
 ### Changed

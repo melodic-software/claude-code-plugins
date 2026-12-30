@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.17] - 2026-12-30
+
+### Changed
+
+- The retirement record check also refuses a path with a control character from U+0080 to U+009F.
+
 ## [3.4.16] - 2026-12-28
 
 ### Changed

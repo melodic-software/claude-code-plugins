@@ -3,6 +3,12 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.19] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `.shared-files/standards/components/lefthook/lib/missing-tool.sh`, `lib/exec-bash.mjs`, `lib/prerequisites.mjs`.
+
 ## [5.2.18] - 2026-12-28
 
 ### Changed
