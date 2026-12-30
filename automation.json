@@ -53,10 +53,6 @@
         "biome": {
           "mode": "auto"
         },
-        "golangci": {
-          "enabled": false,
-          "reason": "outside-limit: repository has no Go module (only standalone plugin Go examples); gofmt runs via standards pre-commit: https://github.com/melodic-software/claude-code-plugins/blob/main/lefthook.yml"
-        },
         "knip": {
           "enabled": false,
           "reason": "outside-limit: most scripts here are started by path, so knip calls them unused files; the dead-code-diff gate runs knip on the exports and types of each changed file instead: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-dead-code-diff.sh"
