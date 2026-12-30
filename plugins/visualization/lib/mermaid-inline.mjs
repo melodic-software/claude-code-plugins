@@ -148,11 +148,11 @@ if (
   try {
     if (opts.mode === "status") {
       const r = status(opts.dataDir);
-      console.log(JSON.stringify(r));
+      process.stdout.write(`${JSON.stringify(r)}\n`);
       process.exitCode = r.ready ? 0 : 1;
     } else {
       const r = opts.mode === "install" ? await install(opts.dataDir) : embed(opts);
-      console.log(JSON.stringify(r));
+      process.stdout.write(`${JSON.stringify(r)}\n`);
     }
   } catch (error) {
     console.error(`mermaid-inline: ${error.message}`);

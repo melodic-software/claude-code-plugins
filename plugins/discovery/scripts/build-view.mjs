@@ -102,7 +102,7 @@ try {
     filename: "blindspot.html",
     content: page,
   });
-  console.log(out);
+  process.stdout.write(`${out}\n`);
 } catch (err) {
   console.error(err instanceof SyntaxError ? "build-view: stdin is not JSON" : err.message);
   process.exit(err instanceof ViewBuildError ? 1 : 2);

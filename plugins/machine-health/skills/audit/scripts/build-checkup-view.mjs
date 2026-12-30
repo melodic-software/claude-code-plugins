@@ -224,7 +224,7 @@ function main(argv) {
     writeFileSync(`${base}.json`, JSON.stringify(data, null, 2));
     writeFileSync(`${base}.ids.json`, JSON.stringify(idMap, null, 2));
     writeFileSync(`${base}.html`, page);
-    console.log(`${base}.html`);
+    process.stdout.write(`${base}.html\n`);
     return 0;
   } catch (err) {
     console.error(err.message);

@@ -13,7 +13,7 @@ const template = readFileSync(`${plugin}/skills/audit/templates/checkup.html`, "
 let failed = 0;
 const check = (name, cond, detail) => {
   if (cond) {
-    console.log(`ok: ${name}`);
+    process.stdout.write(`ok: ${name}\n`);
   } else {
     console.error(`FAIL: ${name}${detail === undefined ? "" : ` - ${detail}`}`);
     failed += 1;
@@ -28,7 +28,7 @@ const throws = (fn) => {
     return true;
   }
 };
-const styleOf = (html) => /<style>([^]*?)<\/style>/i.exec(html)?.[1] ?? "";
+const styleOf = (html) => /<style>([\s\S]*?)<\/style>/i.exec(html)?.[1] ?? "";
 
 const hostile = [
   "<script>globalThis.pwned = 1</script>",
@@ -261,7 +261,7 @@ check(
   !validateView(page.replace("<main ", '<main onclick="x" ')).ok,
 );
 
-const block = /<script type="application\/json" id="rv-data">[^]*?<\/script>/.exec(page)[0];
+const block = /<script type="application\/json" id="rv-data">[\s\S]*?<\/script>/.exec(page)[0];
 const outside = page.replace(block, "");
 check(
   "no hostile string reaches the markup outside the data block",
@@ -539,7 +539,7 @@ if (shots) {
       captureBeyondViewport: true,
     });
     writeFileSync(`${shots}/checkup-${theme}.png`, Buffer.from(shot.result.data, "base64"));
-    console.log(`saved: ${shots}/checkup-${theme}.png`);
+    process.stdout.write(`saved: ${shots}/checkup-${theme}.png\n`);
   }
 }
 
@@ -566,4 +566,4 @@ if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);
 }
-console.log("all checkup-view checks passed");
+process.stdout.write("all checkup-view checks passed\n");

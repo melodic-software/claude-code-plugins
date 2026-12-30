@@ -69,7 +69,7 @@ export function wrapMarkerBlock(form, body, forms) {
 
 export function syncMarkerBlock({ path, content, existing, expected, check, messages }) {
   if (existing === expected) {
-    console.log(check ? messages.inSync : messages.unchanged);
+    process.stdout.write(`${check ? messages.inSync : messages.unchanged}\n`);
     process.exit(0);
   }
   if (check) {
@@ -82,5 +82,5 @@ export function syncMarkerBlock({ path, content, existing, expected, check, mess
     path,
     content.replace(existing, () => expected),
   );
-  console.log(messages.regenerated);
+  process.stdout.write(`${messages.regenerated}\n`);
 }

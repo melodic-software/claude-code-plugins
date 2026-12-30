@@ -29,6 +29,8 @@ import { checkRetirements } from "./plugin-contracts/retirements.mjs";
 import { checkSetupAndHygiene } from "./plugin-contracts/setup-and-hygiene.mjs";
 import { checkSkillDescriptions } from "./plugin-contracts/skill-descriptions.mjs";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const RULES = Object.freeze([
   checkSetupAndHygiene,
   checkAiBriefingAndProseOptions,
@@ -93,7 +95,7 @@ export function main(argv = process.argv.slice(2)) {
     tightenDocsAnchorBaseline,
   });
 
-  for (const notice of result.notices) console.log(notice);
+  for (const notice of result.notices) print(notice);
 
   if (tighten) {
     if (!tighten.ok) {
@@ -101,7 +103,7 @@ export function main(argv = process.argv.slice(2)) {
       for (const err of tighten.errors) console.error(`- ${err}`);
       return 1;
     }
-    console.log(tighten.message);
+    print(tighten.message);
     return 0;
   }
 
@@ -114,7 +116,7 @@ export function main(argv = process.argv.slice(2)) {
     return 1;
   }
 
-  console.log(
+  print(
     `Plugin contracts validated: ${ctx.setupSkills.length} setup skills, ${ctx.retirementManifests.length} retirement manifests, and ${ctx.pluginFiles.length} plugin files checked.`,
   );
   return 0;

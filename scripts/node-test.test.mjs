@@ -60,8 +60,8 @@ fixtureTest("t", async () => {
     writeFileSync(log, "");
     const r = run();
     assert.equal(r.status, 0, r.stderr);
-    let open = 0,
-      peak = 0;
+    let open = 0;
+    let peak = 0;
     for (const mark of readFileSync(log, "utf8").trim().split("\n")) {
       open += mark === "+" ? 1 : -1;
       peak = Math.max(peak, open);
