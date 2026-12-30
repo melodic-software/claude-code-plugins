@@ -13,8 +13,8 @@
 # test-scope: plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/discard-loss.sh plugins/guardrails/hooks/command-folders.sh plugins/guardrails/hooks/command-folders.jq plugins/guardrails/hooks/pinned-lease.sh plugins/guardrails/hooks/gh.sh plugins/guardrails/hooks/lefthook-content-skip.sh
 # test-scope: plugins/guardrails/hooks/merge-guard-holds.sh plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/hooks/merge-hold-labels.json plugins/guardrails/hooks/merge-readiness-binding.sh
 # test-scope: plugins/guardrails/hooks/merge-readiness-target.sh plugins/guardrails/hooks/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness.sh plugins/guardrails/hooks/refuse.sh
-# test-scope: plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/hooks/warn-plugin-cache-walk.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
-# test-scope: plugins/guardrails/lib/path-detection/machine-path-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
+# test-scope: plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/hooks/warn-plugin-cache-walk.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/home-folder/home-folder.sh plugins/guardrails/lib/home-folder/home-folder.tmpl
+# test-scope: plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/home-folder/home-folder.sh plugins/guardrails/lib/home-folder/home-folder.tmpl
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -78,8 +78,10 @@ spellings() {
 }
 T_SPELLINGS="$(spellings "$TEST_TMPDIR")"
 R_SPELLINGS="$(spellings "$ROOT")"
+PERSON=jdoe
 normalize() {
-  printf '%s' "${1//$'\r'/}" | PARITY_T="$T_SPELLINGS" PARITY_R="$R_SPELLINGS" awk '
+  local said="${1//$'\r'/}"
+  printf '%s' "${said//"$PERSON"/@PERSON@}" | PARITY_T="$T_SPELLINGS" PARITY_R="$R_SPELLINGS" awk '
     BEGIN { n = split(ENVIRON["PARITY_T"], ts, "\n"); for (i = 1; i <= n; i++) { p[i] = tolower(ts[i]); w[i] = "@T@" }
             m = split(ENVIRON["PARITY_R"], rs, "\n"); for (i = 1; i <= m; i++) { p[n + i] = tolower(rs[i]); w[n + i] = "@ROOT@" }
             k = n + m }
@@ -210,7 +212,7 @@ while IFS= read -r case_json; do
     {session_id: "parity", hook_event_name: "PreToolUse", cwd: $d, tool_name: .tool,
      tool_input: ({command: (.command | gsub("@DIR@"; $d) | gsub("@DIR83@"; $s))} + (if .bg == true then {run_in_background: true} else {} end))}' \
     <<<"$case_json")
-  judge "$tool" "$payload" "$dir"
+  judge "$tool" "${payload//@PERSON@/$PERSON}" "$dir"
   got=$(jq -cn --argjson id "$id" --arg d "$JUDGED_DECISION" --arg l "$JUDGED_LINES" \
     '{id: $id, decision: $d, lines: ($l | split("\n") | map(select(. != "")))}')
   if [[ "$must_deny" == true && -z "$CAPTURE" ]]; then

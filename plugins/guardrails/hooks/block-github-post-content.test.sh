@@ -17,8 +17,8 @@ unset CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED CLAUDE_PROJECT_DIR 
 
 GH_PREFIX='ghp_'
 TOK="${GH_PREFIX}$(printf 'x%.0s' {1..36})"
-HOME_PATH="/ho""me/alice/repos/project/notes.md"
-WRAP="bash /ho""me/alice/.work/gate.sh run lane-key --"
+HOME_PATH="/ho""me/jdoe/repos/project/notes.md"
+WRAP="bash /ho""me/jdoe/.work/gate.sh run lane-key --"
 
 WD="$TEST_TMPDIR/wd"
 mkdir -p "$WD"
@@ -52,7 +52,7 @@ deny() {
   elif [[ "$3" == term ]]; then
     assert_contains "deny: $1 -> names blocked term" "$OUT_D" "configured blocked term"
   else
-    assert_contains "deny: $1 -> names the path class" "$OUT_D" "path detected"
+    assert_contains "deny: $1 -> names the path class" "$OUT_D" "home folder of one person"
   fi
 }
 
@@ -95,7 +95,7 @@ deny "gh pr comment --body naming a home path" "gh pr comment 12 --body 'log at 
 deny "body file naming a home path" "gh pr comment 12 --body-file path.md" path
 printf 'Summary.\n' >"$WD/s"
 deny "home path in the body, same path read by cat elsewhere" "cat $HOME_PATH && gh pr comment 12 --body 'Notes are at $HOME_PATH'" path
-deny "home path in the title beside a short body-file name" "gh pr create --title 'Fix /Use""rs/alice/x' --body-file s" path
+deny "home path in the title beside a short body-file name" "gh pr create --title 'Fix /Use""rs/jdoe/x' --body-file s" path
 deny "wrapped heredoc naming a home path" "$WRAP gh issue comment 3 --body-file - <<'EOF'
 see $HOME_PATH
 EOF" path
@@ -103,7 +103,7 @@ EOF" path
 quiet "clean body" "gh pr comment 12 --body 'Looks good to me.'"
 quiet "gate.sh-wrapped clean body under a home-dir wrapper path" "$WRAP gh pr comment 12 --body 'Looks good.'"
 quiet "absolute --body-file holding a clean body" "$WRAP gh pr comment 12 --body-file $WD/plain.md"
-quiet "home-dir --body-file operand" "$WRAP gh pr comment 12 --body-file /ho""me/alice/body.md"
+quiet "home-dir --body-file operand" "$WRAP gh pr comment 12 --body-file /ho""me/jdoe/body.md"
 quiet "token in a command that posts nothing" "grep -rn '$TOK' ."
 quiet "token in an env prefix, not the body" "GH_TOKEN=$TOK gh pr comment 12 --body 'ok'"
 quiet "token in a gh api GET" "gh api repos/o/r/issues -X GET -f q='$TOK'"
@@ -112,7 +112,7 @@ quiet "home path in a here-doc that feeds another command, not the post" "python
 print(open('$HOME_PATH').read())
 EOF
 gh pr comment 12 --body 'done'"
-BF="/ho""me/alice/wt/.work/pr-body-2586.md"
+BF="/ho""me/jdoe/wt/.work/pr-body-2586.md"
 quiet "python heredoc writing the --body-file it then posts" "python3 - <<'EOF'
 new = 'Closes #2586'
 open('$BF','w').write(new)
@@ -134,7 +134,7 @@ gh pr edit 2586 -R o/r --body-file $BF" path
 deny "a stdin body naming another post's body-file path" "gh pr edit 1 -R o/r --body-file $BF; gh issue comment 2 -R o/r --body-file - <<'EOF'
 see $BF
 EOF" path
-SBF="/ho""me/alice/b"
+SBF="/ho""me/jdoe/b"
 deny "a short body-file path does not mask a longer home path it starts" "cat > $SBF <<'EOF'
 log at ${SBF}uild/x.log
 EOF
@@ -145,14 +145,14 @@ EOF
 gh pr edit 2586 -R o/r --body-file $BF" path
 quiet "hosted-runner path in a quoted CI log" "gh pr comment 12 --body 'CI failed: /ho""me/runner/work/r/r/x.sh: line 3: unbound variable'"
 quiet "generic Windows checkout root in a bug report" "gh pr comment 12 --body 'Reproduced on the Windows lane in D:\\re""pos\\claude-code-plugins: the hook exits 2.'"
-quiet "home-dir body file through a quoted \$(cat)" "gh pr comment 12 --body \"\$(cat /ho""me/alice/r/.tmp/body.md)\""
-deny "single-quoted \$(cat home path) posted as written" "gh pr comment 12 --body 'To repost: gh pr comment 12 --body \"\$(cat /ho""me/alice/repo/.tmp/body.md)\"'" path
-quiet "home-dir body file joined to curl -d@" "curl -d@/ho""me/alice/r/body.json https://api.github.com/repos/o/r/issues/1/comments"
+quiet "home-dir body file through a quoted \$(cat)" "gh pr comment 12 --body \"\$(cat /ho""me/jdoe/r/.tmp/body.md)\""
+deny "single-quoted \$(cat home path) posted as written" "gh pr comment 12 --body 'To repost: gh pr comment 12 --body \"\$(cat /ho""me/jdoe/repo/.tmp/body.md)\"'" path
+quiet "home-dir body file joined to curl -d@" "curl -d@/ho""me/jdoe/r/body.json https://api.github.com/repos/o/r/issues/1/comments"
 quiet "token in an Authorization header, clean body" "curl -X POST -H 'Authorization: Bearer $TOK' -d '{\"body\":\"Looks good\"}' https://api.github.com/repos/o/r/issues/1/comments"
 quiet "token sent to another host" "curl -d '$TOK' https://example.test/hook"
 
-AHP="/ho""me/alice/wt"
-AWP='C:\Use''rs\alice\proj'
+AHP="/ho""me/jdoe/wt"
+AWP='C:\Use''rs\jdoe\proj'
 quiet "attach beside a body file" "gh pr edit 5340 --repo o/r --body-file plain.md --attach $AHP/evidence/figma/built-banner-resized.png"
 quiet "attach with alt text" "gh pr comment 5340 --body 'see shot' --attach '$AHP/evidence/a.png#Banner before resize'"
 quiet "attach with a comma in the alt text" "gh pr comment 5340 --body 'see shot' --attach '$AHP/a.png#Banner, before resize'"
@@ -173,8 +173,6 @@ mkdir -p "$PROJ/evidence"
 git init -q "$PROJ"
 CLAUDE_PROJECT_DIR="$PROJ" quiet "attach under the project root" "gh pr edit 1 --body ok --attach $PROJ/evidence/a.png"
 CLAUDE_PROJECT_DIR="$PROJ" quiet "attach under the project root with alt text" "gh pr edit 1 --body ok --attach '$PROJ/evidence/a.png#shot'"
-CLAUDE_PROJECT_DIR="$PROJ" deny "the project root in attach alt text" "gh pr edit 1 --body ok --attach './x.png#built in $PROJ'" path
-CLAUDE_PROJECT_DIR="$PROJ" deny "the project root in the body beside an attach" "gh pr edit 1 --body 'built in $PROJ' --attach $PROJ/evidence/a.png" path
 deny "home path in attach alt text" "gh pr comment 1 --attach '$AHP/evidence/a.png#built at $AHP'" path
 deny "attach adjacent alt home path" "gh pr comment 1 --attach './x.png#$AHP/alt'" path
 deny "attach alt home path after a second #" "gh pr comment 1 --body ok --attach '$AHP/x.png#a#$AHP/log'" path
@@ -408,7 +406,7 @@ path|gh api -iX=POST repos/o/r/issues/1/comments -Fbody=@path.md
 path|gh pr-artifact publish 42 -F=path.md
 CASES
 deny "conservative parse of -ewF, which gh rejects as mutually exclusive" "gh issue comment 1 -ewF path.md" path
-CBF="/ho""me/alice/body.md"
+CBF="/ho""me/jdoe/body.md"
 for command in "gh pr review 1 -cF $CBF" "gh pr review 1 -cF$CBF" "gh pr create -dF $CBF" "gh pr create -dfF$CBF"; do
   quiet "home-dir operand of a clustered body file: $command" "$command"
 done
@@ -501,31 +499,25 @@ assert_exit "the secret grep dies: the path half still blocks" 2 "$RC"
 
 DAMAGED_ROOT="$TEST_TMPDIR/damaged-root"
 mkdir -p "$DAMAGED_ROOT/lib"
-cp -R "$HOOK_DIR/../lib/github-post" "$HOOK_DIR/../lib/secret-detection" "$HOOK_DIR/../lib/path-detection" "$DAMAGED_ROOT/lib/"
-: >"$DAMAGED_ROOT/lib/path-detection/machine-path-patterns.sh"
+cp -R "$HOOK_DIR/../lib/github-post" "$HOOK_DIR/../lib/secret-detection" "$HOOK_DIR/../lib/home-folder" "$DAMAGED_ROOT/lib/"
+: >"$DAMAGED_ROOT/lib/home-folder/home-folder.sh"
 run_damaged() { RC=0 && OUT=$(env CLAUDE_PLUGIN_ROOT="$DAMAGED_ROOT" "${@:2}" bash "$HOOK" <<<"$(payload Bash "$1")" 2>&1) || RC=$?; }
 run_damaged "gh pr comment 1 --body '$TOK'"
-assert_exit "empty machine-path-patterns.sh: planted token in post still blocks" 2 "$RC"
-assert_contains "empty machine-path-patterns.sh: planted token reports secret block" "$OUT" "secret/credential"
+assert_exit "empty home-folder.sh: planted token in post still blocks" 2 "$RC"
+assert_contains "empty home-folder.sh: planted token reports secret block" "$OUT" "secret/credential"
 run_damaged "gh pr comment 1 --body '$TOK' $(printf 'x%.0s' {1..17000})"
-assert_exit "empty machine-path-patterns.sh: over-length post holding secret still blocks" 2 "$RC"
+assert_exit "empty home-folder.sh: over-length post holding secret still blocks" 2 "$RC"
 run_damaged "gh pr comment 1 --body 'See my-private-repo'" GUARDRAILS_PRIVATE_REPO_NAMES=my-private-repo
-assert_exit "empty machine-path-patterns.sh: blocked term still blocks" 2 "$RC"
+assert_exit "empty home-folder.sh: blocked term still blocks" 2 "$RC"
 run_damaged "gh pr comment 1 --body 'hello'"
-assert_exit "empty machine-path-patterns.sh: clean post reports rc=70 and fails open" 0 "$RC"
-assert_contains "empty machine-path-patterns.sh: clean post prints rc=70 notice" "$OUT" "$NOTICE"
+assert_exit "empty home-folder.sh: clean post reports rc=70 and fails open" 0 "$RC"
+assert_contains "empty home-folder.sh: clean post prints rc=70 notice" "$OUT" "$NOTICE"
 run_damaged "gh pr comment 1 --body 'hello'" CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH=block-github-post-content
-assert_exit "empty machine-path-patterns.sh: clean post denied under deny_on_crash" 2 "$RC"
+assert_exit "empty home-folder.sh: clean post denied under deny_on_crash" 2 "$RC"
 RC=0 && OUT=$(env CLAUDE_PLUGIN_ROOT="$DAMAGED_ROOT" bash "$HOOK_DIR/run-guards.sh" block-fix-request-post.sh block-github-post-content.sh <<<"$(payload Bash "gh pr comment 1 --body '$TOK'")" 2>&1) || RC=$?
-assert_exit "empty machine-path-patterns.sh via run-guards.sh: planted token still blocks" 2 "$RC"
-: >"$DAMAGED_ROOT/lib/path-detection/hardcoded-path-patterns.sh"
+assert_exit "empty home-folder.sh via run-guards.sh: planted token still blocks" 2 "$RC"
+rm -f "$DAMAGED_ROOT/lib/home-folder/home-folder.sh"
 run_damaged "gh pr comment 1 --body '$TOK'"
-assert_exit "empty hardcoded-path-patterns.sh: planted token still blocks" 2 "$RC"
-run_damaged "gh pr comment 1 --body 'hello'"
-assert_exit "empty hardcoded-path-patterns.sh: clean post reports rc=70 and fails open" 0 "$RC"
-assert_contains "empty hardcoded-path-patterns.sh: clean post prints rc=70 notice" "$OUT" "$NOTICE"
-rm -f "$DAMAGED_ROOT/lib/path-detection/hardcoded-path-patterns.sh"
-run_damaged "gh pr comment 1 --body '$TOK'"
-assert_exit "missing hardcoded-path-patterns.sh: planted token still blocks" 2 "$RC"
+assert_exit "missing home-folder.sh: planted token still blocks" 2 "$RC"
 
 report

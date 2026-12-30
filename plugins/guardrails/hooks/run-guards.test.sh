@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json
-# test-scope: plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
+# test-scope: plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/home-folder/home-folder.sh plugins/guardrails/lib/home-folder/home-folder.tmpl
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/run-guards-test.XXXXXX")" || exit 2

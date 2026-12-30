@@ -151,7 +151,7 @@ expect "the current entries' files are untouched" yes \
     test -f "$h/guardrails/hook-json.sh" && test -f "$h/guardrails/hook-stdin.sh" &&
     test -f "$h/guardrails/hook-git.sh" && test -f "$h/guardrails/hook-path.sh" &&
     test ! -f "$h/guardrails/hook-utils.sh" &&
-    test -f "$h/guardrails/hardcoded-path-patterns.sh" && test -f "$h/guardrails/machine-path-patterns.sh" && echo yes)"
+    test -f "$h/guardrails/gitleaks-content.toml" && echo yes)"
 printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 git -C "$REPO" commit -q --no-verify -m path

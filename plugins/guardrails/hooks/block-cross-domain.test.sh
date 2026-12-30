@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/hooks.json
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/prerequisites.json
-# test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/*.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
+# test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/home-folder/home-folder.sh plugins/guardrails/lib/home-folder/home-folder.tmpl
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=block-cross-domain-fixtures.sh
 source "$HOOK_DIR/block-cross-domain-fixtures.sh"

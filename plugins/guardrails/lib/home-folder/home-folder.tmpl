@@ -1,0 +1,1 @@
+{{range .}}{{.StartLine}}: {{regexReplaceAll `^[^\\/A-Za-z]` .Match ""}}{{"\n"}}{{end}}

@@ -33,8 +33,6 @@ lib/standards-checkout.sh plugins/code-tidying/lib/standards-checkout.sh
 .shared-files/standards/components/lefthook/guardrails/pre-commit-content.sh plugins/guardrails/git-hooks/pre-commit-content.sh
 .shared-files/standards/components/lefthook/guardrails/pre-push-content.sh plugins/guardrails/git-hooks/pre-push-content.sh
 .shared-files/standards/components/lefthook/guardrails/push-destination.sh plugins/guardrails/git-hooks/push-destination.sh
-.shared-files/standards/components/lefthook/guardrails/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
-.shared-files/standards/components/path-detection/machine-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 .shared-files/standards/components/lefthook/guardrails/secret-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 .shared-files/standards/components/worktree-reap/landed-work.sh plugins/source-control/scripts/landed-work.sh
 .shared-files/standards/components/worktree-reap/lib/landed-work-parallel.sh plugins/source-control/scripts/lib/landed-work-parallel.sh

@@ -14,7 +14,6 @@
         "components/lefthook/comment-lint",
         "components/lefthook/guardrails",
         "components/lefthook/lib",
-        "components/path-detection/machine-path-patterns.sh",
         "components/trusted-actors/trusted-actors.json",
         "components/tsconfig/tsconfig.json",
         "components/worktree-reap",

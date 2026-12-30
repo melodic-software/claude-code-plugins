@@ -18,7 +18,7 @@
     "violations": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Path-category labels detected in the new content (e.g. \"Linux user path detected\", \"Windows user path detected\"), one per category. NEVER the matched machine-specific path. Empty array on a clean scan (status ok)."
+      "description": "\"home folder of one person\" when the new content holds one. NEVER the matched path. Empty array on a clean scan (status ok)."
     }
   }
 }

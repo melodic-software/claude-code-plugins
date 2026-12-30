@@ -8,6 +8,6 @@
   "data": {
     "tool": "Edit",
     "file": "scripts/deploy.sh",
-    "violations": ["Linux user path detected"]
+    "violations": ["home folder of one person"]
   }
 }

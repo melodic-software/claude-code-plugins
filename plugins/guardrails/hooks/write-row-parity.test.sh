@@ -4,7 +4,7 @@
 # test-scope: plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/hooks/hardcoded-path-check.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
 # test-scope: plugins/guardrails/hooks/block-main-checkout-edit.sh plugins/guardrails/hooks/settings-write-ask.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 # test-scope: plugins/guardrails/hooks/fixtures/write-row-parity.cases.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.win32.jsonl
-# test-scope: plugins/guardrails/hooks/block-lefthook-content-skip.sh plugins/guardrails/hooks/lefthook-content-skip.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
+# test-scope: plugins/guardrails/hooks/block-lefthook-content-skip.sh plugins/guardrails/hooks/lefthook-content-skip.sh plugins/guardrails/lib/home-folder/home-folder.sh plugins/guardrails/lib/home-folder/home-folder.tmpl
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -101,8 +101,10 @@ spellings() {
 T_SPELLINGS="$(spellings "$T")"
 [[ "$TEST_TMPDIR" == "$T" ]] || T_SPELLINGS+=$'\n'"$(spellings "$TEST_TMPDIR")"
 R_SPELLINGS="$(spellings "$ROOT")"
+PERSON=jdoe
 normalize() {
-  printf '%s' "${1//$'\r'/}" | PARITY_T="$T_SPELLINGS" PARITY_R="$R_SPELLINGS" awk '
+  local said="${1//$'\r'/}"
+  printf '%s' "${said//"$PERSON"/@PERSON@}" | PARITY_T="$T_SPELLINGS" PARITY_R="$R_SPELLINGS" awk '
     BEGIN { n = split(ENVIRON["PARITY_T"], ts, "\n"); for (i = 1; i <= n; i++) { p[i] = tolower(ts[i]); w[i] = "@T@" }
             m = split(ENVIRON["PARITY_R"], rs, "\n"); for (i = 1; i <= m; i++) { p[n + i] = tolower(rs[i]); w[n + i] = "@ROOT@" }
             k = n + m }
@@ -231,7 +233,7 @@ while IFS= read -r case_json; do
     bad "case $id: could not build its payload"
     continue
   fi
-  judge "$tool" "$payload" "$dir"
+  judge "$tool" "${payload//@PERSON@/$PERSON}" "$dir"
   tel_status=""
   if [[ "$tel" == true ]]; then
     wait_for_sink "$PARITY_TEL" 150 || :

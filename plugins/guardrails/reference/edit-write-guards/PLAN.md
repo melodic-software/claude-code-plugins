@@ -63,14 +63,13 @@ incidental and are gone (cold finding 25 → 19, warm 19 → 13). Only for that
 path was it shown that no further process can be removed without deleting a
 check. For PreToolUse Edit and Write, clean content (14 → 7 spawns on the
 census payload) no longer reaches hardcoded-path-check's `git rev-parse` or
-`git check-ignore`: its builtin prefilter (`hpp::prefilter`) proves the content
+`git check-ignore`: its builtin prefilter (`home_folder::may_hold`) proves the content
 clean first, and every branch after it allows clean content. The secret oracle
 checks each pattern's fixed text with bash globs first (`secrets::may_match`),
 so content holding none of it is decided before the guard's path checks and its
 grep (7 → 3 spawns). What remains is the launcher (node, its fork, bash). Content
 holding any of that text still reaches grep through a process substitution, which
-stays: a here-string deadlocks at the pipe-size boundary
-(lib/path-detection/hardcoded-path-patterns.sh). Nothing was attempted for
+stays: a here-string deadlocks at the pipe-size boundary. Nothing was attempted for
 PostToolUse:Write, so the floor for that row is unknown, not demonstrated.
 
 **Basis:** `scripts/hook-census.sh` on this host after that cut, and the

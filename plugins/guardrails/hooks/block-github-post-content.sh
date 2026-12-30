@@ -37,6 +37,7 @@ _bgpc_secrets=0
 _bgpc_paths=0
 _bgpc_rc=0
 _bgpc_failed=0
+_bgpc_no_gitleaks=0
 [[ "${CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ENABLED:-true}" == true ]] && _bgpc_secrets=1
 [[ "${CLAUDE_PLUGIN_OPTION_HARDCODED_PATH_CHECK_ENABLED:-true}" == true ]] && _bgpc_paths=1
 
@@ -568,37 +569,24 @@ for _bgpc_t in ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
 done
 
 if ((_bgpc_paths)); then
-  _bgpc_hpp="$_bgpc_lib/path-detection/hardcoded-path-patterns.sh"
-  _bgpc_hpp_ok=0
-  if [[ -s "$_bgpc_hpp" ]]; then
-    # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
-    source "$_bgpc_hpp" && declare -F hpp::resolve_scan_root hpp::prefilter hpp::scan_text >/dev/null && _bgpc_hpp_ok=1
+  _bgpc_home="$_bgpc_lib/home-folder/home-folder.sh"
+  _bgpc_home_ok=0
+  if [[ -s "$_bgpc_home" ]]; then
+    # shellcheck source=../lib/home-folder/home-folder.sh
+    source "$_bgpc_home" && declare -F home_folder::find_to >/dev/null && _bgpc_home_ok=1
   fi
-  if ((_bgpc_hpp_ok)); then
-    hpp::resolve_scan_root "${CLAUDE_PROJECT_DIR:-}"
+  if ((_bgpc_home_ok)); then
     _bgpc_viol=""
     _bgpc_scan_paths() {
-      local _bgpc_t="$1" _bgpc_out _bgpc_b
-      _bgpc_found=""
-      _bgpc_t="${_bgpc_t//\/home\/runner\//<runner>/}"
-      _bgpc_t="${_bgpc_t//\/Users\/runner\//<runner>/}"
+      local _bgpc_t="$1" _bgpc_find_rc=0
       _bgpc_t="${_bgpc_t//Users\\runneradmin\\/<runner>\\}"
       _bgpc_t="${_bgpc_t//Users\/runneradmin\//<runner>/}"
-      hpp::prefilter "$_bgpc_t" "$SCAN_ROOT"
-      [[ "$HPP_GATE" == clean ]] && return 0
-      _bgpc_out=$(
-        hpp::scan_text "$_bgpc_t" "$SCAN_ROOT" ""
-        printf x
-      )
-      _bgpc_out="${_bgpc_out%x}"
-      while [[ -n "$_bgpc_out" ]]; do
-        _bgpc_b="${_bgpc_out%%$'\n\n'*}"
-        if [[ "$_bgpc_b" == "$_bgpc_out" ]]; then _bgpc_out=""; else _bgpc_out="${_bgpc_out#*$'\n\n'}"; fi
-        case "$_bgpc_b" in
-          "Windows repo path detected:"* | "Escaped Windows repo path detected:"*) ;;
-          *) _bgpc_found+="$_bgpc_b"$'\n\n' ;;
-        esac
-      done
+      home_folder::find_to _bgpc_found "$_bgpc_t" || _bgpc_find_rc=$?
+      case "$_bgpc_find_rc" in
+        0) [[ -z "$_bgpc_found" ]] || _bgpc_found+=$'\n' ;;
+        "$HOME_FOLDER_NO_GITLEAKS") _bgpc_no_gitleaks=1 ;;
+        *) _bgpc_failed=1 ;;
+      esac
     }
     for _bgpc_i in "${!_bgpc_texts[@]}"; do
       _bgpc_scan_paths "${_bgpc_texts[_bgpc_i]}"
@@ -617,11 +605,7 @@ if ((_bgpc_paths)); then
     done
     if [[ -n "$_bgpc_viol" ]]; then
       {
-        printf 'BLOCKED: this command would post hardcoded machine-specific path(s) to GitHub (%s):\n\n' "$GHPOST_POST"
-        while IFS= read -r _bgpc_l || [[ -n "$_bgpc_l" ]]; do
-          ((${#_bgpc_l} > 160)) && _bgpc_l="${_bgpc_l:0:157}..."
-          printf '%s\n' "$_bgpc_l"
-        done < <(printf '%s' "$_bgpc_viol")
+        printf 'BLOCKED: this command would post the home folder of one person to GitHub (%s):\n\n%s\n' "$GHPOST_POST" "$_bgpc_viol"
         printf 'Use portable alternatives: ~/, $HOME, a repo-relative path, or <placeholder> notation.\n'
       } >&2
       emit_tel blocked "$GHPOST_POST" path
@@ -648,5 +632,6 @@ if ((${#_bgpc_terms[@]} > 0)); then
 fi
 
 ((_bgpc_failed)) && exit 70
+((_bgpc_no_gitleaks)) && hook::require gitleaks "PreToolUse" guardrails "$INPUT"
 emit_tel ok "$GHPOST_POST" ""
 exit 0

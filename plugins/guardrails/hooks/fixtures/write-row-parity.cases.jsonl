@@ -103,15 +103,15 @@
 {"id":103,"tool":"Edit","path":"@REPO@/src/b.txt","tel":true,"text":"hello"}
 {"id":104,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","tel":true,"text":"print(1)"}
 {"id":105,"tool":"Write","path":"@ABSENT@/src/k.env","tel":true,"text":"hello\n"}
-{"id":106,"tool":"Write","path":"@REPO@/src/run.sh","text":["cd /ho","me/alice/proj/x\n"]}
+{"id":106,"tool":"Write","path":"@REPO@/src/run.sh","text":"cd /home/@PERSON@/proj/x\n"}
 {"id":107,"tool":"Write","path":"@REPO@/src/run.ps1","text":["Set-Location C:","\\Us","ers\\bob\\x\n"]}
-{"id":108,"tool":"Write","path":"@REPO@/src/run.sh","text":["cd /Us","ers/carol/dev/x\n"]}
+{"id":108,"tool":"Write","path":"@REPO@/src/run.sh","text":"cd /Users/@PERSON@/dev/x\n"}
 {"id":109,"tool":"Write","path":"@REPO@/src/notes.md","text":"See the Users guide and the dev projects page.\n"}
-{"id":110,"tool":"Edit","path":"@REPO@/src/b.txt","text":["cd /ho","me/alice/proj/x"]}
-{"id":111,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":["open('/ho","me/alice/data.csv')"]}
-{"id":112,"tool":"Write","path":"@REPO@/ignored.txt","text":["cd /ho","me/alice/proj/x\n"]}
-{"id":113,"tool":"Write","path":"@REPO@/src/run.sh","project":"none","text":["cd /ho","me/alice/proj/x\n"]}
-{"id":114,"tool":"Write","path":"@REPO@/.claude/hooks/x.sh","text":["cd /ho","me/alice/proj/x\n"]}
+{"id":110,"tool":"Edit","path":"@REPO@/src/b.txt","text":"cd /home/@PERSON@/proj/x"}
+{"id":111,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":"open('/home/@PERSON@/data.csv')"}
+{"id":112,"tool":"Write","path":"@REPO@/ignored.txt","text":"cd /home/@PERSON@/proj/x\n"}
+{"id":113,"tool":"Write","path":"@REPO@/src/run.sh","project":"none","text":"cd /home/@PERSON@/proj/x\n"}
+{"id":114,"tool":"Write","path":"@REPO@/.claude/hooks/x.sh","text":"cd /home/@PERSON@/proj/x\n"}
 {"id":115,"tool":"Write","path":"@REPO@/src/notes.md","text":"see main/src for details\n"}
 {"id":116,"tool":"Write","path":"C:/tmp/a.txt","text":"hello\n"}
 {"id":117,"tool":"Write","path":"C:\\tmp\\a.txt","text":"hello\n"}
@@ -146,7 +146,7 @@
 {"id":146,"tool":"Edit","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"TRUE"},"text":"b"}
 {"id":147,"tool":"Write","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
 {"id":148,"tool":"Write","path":"@REPO@/a.txt","repo":"feat","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
-{"id":149,"tool":"Write","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":["cd /ho","me/alice/proj/x\n"]}
+{"id":149,"tool":"Write","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"cd /home/@PERSON@/proj/x\n"}
 {"id":150,"tool":"Write","path":"@REPO@/notes.txt","repo":"noorigin","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
 {"id":151,"tool":"Write","path":"@REPO@/notes.txt","repo":"wt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
 {"id":152,"tool":"Write","path":"@REPO@/notes.txt","repo":"feat","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}

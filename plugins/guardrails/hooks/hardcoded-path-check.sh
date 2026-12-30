@@ -23,8 +23,8 @@ guard::abort_boundary hardcoded-path-check PreToolUse open 0 2
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$_HOOK_SELF/.." && pwd)}"
-# shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
-source "$PLUGIN_ROOT/lib/path-detection/hardcoded-path-patterns.sh"
+# shellcheck source=../lib/home-folder/home-folder.sh
+source "$PLUGIN_ROOT/lib/home-folder/home-folder.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -51,23 +51,16 @@ hpc_print_alternatives() {
   printf 'git rev-parse --show-toplevel, or <placeholder> notation.\n'
 }
 
-hpc_print_violations() {
-  local line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    ((${#line} > 160)) && line="${line:0:157}..."
-    printf '%s\n' "$line"
-  done < <(printf '%s' "$1")
-}
-
-hpc_labels_json_to() {
-  local __hpc_labels
-  __hpc_labels=$(grep -E 'detected:$' < <(printf '%s' "$2") 2>/dev/null | sed 's/:$//' | jq -Rn '[inputs]' 2>/dev/null) || __hpc_labels='[]'
-  printf -v "$1" '%s' "$__hpc_labels"
+hpc_find_to() {
+  local __hpc_rc=0
+  home_folder::find_to "$1" "$2" || __hpc_rc=$?
+  ((__hpc_rc != HOME_FOLDER_NO_GITLEAKS)) || hook::require gitleaks "PreToolUse" guardrails "$INPUT"
+  ((__hpc_rc == 0)) || exit 70
 }
 
 hpc_send_tel() {
   local labels_json='[]' data
-  [[ -z "$3" ]] || hpc_labels_json_to labels_json "$3"
+  [[ -z "$3" ]] || labels_json='["home folder of one person"]'
   data=$(jq -n --arg file "$2" --argjson violations "$labels_json" \
     '{tool:"'"$TOOL"'",file:$file,violations:$violations}' 2>/dev/null) ||
     data='{"tool":"","file":"","violations":[]}'
@@ -89,10 +82,8 @@ hpc_path_allowlisted() {
 }
 
 hpc_mcp_lane() {
-  local count=1 i path content violations="" first_offender="" scan_out
+  local count=1 i path content violations="" first_offender="" found
   local single_path="${HOOK_JQ_FIELDS[5]}" single_content="${HOOK_JQ_FIELDS[2]}"
-
-  hpp::resolve_scan_root "${CLAUDE_PROJECT_DIR:-}"
 
   if [[ "$TOOL" == *__push_files ]]; then
     hook::jq_fields "$INPUT" '.tool_input.files | length' || return 0
@@ -117,21 +108,16 @@ hpc_mcp_lane() {
     [[ -n "$path" && -n "$content" ]] || continue
     hpc_path_allowlisted "${path//\\//}" && continue
 
-    scan_out=$(
-      hpp::scan_text "$content" "$SCAN_ROOT" "$path"
-      printf x
-    )
-    scan_out=${scan_out%x}
-    [[ -n "$scan_out" ]] || continue
+    hpc_find_to found "$content"
+    [[ -n "$found" ]] || continue
     [[ -n "$first_offender" ]] || first_offender="$path"
-    violations+="$path:"$'\n'"$scan_out"
+    violations+="$path:"$'\n'"$found"$'\n'
   done
 
   [[ -n "$violations" ]] || return 0
 
   {
-    printf 'Hardcoded machine-specific path(s) in content bound for GitHub:\n\n'
-    hpc_print_violations "$violations"
+    printf 'Home folder of one person in content bound for GitHub:\n\n%s\n' "$violations"
     hpc_print_alternatives
   } >&2
 
@@ -166,8 +152,7 @@ esac
 [[ -n "$CONTENT" ]] || exit 0
 
 if [[ -z "$start" ]] || ! hook::telemetry_enabled; then
-  hpp::prefilter "$CONTENT" "$CLAUDE_PROJECT_DIR"
-  [[ "$HPP_GATE" == clean ]] && exit 0
+  home_folder::may_hold "$CONTENT" || exit 0
 fi
 
 _scope_file=""
@@ -182,16 +167,12 @@ esac
 
 hpc_path_allowlisted "${FILE//\\//}" && exit 0
 
-{ _hpc_git="$(hook::git_untrusted -C "$CLAUDE_PROJECT_DIR" rev-parse --is-inside-work-tree --show-toplevel)"; } 2>/dev/null
-[[ "${_hpc_git%%$'\n'*}" == "true" ]] || exit 0
-_hpc_toplevel=""
-[[ "$_hpc_git" == *$'\n'* ]] && _hpc_toplevel=${_hpc_git#*$'\n'}
+{ _hpc_git="$(hook::git_untrusted -C "$CLAUDE_PROJECT_DIR" rev-parse --is-inside-work-tree)"; } 2>/dev/null
+[[ "$_hpc_git" == "true" ]] || exit 0
 
 if hook::git_untrusted -C "$CLAUDE_PROJECT_DIR" check-ignore -q "$FILE" 2>/dev/null; then
   exit 0
 fi
-
-hpp::resolve_scan_root "$CLAUDE_PROJECT_DIR" "$_hpc_toplevel"
 
 emit_tel() {
   [[ -n "$start" ]] || return 0
@@ -201,21 +182,12 @@ emit_tel() {
   hpc_send_tel "$1" "$file_rel" "$2"
 }
 
-VIOLATIONS=""
-hpp::prefilter "$CONTENT" "$SCAN_ROOT"
-if [[ "$HPP_GATE" != clean ]]; then
-  VIOLATIONS=$(
-    hpp::scan_text "$CONTENT" "$SCAN_ROOT" "$FILE"
-    printf x
-  )
-  VIOLATIONS=${VIOLATIONS%x}
-fi
+hpc_find_to VIOLATIONS "$CONTENT"
 if [[ -n "$VIOLATIONS" ]]; then
   show_file="$FILE"
   [[ "$FILE" == "${CLAUDE_PROJECT_DIR%/}/"?* ]] && show_file="${FILE#"${CLAUDE_PROJECT_DIR%/}/"}"
   {
-    printf 'Hardcoded machine-specific path(s) in %s:\n\n' "$show_file"
-    hpc_print_violations "$VIOLATIONS"
+    printf 'Home folder of one person in %s:\n\n%s\n\n' "$show_file" "$VIOLATIONS"
     hpc_print_alternatives
   } >&2
   emit_tel "blocked" "$VIOLATIONS"

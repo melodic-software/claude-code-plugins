@@ -39,8 +39,6 @@
         "hooks/hook-git.sh",
         "hooks/hook-path.sh",
         "lib/secret-detection/secret-patterns.sh",
-        "lib/path-detection/hardcoded-path-patterns.sh",
-        "lib/path-detection/machine-path-patterns.sh",
         "hooks/automation-conventions.sh",
         "hooks/automation-conventions-query.jq",
         "hooks/automation-conventions-query.mjs"
@@ -65,8 +63,6 @@
         "hooks/hook-git.sh",
         "hooks/hook-path.sh",
         "lib/secret-detection/secret-patterns.sh",
-        "lib/path-detection/hardcoded-path-patterns.sh",
-        "lib/path-detection/machine-path-patterns.sh",
         "hooks/automation-conventions.sh",
         "hooks/automation-conventions-query.jq",
         "hooks/automation-conventions-query.mjs"

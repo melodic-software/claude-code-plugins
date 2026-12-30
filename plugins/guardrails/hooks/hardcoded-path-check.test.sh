@@ -32,9 +32,9 @@ SL='/'
 # shellcheck disable=SC1003 # false-positive: BS is a literal single backslash, not a quote escape
 BS='\'
 LINUX_HOME="${SL}home${SL}jdoe${SL}project"
-MAC_HOME="${SL}Users${SL}alice${SL}dev${SL}repo"
+MAC_HOME="${SL}Users${SL}jdoe${SL}dev${SL}repo"
 MAC_SHARED="${SL}Users${SL}Shared${SL}output"
-WIN_HOME="C:${BS}Users${BS}bob${BS}repo"
+WIN_HOME="C:${BS}Users${BS}jdoe${BS}repo"
 
 FIXTURE="$TEST_TMPDIR/fixture.txt"
 PS1_FIXTURE="$TEST_TMPDIR/script.ps1"
@@ -44,12 +44,12 @@ TARGET="$FIXTURE"
 run "cd ${LINUX_HOME} && ls"
 RC=$?
 assert_exit "linux home → exit 2" 2 "$RC"
-assert_contains "linux home → message" "$OUT" "Linux user path"
+assert_contains "linux home → message" "$OUT" "Home folder of one person"
 
 run "cd ${MAC_HOME} && ls"
 RC=$?
 assert_exit "macos home → exit 2" 2 "$RC"
-assert_contains "macos → message" "$OUT" "macOS user path"
+assert_contains "macos → message" "$OUT" "Home folder of one person"
 if [[ "$OUT" == *$'\n\nUse portable alternatives:'* ]]; then
   ok "violation block → blank line before guidance"
 else
@@ -59,13 +59,13 @@ fi
 run "cd ${WIN_HOME} && dir"
 RC=$?
 assert_exit "windows home → exit 2" 2 "$RC"
-assert_contains "windows → message" "$OUT" "Windows user path"
+assert_contains "windows → message" "$OUT" "Home folder of one person"
 
 LONG_LINE="var a=\"$(printf 'x%.0s' {1..600})\";cd ${LINUX_HOME};var b=\"$(printf 'y%.0s' {1..600})\";"
 run "$LONG_LINE"
 RC=$?
 assert_exit "minified line with a linux home → exit 2" 2 "$RC"
-assert_contains "report names the file project-relative" "$OUT" "path(s) in fixture.txt:"
+assert_contains "report names the file project-relative" "$OUT" "one person in fixture.txt:"
 assert_absent "report does not name the absolute file" "$OUT" "$FIXTURE"
 longest=$(awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' <<<"$OUT")
 if ((longest <= 160)); then
@@ -84,7 +84,7 @@ assert_contains "path after NUL → NUL refusal message" "$OUT" "NUL byte"
 run_payload "$(write_json "$PS1_FIXTURE" "Set-Location ${LINUX_HOME}")"
 RC=$?
 assert_exit "Linux leak in .ps1 → exit 2" 2 "$RC"
-assert_contains "cross-OS leak → linux message" "$OUT" "Linux user path"
+assert_contains "cross-OS leak → linux message" "$OUT" "Home folder of one person"
 
 run_edit "new path ${LINUX_HOME}"
 RC=$?
@@ -98,7 +98,7 @@ NB_PROBE="$TEST_TMPDIR/plugins/guardrails/probe-notebook.ipynb"
 for NB_VIA in direct dispatched; do
   expect "NotebookEdit real shape in project ($NB_VIA) → exit 2" 2 --via "$NB_VIA" --hook "$HOOK" \
     --merge-stderr --payload "$(notebook_json "$NB_PROBE" "cd ${LINUX_HOME}")" -- CLAUDE_PROJECT_DIR="$TEST_TMPDIR"
-  assert_contains "NotebookEdit real shape ($NB_VIA) → message" "$GUARD_OUT" "Linux user path"
+  assert_contains "NotebookEdit real shape ($NB_VIA) → message" "$GUARD_OUT" "Home folder of one person"
 done
 NB_FAKE=$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$NB_PROBE" --arg s "cd ${LINUX_HOME}" \
   '{tool_name:"NotebookEdit",tool_input:{file_path:$fp,new_source:$s}}')
@@ -125,103 +125,49 @@ git -C "$REPO_REAL" init -q
 OUT=$(HOME="$TEST_TMPDIR/elsewhere" CLAUDE_PROJECT_DIR="$REPO_REAL" \
   bash "$HOOK" <<<"$(write_json "$REPO_REAL/notes.txt" "checkout at $REPO_REAL/src")" 2>&1)
 RC=$?
-assert_exit "repo root in real non-home checkout → exit 2" 2 "$RC"
-assert_contains "repo root → machine-specific repo message" "$OUT" "Machine-specific repo path"
+assert_exit "checkout outside a home folder names no person → exit 0" 0 "$RC"
 
-SUBREPO="$TEST_TMPDIR/subrepo"
-mkdir -p "$SUBREPO/pkg"
-git -C "$SUBREPO" init -q
-OUT=$(HOME="$TEST_TMPDIR/elsewhere2" CLAUDE_PROJECT_DIR="$SUBREPO/pkg" \
-  bash "$HOOK" <<<"$(write_json "$SUBREPO/pkg/notes.txt" "at $SUBREPO/pkg/x")" 2>&1)
-RC=$?
-assert_exit "repo subdir of non-home checkout → exit 2" 2 "$RC"
-assert_contains "repo subdir → machine-specific repo message" "$OUT" "Machine-specific repo path"
-
-KREPO="$TEST_TMPDIR/kroot"
-mkdir -p "$KREPO"
-git -C "$KREPO" init -q
-KUPPER="${KREPO%/kroot}/KROOT"
-OUT=$(HOME="$TEST_TMPDIR/elsewhere3" CLAUDE_PROJECT_DIR="$KREPO" \
-  bash "$HOOK" <<<"$(write_json "$KREPO/notes.txt" "at $KUPPER/x")" 2>&1)
-RC=$?
-assert_exit "case-variant repo root → exit 2" 2 "$RC"
-KELVIN="${KREPO%/kroot}/"$'\xe2\x84\xaa'"root/x"
-KWANT=0
-grep -qFi "$KREPO" < <(printf 'at %s' "$KELVIN") && KWANT=2
-OUT=$(HOME="$TEST_TMPDIR/elsewhere3" CLAUDE_PROJECT_DIR="$KREPO" \
-  bash "$HOOK" <<<"$(write_json "$KREPO/notes.txt" "at $KELVIN")" 2>&1)
-RC=$?
-assert_exit "Kelvin-sign repo root → same verdict as grep -Fi ($KWANT)" "$KWANT" "$RC"
-
-for DSEG in -foo -e --help; do
-  DREPO="$TEST_TMPDIR/dash/$DSEG"
-  mkdir -p "$DREPO"
-  git -C "$DREPO" init -q
-  OUT=$(HOME="$TEST_TMPDIR/elsewhere4" CLAUDE_PROJECT_DIR="$DREPO" \
-    bash "$HOOK" <<<"$(write_json "$DREPO/notes.txt" "at $DREPO/x")" 2>&1)
+for PLACEHOLDER in "${SL}home${SL}alice${SL}x" "${SL}Users${SL}<name>${SL}x" "C:${BS}Users${BS}user${BS}x"; do
+  run "cd $PLACEHOLDER"
   RC=$?
-  assert_exit "dash root $DSEG in content → exit 2" 2 "$RC"
-  assert_contains "dash root $DSEG → machine-specific repo message" "$OUT" "Machine-specific repo path"
-  OUT=$(HOME="$TEST_TMPDIR/elsewhere4" CLAUDE_PROJECT_DIR="$DREPO" \
-    bash "$HOOK" <<<"$(write_json "$DREPO/notes.txt" "clean text")" 2>&1)
-  RC=$?
-  assert_exit "dash root $DSEG, clean content → exit 0" 0 "$RC"
-  assert_silent "dash root $DSEG, clean content → silent" "$OUT"
+  assert_exit "placeholder $PLACEHOLDER → exit 0" 0 "$RC"
 done
 
-HPP_LIB="$HOOK_DIR/../lib/path-detection/hardcoded-path-patterns.sh"
-OUT=$(bash -c 'source "$1"; readonly LC_ALL=C.UTF-8; hpp::scan_text "at /r/work/x" /r/work a.txt; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
-assert_contains "readonly LC_ALL → root still flagged" "$OUT" "Machine-specific repo path"
-assert_contains "readonly LC_ALL → rc 1" "$OUT" "rc=1"
-OUT=$(bash -c 'source "$1"; readonly LC_ALL=C.UTF-8; hpp::scan_text "C:\\Us""ers\\kim\\x" "" tools/Setup.PS1; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
-assert_absent "readonly LC_ALL → a .PS1 file keeps its Windows exemption" "$OUT" "Windows user path"
-assert_absent "readonly LC_ALL → no readonly-variable error" "$OUT" "readonly variable"
-OUT=$(LC_ALL=xx_XX.UTF-8 bash -c 'source "$1"; exec 2>&1; hpp::scan_text a /r/work a.txt; echo "rc=$? lc=$LC_ALL"' _ "$HPP_LIB")
-assert_eq "missing-locale LC_ALL → restored, no warning" "rc=0 lc=xx_XX.UTF-8" "$OUT"
-OUT=$(bash -c 'source "$1"; hpp::scan_text "C:\\Us""ers\\kim\\x" "" tools/SCRIPTS/WINDOWS/setup.sh; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
-assert_absent "upper-case SCRIPTS/WINDOWS directory → keeps its Windows exemption" "$OUT" "Windows user path"
-if grep -qix 'tr_TR.utf-\?8' <<<"$(locale -a 2>/dev/null)"; then
-  OUT=$(LC_ALL=tr_TR.UTF-8 bash -c 'source "$1"; hpp::scan_text "C:\\Us""ers\\kim\\x" "" tools/SCRIPTS/WINDOWS/setup.sh; hpp::scan_text "C:\\Us""ers\\kim\\x" "" FOO-WIN32.txt; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
-  assert_absent "tr_TR locale → upper-case names with I keep their Windows exemption" "$OUT" "Windows user path"
-else
-  skip "tr_TR locale → upper-case names with I" "tr_TR.UTF-8 not installed"
-fi
-
-WIN_PROJECTS="D:${BS}Projects${BS}acme${BS}src"
-run "build from ${WIN_PROJECTS}"
+NO_GITLEAKS="$TEST_TMPDIR/no-gitleaks"
+mkdir -p "$NO_GITLEAKS"
+for _bin in bash jq git cat mkdir date uname cksum tr sed grep head rm mv touch sha256sum shasum find stat; do
+  _real="$(command -v "$_bin")" && printf '#!%s\nexec "%s" "$@"\n' "$BASH" "$_real" >"$NO_GITLEAKS/$_bin" && chmod +x "$NO_GITLEAKS/$_bin"
+done
+OUT=$(PATH="$NO_GITLEAKS" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data" CLAUDE_PROJECT_DIR="$TEST_TMPDIR" \
+  "$BASH" "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${LINUX_HOME}")" 2>&1)
 RC=$?
-assert_exit "windows Projects checkout root → exit 2" 2 "$RC"
-assert_contains "windows Projects root → message" "$OUT" "Windows repo path"
+assert_exit "no gitleaks → exit 0" 0 "$RC"
+assert_contains "no gitleaks → a notice names it" "$OUT" "gitleaks"
 
-WIN_BARE_REPO="C:${SL}Dev${SL}GitHub"
-run "root = ${WIN_BARE_REPO}"
-RC=$?
-assert_exit "bare windows repo value at EOL → exit 2" 2 "$RC"
-assert_contains "bare repo value → message" "$OUT" "Windows repo path"
+BROKEN="$TEST_TMPDIR/broken-gitleaks"
+mkdir -p "$BROKEN"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$BROKEN/gitleaks"
+chmod +x "$BROKEN/gitleaks"
+OUT=$(PATH="$BROKEN:$PATH" CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${LINUX_HOME}")" 2>&1)
+assert_contains "gitleaks fails → a notice says that the call was not checked" "$OUT" "this call was not checked"
 
-WIN_BARE_HOME="C:${BS}Users${BS}bob"
+WIN_BARE_HOME="C:${BS}Users${BS}jdoe"
 run "home = ${WIN_BARE_HOME}"
 RC=$?
 assert_exit "bare windows user home at EOL → exit 2" 2 "$RC"
-assert_contains "bare windows home → message" "$OUT" "Windows user path"
+assert_contains "bare windows home → message" "$OUT" "Home folder of one person"
 
 LINUX_BARE_HOME="${SL}home${SL}jdoe"
 run "cd ${LINUX_BARE_HOME}"
 RC=$?
 assert_exit "bare linux home at EOL → exit 2" 2 "$RC"
-assert_contains "bare linux home → message" "$OUT" "Linux user path"
+assert_contains "bare linux home → message" "$OUT" "Home folder of one person"
 
-MAC_BARE_HOME="${SL}Users${SL}alice"
+MAC_BARE_HOME="${SL}Users${SL}jdoe"
 run "backup ${MAC_BARE_HOME}"
 RC=$?
 assert_exit "bare macos home at EOL → exit 2" 2 "$RC"
-assert_contains "bare macos home → message" "$OUT" "macOS user path"
-
-ESC_BARE_REPO="C:${BS}${BS}Dev${BS}${BS}GitHub"
-run "cfg = \"${ESC_BARE_REPO}\""
-RC=$?
-assert_exit "escaped bare windows repo value → exit 2" 2 "$RC"
-assert_contains "escaped bare repo value → message" "$OUT" "Escaped Windows repo path"
+assert_contains "bare macos home → message" "$OUT" "Home folder of one person"
 
 run "projects - personal repos (reference${SL}reading only)"
 RC=$?
@@ -257,7 +203,7 @@ git -C "$WT" init -q
 OUT=$(CLAUDE_PROJECT_DIR="$WT" bash "$HOOK" <<<"$(write_json "$WT/notes.txt" "root = ${LINUX_HOME}")" 2>&1)
 RC=$?
 assert_exit "same content in real work tree → exit 2" 2 "$RC"
-assert_contains "real work tree → linux message" "$OUT" "Linux user path"
+assert_contains "real work tree → linux message" "$OUT" "Home folder of one person"
 
 run 'echo "hello world"'
 RC=$?
@@ -277,10 +223,10 @@ run "ls ${SL}Users${SL}Shared"
 RC=$?
 assert_exit "bare macos Shared at EOL → exit 0" 0 "$RC"
 
-run "cp ${SL}Users${SL}Shared ${SL}Users${SL}alice"
+run "cp ${SL}Users${SL}Shared ${SL}Users${SL}jdoe"
 RC=$?
 assert_exit "Shared + user path on one line → exit 2" 2 "$RC"
-assert_contains "Shared + user path → macOS message" "$OUT" "macOS user path"
+assert_contains "Shared + user path → macOS message" "$OUT" "Home folder of one person"
 
 run "ls ${SL}Users${SL}SharedStuff"
 RC=$?
@@ -315,13 +261,11 @@ assert_exit "runner-x segment → exit 2" 2 "$RC"
 run "cp ${RUNNER_HOME}${SL}a ${LINUX_HOME}"
 RC=$?
 assert_exit "runner home + user home on one line → exit 2" 2 "$RC"
-assert_contains "runner home + user home → linux message" "$OUT" "Linux user path"
-assert_absent "runner home + user home → never reports the defanged copy" "$OUT" "${SL}home-runner"
+assert_contains "runner home + user home → linux message" "$OUT" "Home folder of one person"
 
 run_payload "$(write_json "$PS1_FIXTURE" "copy ${WIN_HOME}${BS}a.txt ${WIN_HOME}${BS}b.txt")"
 RC=$?
-assert_exit "macOS candidates all excluded as Windows → exit 0" 0 "$RC"
-assert_silent "all-Windows candidates → no stderr" "$OUT"
+assert_exit "two Windows homes in a .ps1 file → exit 2" 2 "$RC"
 
 MIXED="ls ${SL}Users${SL}Shared${SL}a
 ls ${SL}Users${SL}Shared${SL}b
@@ -331,82 +275,31 @@ cd ${MAC_HOME}"
 run "$MIXED"
 RC=$?
 assert_exit "Shared-padded block, violation at line 5 → exit 2" 2 "$RC"
-assert_contains "padded block → original file line number" "$OUT" "5:cd ${MAC_HOME}"
-assert_absent "padded block → never reports the defanged copy" "$OUT" "${SL}Users-Shared"
+assert_contains "padded block → original file line number" "$OUT" "5: "
 
 COL0="ls ${SL}Users${SL}Shared${SL}a
 ${MAC_HOME} is the checkout"
 run "$COL0"
 RC=$?
 assert_exit "Shared block, violation at column 0 → exit 2" 2 "$RC"
-assert_contains "column-0 violation → original file line number" "$OUT" "2:${MAC_HOME}"
+assert_contains "column-0 violation → original file line number" "$OUT" "2: ${MAC_BARE_HOME}"
 
-SPAWN_SHIM="$TEST_TMPDIR/spawn-shim"
-SPAWN_LOG="$TEST_TMPDIR/spawn-log"
-mkdir -p "$SPAWN_SHIM"
-for _bin in grep sed; do
-  _real="$(command -v "$_bin")"
-  cat >"$SPAWN_SHIM/$_bin" <<SHIM
-#!/usr/bin/env bash
-printf 'x\n' >>"\${HPP_SPAWN_LOG:-/dev/null}"
-exec '$_real' "\$@"
-SHIM
-  chmod +x "$SPAWN_SHIM/$_bin"
-done
-
-shared_block() {
-  local n="$1" i out=""
-  for ((i = 1; i <= n; i++)); do out="${out}cp ${SL}Users${SL}Shared${SL}lib${i}${SL}a.txt out${i}"$'\n'; done
-  printf '%s' "$out"
-}
-SHARED_100=$(write_json "$FIXTURE" "$(shared_block 100)")
-SHARED_400=$(write_json "$FIXTURE" "$(shared_block 400)")
-
-run_shimmed() {
-  : >"$SPAWN_LOG"
-  CLAUDE_PROJECT_DIR="$TEST_TMPDIR" HPP_SPAWN_LOG="$SPAWN_LOG" PATH="$SPAWN_SHIM:$PATH" \
-    bash "$HOOK" <<<"$1" >/dev/null 2>&1
-  SPAWN_RC=$?
-  SPAWN_COUNT=$(wc -l <"$SPAWN_LOG")
-  SPAWN_COUNT=${SPAWN_COUNT//[[:space:]]/}
-}
-
-run_shimmed "$SHARED_100"
-assert_exit "100 Shared-only lines → exit 0" 0 "$SPAWN_RC"
-SPAWNS_SMALL=$SPAWN_COUNT
-
-run_shimmed "$SHARED_400"
-assert_exit "400 Shared-only lines → exit 0" 0 "$SPAWN_RC"
-SPAWNS_LARGE=$SPAWN_COUNT
-
-if ((SPAWNS_SMALL > 0)); then
-  ok "spawn shims active (${SPAWNS_SMALL} grep/sed spawns at 100 lines)"
-else
-  bad "spawn shims never fired — the bounded-cost pin cannot discriminate"
-fi
-
-if ((SPAWNS_LARGE == SPAWNS_SMALL)); then
-  ok "Shared defang is bounded, not per-candidate (${SPAWNS_SMALL} spawns at 100 lines, ${SPAWNS_LARGE} at 400)"
-else
-  bad "Shared defang scales with candidate count: ${SPAWNS_SMALL} spawns at 100 lines, ${SPAWNS_LARGE} at 400"
-fi
-
-run "see https://example.test${SL}home${SL}alice for docs"
+run "see https://example.test${SL}home${SL}jdoe for docs"
 RC=$?
 assert_exit "URL containing home suffix → exit 0" 0 "$RC"
 assert_silent "URL home suffix → no stderr" "$OUT"
 
-run "see https://example.test${SL}Users${SL}alice page"
+run "see https://example.test${SL}Users${SL}jdoe page"
 RC=$?
 assert_exit "URL containing Users suffix → exit 0" 0 "$RC"
 
-run "vol:${SL}home${SL}alice mount"
+run "vol:${SL}home${SL}jdoe mount"
 RC=$?
 assert_exit "colon-prefixed linux home → exit 2" 2 "$RC"
 
 run_payload "$(write_json "$PS1_FIXTURE" "\$cfg = '${WIN_HOME}'")"
 RC=$?
-assert_exit "Windows path in .ps1 → suppressed → exit 0" 0 "$RC"
+assert_exit "Windows home in a .ps1 file → exit 2" 2 "$RC"
 
 run_payload "$(other_tool_json "Read" "$FIXTURE")"
 RC=$?
@@ -459,7 +352,7 @@ RC=$?
 assert_exit "kill switch off → exit 0" 0 "$RC"
 assert_silent "kill switch off → no stderr" "$OUT"
 
-HOME_DIR="C:${BS}Users${BS}bob"
+HOME_DIR="C:${BS}Users${BS}jdoe"
 HOME_CMD="${HOME_DIR}${BS}Desktop${BS}run.cmd"
 HOME_UNDER="${HOME_DIR}${BS}AppData${BS}Local${BS}Docker${BS}img.vhdx"
 OUT=$(CLAUDE_PROJECT_DIR="$HOME_DIR" bash "$HOOK" <<<"$(write_json "$HOME_CMD" "copy $HOME_UNDER dst")" 2>&1)
@@ -504,7 +397,7 @@ tel_run() {
 if tel_run "$TEST_TMPDIR" "$(write_json "$FIXTURE" "cd ${LINUX_HOME}")"; then
   assert_contains "telemetry: hook id" "$(jq -r '.hook' "$TEL")" "hardcoded-path-check"
   assert_contains "telemetry: status blocked" "$(jq -r '.status' "$TEL")" "blocked"
-  assert_contains "telemetry: violation label" "$(jq -r '.data.violations[]' "$TEL")" "Linux user path detected"
+  assert_contains "telemetry: violation label" "$(jq -r '.data.violations[]' "$TEL")" "home folder of one person"
   assert_absent "telemetry: no matched path in envelope" "$(cat "$TEL")" "jdoe"
 else
   bad "telemetry: no envelope written on block"
@@ -564,7 +457,7 @@ done
 
 BOUND_ERR=$(printf '%s' "$(sized_write_json 65600 "$LINUX_HOME")" |
   CLAUDE_PROJECT_DIR="$TEST_TMPDIR" timeout 150 bash "$HOOK" 2>&1 >/dev/null)
-assert_contains "boundary: in-window block still reports the label" "$BOUND_ERR" "Linux user path"
+assert_contains "boundary: in-window block still reports the label" "$BOUND_ERR" "Home folder of one person"
 assert_absent "boundary: no SIGPIPE noise on stderr" "$BOUND_ERR" "Broken pipe"
 
 RC=0
@@ -579,7 +472,7 @@ assert_exit "MCP create_or_update_file: clean content → exit 0" 0 "$RC"
 OUT=$(bash "$HOOK" <<<"$(mcp_single_json "src/app.py" "cd ${LINUX_HOME} && ls")" 2>&1)
 RC=$?
 assert_exit "MCP create_or_update_file: Linux user path → exit 2" 2 "$RC"
-assert_contains "MCP create_or_update_file: names the label" "$OUT" "Linux user path detected"
+assert_contains "MCP create_or_update_file: names the label" "$OUT" "Home folder of one person"
 assert_contains "MCP create_or_update_file: names the repo path" "$OUT" "src/app.py"
 assert_contains "MCP create_or_update_file: names the GitHub destination" "$OUT" "content bound for GitHub"
 

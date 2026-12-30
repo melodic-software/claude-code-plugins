@@ -36,7 +36,7 @@ cat >"$std/distribution/dest-paths.json" <<'JSON'
 {
   "targets": {
     "melodic-software/claude-code-plugins": [
-      "plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh"
+      "plugins/demo/lib/synced.sh"
     ]
   }
 }
@@ -196,19 +196,19 @@ else
 fi
 
 topic
-mkdir -p "$repo/plugins/guardrails/lib/path-detection"
-printf '# edited locally\n' >"$repo/plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh"
+mkdir -p "$repo/plugins/demo/lib"
+printf '# edited locally\n' >"$repo/plugins/demo/lib/synced.sh"
 commit "fix: edit standards-managed file"
 run_hook
-if ((rc == 1)) && [[ "$out" == *"SYNC-MANAGED FILE: plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh"* && "$out" == *"sync-manifest-guard failed"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"SYNC-MANAGED FILE: plugins/demo/lib/synced.sh"* && "$out" == *"sync-manifest-guard failed"* ]]; then
   ok "sync-manifest-guard blocks consumer edits to standards-managed files"
 else
   fail "sync-manifest-guard should block managed-file edit (rc=$rc): $out"
 fi
 
 topic chore/standards-sync
-mkdir -p "$repo/plugins/guardrails/lib/path-detection"
-printf '# synced\n' >"$repo/plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh"
+mkdir -p "$repo/plugins/demo/lib"
+printf '# synced\n' >"$repo/plugins/demo/lib/synced.sh"
 commit "chore: sync standards"
 run_hook
 if ((rc == 0)); then

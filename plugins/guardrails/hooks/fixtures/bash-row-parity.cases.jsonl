@@ -180,8 +180,8 @@
 {"id":180,"tool":"Bash","command":"gh pr merge 42 --disable-auto"}
 {"id":181,"tool":"Bash","command":"gh pr comment 12 --body \"PR-fix lane: please fix this finding\""}
 {"id":182,"tool":"Bash","command":"gh pr comment 12 --body \"looks good\""}
-{"id":183,"tool":"Bash","command":"gh pr comment 1 --body 'see C:/Users/someone/notes.txt'"}
-{"id":184,"tool":"Bash","command":"gh pr comment 1 --body 'see /home/someone/notes.txt'"}
+{"id":183,"tool":"Bash","command":"gh pr comment 1 --body 'see C:/Users/@PERSON@/notes.txt'"}
+{"id":184,"tool":"Bash","command":"gh pr comment 1 --body 'see /home/@PERSON@/notes.txt'"}
 {"id":185,"tool":"Bash","command":"gh pr comment 1 --body-file notes.md"}
 {"id":186,"tool":"Bash","command":"gh pr create --title \"feat: x\" --body \"Summary\""}
 {"id":187,"tool":"Bash","command":"gh pr create --title t --body-file - <<'EOF'\n## Summary\nx\nEOF"}
