@@ -79,8 +79,8 @@ in your MCP harness** before using `--backend miro`.
 | `list_boards` | `miro_list_boards` with `limit=50`; keep boards whose names carry "Big Picture", "Process Model", "Design-Level" or "EventStorming", then `miro_get_board` on each kept board for `modifiedAt`, and list them newest first |
 | `create_board` | `miro_create_board` named with the board title the skill gives, then the legend frame (Legend frame positioning below); no other frame |
 | `read_board` | `miro_list_board_items` with `limit=1000` (Reading the whole board below) |
-| `add_stickies` | `miro_bulk_create_sticky_notes`, at most 20 per call (Bulk Creation Pattern); color and shape from the kind (Color Mapping), x and y from the placement (Placement to coordinates) |
-| `update_sticky` | `miro_update_sticky_note` with the new content and, for a kind change, the new color; a kind change that also changes the shape (`square` or `rectangle`) is `miro_delete_item` then `miro_create_sticky_note` at the same x and y, because the update tool cannot change shape |
+| `add_stickies` | `miro_create_sticky_notes`, at most 20 per call (Bulk Creation Pattern); color and shape from the kind (Color Mapping), x and y from the placement (Placement to coordinates) |
+| `update_sticky` | `miro_update_sticky_note` with the new content and, for a kind change, the new color; a kind change that also changes the shape (`square` or `rectangle`) is `miro_delete_item` then `miro_create_sticky_notes` at the same x and y, because the update tool cannot change shape |
 | `move_sticky` | `miro_update_sticky_note` with the new `x` and `y` |
 | `define_zones` | Assign each zone an x range (Zone x ranges) and place each zone's pivotal or milestone sticky above it; no frames |
 | `group` | `context`: one cyan `[BC] <name>` sticky per context on the BC Labels row; `aggregate`: stack the member stickies vertically and name the stack with a light-yellow sticky |
@@ -319,7 +319,7 @@ read the board and return their stickies as data; the facilitator alone writes t
 
 ### Bulk Creation Pattern
 
-The Miro MCP server supports bulk creation (up to 20 items per batch) via `miro_bulk_create_sticky_notes`. For a simulated Chaotic Exploration phase:
+The Miro MCP server supports bulk creation (up to 20 items per batch) via `miro_create_sticky_notes`. For a simulated Chaotic Exploration phase:
 
 1. Each persona agent returns its events as data
 2. The facilitator batch-creates them, 20 per call
