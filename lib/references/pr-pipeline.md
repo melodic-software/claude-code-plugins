@@ -50,7 +50,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Models
 
-`ci-workflows` `shared/configuration` (stage defaults), [`automation.json`](../../automation.json) (`execution.stages`, exceptions) and `standards/components/model-routing/` for `on-*.yml` callers; `.github/automation-lanes.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-run-plugin-evals`).
+`ci-workflows` `shared/configuration` (stage defaults), [`automation.json`](../../automation.json) (`execution.stages`, exceptions) and [`levels.json`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/levels.json) (level to model) for `on-*.yml` callers; `.github/automation-lanes.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-run-plugin-evals`).
 
 ### Funding
 

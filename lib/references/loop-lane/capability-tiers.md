@@ -5,9 +5,9 @@ Capability does not track family across generations (a current mid-tier model ca
 top-tier one), so a tier named for a family goes wrong without anyone editing it.
 
 The tiers are the organization's model levels.
-[`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json)
-in `melodic-software/standards` names the Claude Code alias of each one, and
-[its README](https://github.com/melodic-software/standards/blob/main/components/model-routing/README.md)
+[`levels.json`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/levels.json)
+in `melodic-software/ci-workflows` names the Claude Code alias of each one, and
+[its glossary](https://github.com/melodic-software/ci-workflows/blob/main/GLOSSARY.md#model-level)
 says what each one trades. Read the alias there; this page says only what the lanes use a tier for.
 How a lane passes an alias is in [capability-aliases-tiers.md](capability-aliases-tiers.md).
 

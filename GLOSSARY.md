@@ -8,7 +8,7 @@ The agreed statement of what one engineering task must achieve, locked before pl
 
 ## Frontier
 
-The work items ready to take now: open, unblocked and unassigned, never a container or map that groups other items. In an interview, it is the questions that wait for no open decision. The model level of the same name is defined in [model levels](https://github.com/melodic-software/standards/blob/main/components/model-routing/README.md).
+The work items ready to take now: open, unblocked and unassigned, never a container or map that groups other items. In an interview, it is the questions that wait for no open decision. The model level of the same name is defined in [model levels](https://github.com/melodic-software/ci-workflows/blob/main/GLOSSARY.md#model-level).
 
 ## Phase Boundary
 
