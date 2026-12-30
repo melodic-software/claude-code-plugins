@@ -6,6 +6,7 @@ const REMEDY =
   "pass --playwright-core <dir> (the animation plugin's playwright_core option), run `npm i playwright-core` " +
   "in the working directory, or install @playwright/cli (the playwright plugin's setup installs it, when that plugin " +
   "is installed); then `npx playwright install chromium`";
+const print = (report) => process.stdout.write(`${JSON.stringify(report)}\n`);
 const fail = (msg) => {
   console.error(`capture.mjs: ${msg}`);
   process.exit(1);
@@ -61,13 +62,13 @@ const launch = async () => {
 };
 if (argv[0] === "--probe") {
   const b = await launch();
-  console.log(JSON.stringify({ browser_build: b.version() }));
+  print({ browser_build: b.version() });
   await b.close();
   process.exit(0);
 }
 const [url, out, sel, ...rest] = argv;
-const fps = sel === "--fps" ? +rest.shift() : 0,
-  workers = +rest[0];
+const fps = sel === "--fps" ? +rest.shift() : 0;
+const workers = +rest[0];
 if (!(workers >= 1)) fail("<workers> is required (render.py passes it)");
 mkdirSync(out, { recursive: true });
 const browser = await launch();
@@ -128,13 +129,11 @@ const size = await pages[0].evaluate(() => {
   const c = document.getElementById("c");
   return [c.width, c.height];
 });
-console.log(
-  JSON.stringify({
-    browser_build: browser.version(),
-    size,
-    frames: jobs.length,
-    duration: duration ?? null,
-  }),
-);
+print({
+  browser_build: browser.version(),
+  size,
+  frames: jobs.length,
+  duration: duration ?? null,
+});
 await browser.close();
 process.exit(failed ? 1 : 0);

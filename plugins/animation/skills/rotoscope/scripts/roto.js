@@ -8,13 +8,13 @@ function safeRelPath(raw, label) {
   return raw;
 }
 
-const q = new URLSearchParams(location.search),
-  MODE = q.get("mode") || "b",
-  DIR = safeRelPath(q.get("dir") || "d", "dir");
-const brushesParam = q.get("brushes"),
-  BRUSHES = brushesParam ? safeRelPath(brushesParam, "brushes") : null;
-const cv = document.getElementById("c"),
-  ctx = cv.getContext("2d");
+const q = new URLSearchParams(location.search);
+const MODE = q.get("mode") || "b";
+const DIR = safeRelPath(q.get("dir") || "d", "dir");
+const brushesParam = q.get("brushes");
+const BRUSHES = brushesParam ? safeRelPath(brushesParam, "brushes") : null;
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
 const ix = await (await fetch(`./${DIR}/index.json`)).json();
 const PER = BRUSHES ? await (await fetch(`./${BRUSHES}`)).json() : {};
 cv.width = ix.w;
@@ -60,6 +60,12 @@ function edgeRing(c, L, bias, col) {
   }
 }
 
+function layersOf(d, b) {
+  const tones = b.tones === 0 ? [] : d.tones || [];
+  const ink = { lv: d.T, color: b.tones === 0 ? d.ink : d.t_color || d.ink, paths: d.paths };
+  return [...tones, ink].sort((p, q) => q.lv - p.lv);
+}
+
 function draw(d) {
   const b = { ...BRUSH, ...(d.brush || {}), ...(PER[d.k] || {}) };
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -67,16 +73,12 @@ function draw(d) {
   ctx.fillStyle = d.paper;
   ctx.fillRect(0, 0, cv.width, cv.height);
   if (MODE === "a") return fillPaths(ctx, d, d.ink);
-  const off = new OffscreenCanvas(cv.width, cv.height),
-    o = off.getContext("2d");
+  const off = new OffscreenCanvas(cv.width, cv.height);
+  const o = off.getContext("2d");
   o.fillStyle = d.paper;
   o.fillRect(0, 0, cv.width, cv.height);
-  const layers = [
-    ...(b.tones === 0 ? [] : d.tones || []),
-    { lv: d.T, color: b.tones === 0 ? d.ink : d.t_color || d.ink, paths: d.paths },
-  ].sort((p, q) => q.lv - p.lv);
   let above = d.paper;
-  for (const L of layers) {
+  for (const L of layersOf(d, b)) {
     const isT = L.paths === d.paths;
     if (isT && b.bias > 0) edgeRing(o, L, b.bias, L.color);
     fillPaths(o, L, L.color);
@@ -99,34 +101,34 @@ function clampedOffsets(n, R, stride) {
   );
 }
 
+function weightedSum(weights, source, base, offsets, from) {
+  let s = 0;
+  for (let i = 0; i < weights.length; i++) s += weights[i] * source[base + offsets[from + i]];
+  return s;
+}
+
 function gauss(c, sigma) {
-  const w = cv.width,
-    h = cv.height,
-    im = c.getImageData(0, 0, w, h),
-    p = im.data,
-    R = Math.ceil(sigma * 3);
+  const w = cv.width;
+  const h = cv.height;
+  const im = c.getImageData(0, 0, w, h);
+  const p = im.data;
+  const R = Math.ceil(sigma * 3);
   const k = Array.from({ length: 2 * R + 1 }, (_, i) =>
     Math.exp(-((i - R) ** 2) / (2 * sigma * sigma)),
   );
   const sum = k.reduce((a, b) => a + b);
   for (let i = 0; i < k.length; i++) k[i] /= sum;
-  const tmp = new Float32Array(w * h * 3),
-    xs = clampedOffsets(w, R, 4),
-    ys = clampedOffsets(h, R, w * 3);
+  const tmp = new Float32Array(w * h * 3);
+  const xs = clampedOffsets(w, R, 4);
+  const ys = clampedOffsets(h, R, w * 3);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
-      for (let ch = 0; ch < 3; ch++) {
-        let s = 0;
-        for (let i = 0; i < k.length; i++) s += k[i] * p[y * w * 4 + xs[x + i] + ch];
-        tmp[(y * w + x) * 3 + ch] = s;
-      }
+      for (let ch = 0; ch < 3; ch++)
+        tmp[(y * w + x) * 3 + ch] = weightedSum(k, p, y * w * 4 + ch, xs, x);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
-      for (let ch = 0; ch < 3; ch++) {
-        let s = 0;
-        for (let i = 0; i < k.length; i++) s += k[i] * tmp[ys[y + i] + x * 3 + ch];
-        p[(y * w + x) * 4 + ch] = s;
-      }
+      for (let ch = 0; ch < 3; ch++)
+        p[(y * w + x) * 4 + ch] = weightedSum(k, tmp, x * 3 + ch, ys, y);
   c.putImageData(im, 0, 0);
 }
 
