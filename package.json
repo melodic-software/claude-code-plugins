@@ -5,7 +5,7 @@
   "license": "MIT",
   "description": "Locked CI-only toolchain for the Claude Code plugin marketplace.",
   "engines": {
-    "node": ">=24"
+    "node": "^24"
   },
   "scripts": {
     "test:file": "bash scripts/run-test-file.sh",

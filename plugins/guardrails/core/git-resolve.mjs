@@ -214,38 +214,22 @@ const LAUNCHERS = {
 };
 const PASSTHROUGH_WRAPPERS = new Set(["command", "exec", "builtin", "eval", "!"]);
 
+const ENV_S_PART_RE =
+  /'([^']*)(?:'|$)|"((?:\\[\s\S]|[^"])*)(?:"|$)|\\([\s\S]?)|([^'"\\ \t]+)|[ \t]+/g;
+
 export function envSSplit(str) {
   const words = [];
-  let word = "";
-  let have = false;
-  for (let i = 0; i < str.length; i++) {
-    const c = str[i];
-    if (c === "'") {
-      i++;
-      while (i < str.length && str[i] !== "'") word += str[i++];
-      have = true;
-    } else if (c === '"') {
-      i++;
-      while (i < str.length && str[i] !== '"') {
-        if (str[i] === "\\" && i + 1 < str.length) i++;
-        word += str[i++];
-      }
-      have = true;
-    } else if (c === "\\") {
-      if (i + 1 < str.length) word += str[++i];
-      have = true;
-    } else if (c === " " || c === "\t") {
-      if (have) {
-        words.push(word);
-        word = "";
-        have = false;
-      }
-    } else {
-      word += c;
-      have = true;
+  let word = null;
+  for (const [, single, double, escaped, plain] of str.matchAll(ENV_S_PART_RE)) {
+    const text = single ?? double?.replace(/\\([\s\S])/g, "$1") ?? escaped ?? plain;
+    if (text !== undefined) {
+      word = (word ?? "") + text;
+    } else if (word !== null) {
+      words.push(word);
+      word = null;
     }
   }
-  if (have) words.push(word);
+  if (word !== null) words.push(word);
   return words;
 }
 
@@ -306,28 +290,24 @@ function assignmentWords(words) {
   return DECL_VAR_BUILTINS.has(first) ? words.slice(1) : null;
 }
 
+const killedVarNames = (words) =>
+  words.slice(1).filter((word) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(word));
+
+function changedVarNames(words) {
+  if (KILL_VAR_BUILTINS.has(words[0] ?? "")) return killedVarNames(words);
+  return (assignmentWords(words) ?? []).flatMap((word) => extractAssignTarget(word)?.name ?? []);
+}
+
 export function preTaintNonLinearVars(state, segments, segmentMeta) {
   if (!state || !Array.isArray(segments) || !Array.isArray(segmentMeta)) return;
-  for (let i = 0; i < segments.length; i += 1) {
+  for (const [i, segment] of segments.entries()) {
     if (!segmentMeta[i]?.nonLinear) continue;
-    const words = segments[i] ?? [];
-    const first = words[0] ?? "";
-    if (STALE_VAR_BUILTINS.has(first)) {
+    const words = segment ?? [];
+    if (STALE_VAR_BUILTINS.has(words[0] ?? "")) {
       state.allTainted = true;
       return;
     }
-    if (KILL_VAR_BUILTINS.has(first)) {
-      for (const a of words.slice(1)) {
-        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(a)) state.tainted.add(a);
-      }
-      continue;
-    }
-    const assignWords = assignmentWords(words);
-    if (!assignWords) continue;
-    for (const a of assignWords) {
-      const parsed = extractAssignTarget(a);
-      if (parsed) state.tainted.add(parsed.name);
-    }
+    for (const name of changedVarNames(words)) state.tainted.add(name);
   }
 }
 
@@ -342,9 +322,7 @@ export function noteShellVars(state, words, segMeta) {
     return;
   }
   if (KILL_VAR_BUILTINS.has(first)) {
-    for (const a of words.slice(1)) {
-      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(a)) state.vars.set(a, "$");
-    }
+    for (const name of killedVarNames(words)) state.vars.set(name, "$");
     return;
   }
   const assignWords = assignmentWords(words);
@@ -374,36 +352,29 @@ function recordWrapperChdir(wrapperDirs, slot, dir) {
   return slot;
 }
 
+const isOptionWithValue = (tok, short, long) =>
+  tok.startsWith(short) || tok === long || tok.startsWith(`${long}=`);
+
+function readOptionValue(tok, next, short, long) {
+  if (tok === short || tok === long) return { value: next, width: 2 };
+  const attachedTo = tok.startsWith("--") ? `${long}=` : short;
+  return { value: tok.slice(attachedTo.length), width: 1 };
+}
+
 function stepEnvFlag(state, etok, wrapperDirs) {
   const { words, i } = state;
   if (etok === "--") {
     state.i += 1;
     state.pastOpt = true;
-  } else if (
-    etok.startsWith("-S") ||
-    etok === "--split-string" ||
-    etok.startsWith("--split-string=")
-  ) {
-    const takesNext = etok === "-S" || etok === "--split-string";
-    const sval = takesNext
-      ? (words[i + 1] ?? "")
-      : etok.startsWith("--split-string=")
-        ? etok.slice("--split-string=".length)
-        : etok.slice(2);
-    state.words = [...envSSplit(sval), ...words.slice(i + (takesNext ? 2 : 1))];
+  } else if (isOptionWithValue(etok, "-S", "--split-string")) {
+    const { value, width } = readOptionValue(etok, words[i + 1], "-S", "--split-string");
+    state.words = [...envSSplit(value ?? ""), ...words.slice(i + width)];
     state.i = 0;
     state.resetFallback = true;
-  } else if (etok === "-C" || etok === "--chdir") {
-    if (i + 1 < words.length) {
-      state.envSlot = recordWrapperChdir(wrapperDirs, state.envSlot, words[i + 1]);
-    }
-    state.i += 2;
-  } else if (etok.startsWith("--chdir=")) {
-    state.envSlot = recordWrapperChdir(wrapperDirs, state.envSlot, etok.slice("--chdir=".length));
-    state.i += 1;
-  } else if (etok.startsWith("-C")) {
-    state.envSlot = recordWrapperChdir(wrapperDirs, state.envSlot, etok.slice(2));
-    state.i += 1;
+  } else if (isOptionWithValue(etok, "-C", "--chdir")) {
+    const { value, width } = readOptionValue(etok, words[i + 1], "-C", "--chdir");
+    state.envSlot = recordWrapperChdir(wrapperDirs, state.envSlot, value);
+    state.i += width;
   } else {
     state.i += etok === "-u" || etok === "--unset" ? 2 : 1;
   }
@@ -446,23 +417,13 @@ function unwrapSudo(words, idx, wrapperDirs) {
   let sudoSlot = -1;
   while (i < words.length && words[i].startsWith("-")) {
     const stok = stripSudoBoolFlags(words[i]);
-    if (stok === "--") {
-      i++;
-      break;
-    }
-    if (stok === "-D" || stok === "--chdir") {
-      if (i + 1 < words.length) sudoSlot = recordWrapperChdir(wrapperDirs, sudoSlot, words[i + 1]);
-      i += 2;
-    } else if (stok.startsWith("--chdir=")) {
-      sudoSlot = recordWrapperChdir(wrapperDirs, sudoSlot, stok.slice("--chdir=".length));
-      i++;
-    } else if (stok.startsWith("-D")) {
-      sudoSlot = recordWrapperChdir(wrapperDirs, sudoSlot, stok.slice(2));
-      i++;
-    } else if (SUDO_VALUE_OPTS.has(stok)) {
-      i += 2;
+    if (stok === "--") return i + 1;
+    if (isOptionWithValue(stok, "-D", "--chdir")) {
+      const { value, width } = readOptionValue(stok, words[i + 1], "-D", "--chdir");
+      sudoSlot = recordWrapperChdir(wrapperDirs, sudoSlot, value);
+      i += width;
     } else {
-      i++;
+      i += SUDO_VALUE_OPTS.has(stok) ? 2 : 1;
     }
   }
   return i;
@@ -623,40 +584,45 @@ function spliceWithWrapperDirs({ tok, i, words, varState, platform, wrapperDirs 
   return { ...splicedRes, wrapperDirs: [...wrapperDirs, ...splicedRes.wrapperDirs] };
 }
 
+function enterWrapped(state, unwrapped, wrapperDirs) {
+  if (unwrapped.done) return { index: fallbackResult(state.words, state.fb, wrapperDirs) };
+  state.words = unwrapped.words;
+  state.i = unwrapped.nextIndex;
+  if (unwrapped.resetFallback) state.fb = -1;
+  return null;
+}
+
+function skipWord(state, isFallback) {
+  if (isFallback && state.fb < 0) state.fb = state.i;
+  state.i += 1;
+  return null;
+}
+
+function stepGitIndex(state, { varState, platform, wrapperDirs }) {
+  const { words, i } = state;
+  const tok = words[i];
+  if (tok.includes("=")) return skipWord(state, isOpaqueAssignFallback(tok));
+  const unwrapped = unwrapWrapper(tok.split("/").pop() ?? "", words, i, wrapperDirs);
+  if (unwrapped) return enterWrapped(state, unwrapped, wrapperDirs);
+  if (isGitBinary(tok, platform)) return { index: { words, gi: i, wrapperDirs } };
+  if (isPlainNonGitWord(tok)) return { index: fallbackResult(words, state.fb, wrapperDirs) };
+  if (state.canSplice) {
+    state.canSplice = false;
+    const merged = spliceWithWrapperDirs({ tok, i, words, varState, platform, wrapperDirs });
+    if (merged) return { index: merged };
+  }
+  return skipWord(state, true);
+}
+
 function resolveGitIndex(inputWords, varState, platform, segMeta = null) {
   if (varState) noteShellVars(varState, inputWords, segMeta);
-  let words = [...inputWords];
   const wrapperDirs = [];
-  let i = 0;
-  let fb = -1;
-  let spliced = false;
-
-  while (i < words.length) {
-    const tok = words[i];
-    if (tok.includes("=")) {
-      if (fb < 0 && isOpaqueAssignFallback(tok)) fb = i;
-      i++;
-      continue;
-    }
-    const unwrapped = unwrapWrapper(tok.split("/").pop() ?? "", words, i, wrapperDirs);
-    if (unwrapped) {
-      if (unwrapped.done) return fallbackResult(words, fb, wrapperDirs);
-      words = unwrapped.words;
-      i = unwrapped.nextIndex;
-      if (unwrapped.resetFallback) fb = -1;
-      continue;
-    }
-    if (isGitBinary(tok, platform)) return { words, gi: i, wrapperDirs };
-    if (isPlainNonGitWord(tok)) return fallbackResult(words, fb, wrapperDirs);
-    if (!spliced && varState) {
-      spliced = true;
-      const merged = spliceWithWrapperDirs({ tok, i, words, varState, platform, wrapperDirs });
-      if (merged) return merged;
-    }
-    if (fb < 0) fb = i;
-    i++;
+  const state = { words: [...inputWords], i: 0, fb: -1, canSplice: Boolean(varState) };
+  while (state.i < state.words.length) {
+    const found = stepGitIndex(state, { varState, platform, wrapperDirs });
+    if (found) return found.index;
   }
-  return fallbackResult(words, fb, wrapperDirs);
+  return fallbackResult(state.words, state.fb, wrapperDirs);
 }
 
 function launchedFromUnwrap(base, unwrapped, wrapperDirs) {
@@ -707,66 +673,41 @@ export function resolveLaunched(inputWords, platform = process.platform) {
   return null;
 }
 
+function readGlobalOption(word, next) {
+  if (!/^(?:-c$|--config(?:-env)?(?:=|$))/.test(word)) {
+    return { width: GIT_GLOBAL_VALUE_OPTS.has(word) ? 2 : 1 };
+  }
+  const kind = word.startsWith("--config-env") ? "env" : "inline";
+  const eq = word.indexOf("=");
+  if (eq < 0) return { width: 2, entry: { value: next, kind } };
+  return { width: 1, entry: { value: word.slice(eq + 1), kind } };
+}
+
 function resolveGitSubcommand(gi, words) {
   const configEntries = [];
   let j = gi + 1;
-  while (j < words.length) {
-    const gw = words[j];
-    if (
-      gw === "-c" ||
-      gw === "--config" ||
-      gw === "--config-env" ||
-      gw.startsWith("--config=") ||
-      gw.startsWith("--config-env=")
-    ) {
-      const kind = gw.startsWith("--config-env") ? "env" : "inline";
-      if (gw.includes("=")) {
-        configEntries.push({ value: gw.slice(gw.indexOf("=") + 1), kind });
-      } else if (++j < words.length) {
-        configEntries.push({ value: words[j], kind });
-      } else {
-        break;
-      }
-      j++;
-      continue;
-    }
-    if (GIT_GLOBAL_VALUE_OPTS.has(gw)) {
-      j += 2;
-      continue;
-    }
-    if (gw.startsWith("-")) {
-      j++;
-      continue;
-    }
-    return { sub: gw, subIdx: j, configEntries };
+  while (j < words.length && words[j].startsWith("-")) {
+    const { width, entry } = readGlobalOption(words[j], words[j + 1]);
+    if (entry) configEntries.push(entry);
+    j += width;
   }
-  return null;
+  return j < words.length ? { sub: words[j], subIdx: j, configEntries } : null;
+}
+
+function readConfigEntry({ value, kind }) {
+  const eq = value.indexOf("=");
+  if (eq < 0) return { key: value.toLowerCase(), val: "", kind };
+  return { key: value.slice(0, eq).toLowerCase(), val: value.slice(eq + 1), kind };
 }
 
 function resolveGitAliasExpansion(sub, configEntries) {
   const target = `alias.${sub.toLowerCase()}`;
-  const cmdTarget = `${target}.command`;
-  let plainExp = "";
-  let plainKind = "";
-  let cmdExp = "";
-  let cmdKind = "";
-
-  for (const entry of configEntries) {
-    const eq = entry.value.indexOf("=");
-    const key = (eq >= 0 ? entry.value.slice(0, eq) : entry.value).toLowerCase();
-    const val = eq >= 0 ? entry.value.slice(eq + 1) : "";
-    if (key === target) {
-      plainExp = val;
-      plainKind = entry.kind;
-    } else if (key === cmdTarget) {
-      cmdExp = val;
-      cmdKind = entry.kind;
-    }
-  }
-  if (plainKind === "env" || cmdKind === "env") return { term: "config-env", expansions: [] };
-  const expansions = [];
-  if (plainKind) expansions.push(plainExp);
-  if (cmdKind) expansions.push(cmdExp);
+  const entries = configEntries.map(readConfigEntry);
+  const found = [target, `${target}.command`].flatMap(
+    (key) => entries.findLast((entry) => entry.key === key) ?? [],
+  );
+  if (found.some((entry) => entry.kind === "env")) return { term: "config-env", expansions: [] };
+  const expansions = found.map((entry) => entry.val);
   return { term: expansions.length > 0 ? "inline" : "none", expansions };
 }
 
@@ -785,30 +726,20 @@ function lookupProvenLiteralVar(varName, varState) {
   return val;
 }
 
+function substituteVars(tok, varState) {
+  if (tok.includes("$(") || tok.includes("`")) return tok;
+  return tok.replace(
+    /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g,
+    (match, braced, bare) => lookupProvenLiteralVar(braced || bare, varState) ?? match,
+  );
+}
+
 function materializeGitArgs(words, gi, varState) {
   if (!varState || varState.stale || varState.allTainted || varState.vars.has("IFS")) return words;
-  const out = words.slice(0, gi + 1);
-  for (let i = gi + 1; i < words.length; i += 1) {
-    const tok = words[i];
-    const split = expandWholeVar(tok, varState);
-    if (split) {
-      out.push(...split);
-      continue;
-    }
-    if (tok.includes("$") && !tok.includes("$(") && !tok.includes("`")) {
-      const replaced = tok.replace(
-        /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g,
-        (match, braced, bare) => {
-          const val = lookupProvenLiteralVar(braced || bare, varState);
-          return val === null ? match : val;
-        },
-      );
-      out.push(replaced);
-      continue;
-    }
-    out.push(tok);
-  }
-  return out;
+  const args = words
+    .slice(gi + 1)
+    .flatMap((tok) => expandWholeVar(tok, varState) ?? [substituteVars(tok, varState)]);
+  return [...words.slice(0, gi + 1), ...args];
 }
 
 export function resolveGitInvocation(words, varState, platform = process.platform, segMeta = null) {

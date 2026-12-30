@@ -77,7 +77,6 @@ mk .github/actions/other/action.yml "name: other"
 mk docs/conventions/pr-pipeline/pr-pipeline.schema.json "{}"
 mk .python-version 3.14
 mk pyproject.toml "[project]"
-mk .node-version 24
 mk .npmrc "ignore-scripts=true"
 mk .github/workflows/pr-require-checks.yml "name: ci"
 mk .github/workflows/pr-test-platforms.yml "name: test-windows"
@@ -427,19 +426,13 @@ plan -- .github/actions/check-kill-switch/action.yml
 is "$(key node_packages)" "" && is "$(key node)" false
 check "a change outside .github/workflows/ runs none of the packages that read every workflow" $?
 
-plan -- .node-version
+plan -- package.json
 is "$(key node_packages | wc -w | tr -d ' ')" 11
-check "a Node pin runs every Node package" $?
+check "a change of package.json, which sets the Node version, runs every Node package" $?
 
-mk plugins/a/node-pin.test.sh "cat .node-version"
-mk plugins/p/test_node_pin.py "open('.node-version')"
-plan -- .node-version
-node_pin_plan="$OUT"
 plan -- .npmrc
-rm "$repo/plugins/a/node-pin.test.sh" "$repo/plugins/p/test_node_pin.py"
-is "$RC" 0 && is "$(suites bash)" plugins/a/node-pin.test.sh && is "$(suites python)" plugins/p/test_node_pin.py &&
-  is "$(key node)" true && is "$OUT" "$node_pin_plan"
-check "the root npm settings start the Bash, Python and Node lanes that the Node pin starts" $?
+is "$(key node_packages | wc -w | tr -d ' ')" 11 && is "$(key node)" true
+check "the root npm settings run every Node package" $?
 
 is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
   is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 11 &&
@@ -451,7 +444,7 @@ printf '%s\n' ".github/scripts/pr-merge 90" ".github/scripts/upstream-apply-chan
   "plugins/knowledge/skills/video-digest/extraction 1" "plugins/knowledge/skills/course-digest/extraction 1" \
   "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/request-lane-token 1" ".github/actions/setup-runner-isolation 1" \
   ".github/actions/log-api-budget 1" "scripts/lane-transcripts 1" >>"$repo/scripts/suite-seconds.txt"
-plan -- .node-version
+plan -- package.json
 restore_seconds
 is "$(key node_partitions | jq 'length')" 3 &&
   is "$(key node_plan | jq -r '[.[][]] | length')" 11 &&

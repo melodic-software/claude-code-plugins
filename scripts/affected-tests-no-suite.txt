@@ -75,7 +75,6 @@ vendor/.gitattributes
 .gitleaksignore
 .lycheeignore
 .editorconfig
-.node-version
 .npmrc
 .python-version
 *.toml

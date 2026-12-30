@@ -24,7 +24,7 @@ for script; do
   if [[ "$script" == plugins/* ]]; then plugin_scripts+=("$script"); fi
 done
 if ((${#plugin_scripts[@]})) && ! node --stack-trace-limit=0 "$tools/plugin-bundles/shellcheck-sources.ts" "$bundled" "${plugin_scripts[@]}"; then
-  echo "shellcheck-scripts: scripts/plugin-bundles/shellcheck-sources.ts failed, so no script was checked. Fix: correct the error above; if node is missing, install the version in .node-version. Not a fix: leaving out the scripts under plugins/." >&2
+  echo "shellcheck-scripts: scripts/plugin-bundles/shellcheck-sources.ts failed, so no script was checked. Fix: correct the error above; if node is missing, install Node 24. Not a fix: leaving out the scripts under plugins/." >&2
   exit 3
 fi
 

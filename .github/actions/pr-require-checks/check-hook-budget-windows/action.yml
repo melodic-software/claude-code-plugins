@@ -22,7 +22,7 @@ runs:
     with: { python-version-file: .python-version }
   - name: Set up Node
     uses: actions/setup-node@v7
-    with: { node-version-file: .node-version, package-manager-cache: false }
+    with: { node-version: 24.24.0, package-manager-cache: false }
   - name: Restore the pinned tool downloads
     id: tools_cache
     uses: actions/cache/restore@v6
@@ -71,7 +71,7 @@ runs:
     uses: actions/cache/restore@v6
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the node hook tools
     env: { npm_config_audit: 'false', npm_config_fund: 'false', npm_config_fetch_timeout: '60000', npm_config_globalconfig: '${{ github.workspace }}/.github/npm-fetch.npmrc' }

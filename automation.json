@@ -25,7 +25,6 @@
       "yamllint"
     ],
     "runChecks": {
-      "golangci": false,
       "markdownExtraGlobs": ".changes/**/*.md",
       "lycheeOfflineExclude": "(^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\\.md$",
       "shellcheck": {
