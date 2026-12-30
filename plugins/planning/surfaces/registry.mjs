@@ -170,16 +170,13 @@ async function main(argv) {
   }
   if (cmd === "list") {
     const entries = await loadEntries();
-    console.log(
-      JSON.stringify(
-        entries.map((e) => ({
-          id: e.id,
-          reportName: e.reportName,
-          aliases: e.aliases ?? [],
-          onRequest: !!e.onRequest,
-        })),
-      ),
-    );
+    const list = entries.map((e) => ({
+      id: e.id,
+      reportName: e.reportName,
+      aliases: e.aliases ?? [],
+      onRequest: !!e.onRequest,
+    }));
+    process.stdout.write(`${JSON.stringify(list)}\n`);
     return;
   }
   if (cmd !== "resolve") {
@@ -204,7 +201,7 @@ async function main(argv) {
     });
     out = await resolveSurface({ ...request, ...found });
   }
-  console.log(JSON.stringify(out));
+  process.stdout.write(`${JSON.stringify(out)}\n`);
 }
 
 if (

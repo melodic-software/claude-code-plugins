@@ -30,10 +30,10 @@ import { initTreeView } from "./app/tree-view.js";
 import { initUploads } from "./app/uploads.js";
 
 (() => {
-  const Core = window.Core,
-    root = document.getElementById("app");
-  const E = Core.el,
-    { OTHER } = QuestionShape;
+  const Core = window.Core;
+  const root = document.getElementById("app");
+  const E = Core.el;
+  const { OTHER } = QuestionShape;
   const CHAT_EMOJI = [
     "👍",
     "👎",
@@ -292,13 +292,13 @@ import { initUploads } from "./app/uploads.js";
     ctx.restoreUnsent();
     ctx.Kit.swap();
     const { ui } = ctx;
-    const S = Core.state,
-      me = Core.me,
-      s = S.settings,
-      mod = Core.canModerate();
-    const qs = S.questions,
-      owner = Core.owner(),
-      here = S.presence;
+    const S = Core.state;
+    const me = Core.me;
+    const s = S.settings;
+    const mod = Core.canModerate();
+    const qs = S.questions;
+    const owner = Core.owner();
+    const here = S.presence;
     const hereN = here.length + (here.some((p) => ctx.isMe(p.cid)) ? 0 : 1);
     const hereTxt = hereN === 1 ? "only you here" : `${hereN} here`;
     ctx.migratePrefs();
@@ -314,11 +314,11 @@ import { initUploads } from "./app/uploads.js";
       ctx.fn.select(owner.q);
       return;
     }
-    const R = ctx.curRound(),
-      cur = R.current;
+    const R = ctx.curRound();
+    const cur = R.current;
     if (!S.questions.some((q) => q.id === ui.cur) && qs.length) {
-      const inCur = S.questions.filter((q) => ctx.roundOf(q) === cur),
-        back = ctx.qById(ui.restoreCur);
+      const inCur = S.questions.filter((q) => ctx.roundOf(q) === cur);
+      const back = ctx.qById(ui.restoreCur);
       ui.restoreCur = "";
       ctx.fn.select(
         (back || inCur.find((q) => ctx.isOpenForMe(q.id)) || inCur[0] || S.questions[0]).id,
@@ -366,8 +366,8 @@ import { initUploads } from "./app/uploads.js";
     if (!d.pairPop.hidden) ctx.fn.fillPairList();
     ctx.pumpUploads();
     ctx.prunePics();
-    const heardQ = ui.cur,
-      others0 = Core.answersFor(heardQ).filter((a) => !ctx.isMe(a.cid)).length;
+    const heardQ = ui.cur;
+    const others0 = Core.answersFor(heardQ).filter((a) => !ctx.isMe(a.cid)).length;
     if (ui.heard.q === heardQ && others0 > ui.heard.n)
       ctx.announce(
         `${others0 - ui.heard.n} new answer${others0 - ui.heard.n > 1 ? "s" : ""} on ${heardQ}`,

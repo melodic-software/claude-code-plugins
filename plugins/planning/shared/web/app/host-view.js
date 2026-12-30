@@ -88,10 +88,10 @@ export function initHostView(ctx) {
   const hostV = E("div", "vf-hostv");
   const hostGrid = E("div", "vf-hostgrid");
   const hsec = (title, cls) => {
-    const s = E("section", "vf-hsec " + (cls || "")),
-      h = E("div", "vf-hsec-head"),
-      t = E("h2", "vf-hsec-title", title),
-      m = E("span", "vf-meta");
+    const s = E("section", "vf-hsec " + (cls || ""));
+    const h = E("div", "vf-hsec-head");
+    const t = E("h2", "vf-hsec-title", title);
+    const m = E("span", "vf-meta");
     h.append(t, m);
     s.append(h);
     s._h = h;
@@ -99,22 +99,22 @@ export function initHostView(ctx) {
     s._m = m;
     return s;
   };
-  const hRound = hsec("Round", "vf-hs-round"),
-    hQueue = hsec("Queue", "vf-hs-queue"),
-    hPeople = hsec("People", "vf-hs-people");
-  const hLinks = hsec("Links and settings", "vf-hs-links"),
-    hLater = hsec("Later", "vf-hs-later");
-  const hRoundName = E("p", "vf-hround-name"),
-    hSteps = ctx.fn.makeStepper(),
-    hRoundNote = E("p", "vf-pop-note vf-hround-note");
+  const hRound = hsec("Round", "vf-hs-round");
+  const hQueue = hsec("Queue", "vf-hs-queue");
+  const hPeople = hsec("People", "vf-hs-people");
+  const hLinks = hsec("Links and settings", "vf-hs-links");
+  const hLater = hsec("Later", "vf-hs-later");
+  const hRoundName = E("p", "vf-hround-name");
+  const hSteps = ctx.fn.makeStepper();
+  const hRoundNote = E("p", "vf-pop-note vf-hround-note");
   const hRoundRow = E("div", "vf-crow vf-hround-row");
-  const hSend = btn("vf-btn vf-btn-primary vf-btn-sm", "Send round to Claude"),
-    hCancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel sending");
+  const hSend = btn("vf-btn vf-btn-primary vf-btn-sm", "Send round to Claude");
+  const hCancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel sending");
   const hReset = btn("vf-btn vf-btn-ghost vf-btn-sm vf-reset-round", "Reset round");
   hRoundRow.append(hCancel, hReset, hSend);
-  const hGoalLabel = E("h3", "vf-pop-sub", "Goal"),
-    hGoal = E("p", "vf-hgoal"),
-    hGoalEdit = btn("vf-btn vf-btn-ghost vf-btn-sm", "Edit goal");
+  const hGoalLabel = E("h3", "vf-pop-sub", "Goal");
+  const hGoal = E("p", "vf-hgoal");
+  const hGoalEdit = btn("vf-btn vf-btn-ghost vf-btn-sm", "Edit goal");
   const hGoalRow = E("div", "vf-hgoal-row");
   hGoalRow.append(hGoal, hGoalEdit);
   const hIntroLabel = E("label", "vf-pop-sub vf-hintro-l", "Why you're here");
@@ -125,8 +125,8 @@ export function initHostView(ctx) {
   hIntroIn.rows = 3;
   hIntroIn.placeholder =
     "Who is asking, why, about how long it takes, and what happens to the answers";
-  const hIntroRow = E("div", "vf-crow"),
-    hIntroCount = Kit.composer(hIntroIn, { counterFrom: 500 }).count;
+  const hIntroRow = E("div", "vf-crow");
+  const hIntroCount = Kit.composer(hIntroIn, { counterFrom: 500 }).count;
   const hIntroSave = btn("vf-btn vf-btn-primary vf-btn-sm", "Save introduction");
   hIntroRow.append(hIntroCount, E("span", "vf-spacer"), hIntroSave);
   const hIntroShown = E("p", "vf-hgoal vf-hintro-shown");
@@ -191,13 +191,13 @@ export function initHostView(ctx) {
   });
   const peopleList = E("ul", "vf-hpeople");
   peopleList.setAttribute("role", "list");
-  const peopleEmpty = E("p", "vf-empty vf-empty-sm"),
-    peopleMore = showMore("people", 25);
+  const peopleEmpty = E("p", "vf-empty vf-empty-sm");
+  const peopleMore = showMore("people", 25);
   hPeople.append(pFilters, pFind, peopleList, peopleMore.foot, peopleEmpty);
 
   const hShare = lbtn("vf-btn vf-btn-ghost vf-btn-sm", "link", "Share the guest link");
-  const hNewGuest = btn("vf-btn vf-btn-ghost vf-btn-sm", "New guest link"),
-    hNewOwner = btn("vf-btn vf-btn-ghost vf-btn-sm", "New owner link");
+  const hNewGuest = btn("vf-btn vf-btn-ghost vf-btn-sm", "New guest link");
+  const hNewOwner = btn("vf-btn vf-btn-ghost vf-btn-sm", "New owner link");
   const hSettings = lbtn("vf-btn vf-btn-ghost vf-btn-sm", "gear", "Session settings");
   const hLinkRow = E("div", "vf-hlinks");
   hLinkRow.append(hShare, hNewGuest, hNewOwner, hSettings);
@@ -216,8 +216,8 @@ export function initHostView(ctx) {
   const laterMore = showMore("later", 10);
   hLater.append(laterNote, laterList, laterMore.foot, laterEmpty);
 
-  const hColA = E("div", "vf-hcol"),
-    hColB = E("div", "vf-hcol");
+  const hColA = E("div", "vf-hcol");
+  const hColB = E("div", "vf-hcol");
   hColA.append(hRound, hPeople, hLinks);
   hColB.append(hQueue, hLater);
   hostGrid.append(hColA, hColB);
@@ -265,9 +265,9 @@ export function initHostView(ctx) {
   hEnd.onclick = () => ctx.dom.endBtn.click();
 
   function queueItems(S) {
-    const R = curRound(),
-      out = [],
-      owner = Core.me.isOwner;
+    const R = curRound();
+    const out = [];
+    const owner = Core.me.isOwner;
     if (owner)
       for (const r of S.requests || [])
         if (
@@ -384,9 +384,9 @@ export function initHostView(ctx) {
     const li = E("li", "vf-qitem");
     li.dataset.t = it.t;
     const head = E("div", "vf-rhead2");
-    const chip = E("span", "vf-chip"),
-      who = E("span", "vf-pfrom"),
-      qref = btn("vf-qref");
+    const chip = E("span", "vf-chip");
+    const who = E("span", "vf-pfrom");
+    const qref = btn("vf-qref");
     head.append(chip, E("span", "vf-spacer"), qref);
     const text = clampBox();
     const extra = E("div", "vf-qextra");
@@ -405,8 +405,8 @@ export function initHostView(ctx) {
       li._k.up = row;
     }
     if (it.t === "report") {
-      const rctx = E("ul", "vf-rep-sent"),
-        pics = E("div", "vf-rep-pics");
+      const rctx = E("ul", "vf-rep-sent");
+      const pics = E("div", "vf-rep-pics");
       const adds = E("ul", "vf-myrep-adds vf-rep-adds");
       adds.setAttribute("aria-label", "Added by the reporter");
       extra.append(rctx, pics, adds);
@@ -420,16 +420,16 @@ export function initHostView(ctx) {
     return b;
   }
   function fillQItem(li, it) {
-    const k = li._k,
-      owner = Core.me.isOwner;
+    const k = li._k;
+    const owner = Core.me.isOwner;
     li._it = it;
     k.chip.textContent = QT[it.t];
     k.chip.className =
       "vf-chip " + ({ request: "vf-chip-accent", ready: "vf-chip-brass" }[it.t] || "vf-chip-quiet");
     const person = ITEM[it.t].from(it);
     paintWho(k.who, person[0], person[1], it.ts);
-    const qid = it.qid || it.r?.qid || it.u?.qid || it.f?.ctx.qid || "",
-      q = qid && qById(qid);
+    const qid = it.qid || it.r?.qid || it.u?.qid || it.f?.ctx.qid || "";
+    const q = qid && qById(qid);
     const general = !!it.r && !it.r.qid;
     k.qref.hidden = !q && !general;
     if (!k.qref.hidden) {
@@ -452,8 +452,8 @@ export function initHostView(ctx) {
     if (k.up) fillUpRow(k.up, it.u);
     if (k.rep) {
       const c = it.f.ctx;
-      const ctxRows = [...ctxLines(c), ...c.errors.map((e) => `Error: ${e}`)],
-        ctxSig = JSON.stringify(ctxRows);
+      const ctxRows = [...ctxLines(c), ...c.errors.map((e) => `Error: ${e}`)];
+      const ctxSig = JSON.stringify(ctxRows);
       if (k.rep.ctx._sig !== ctxSig) {
         k.rep.ctx._sig = ctxSig;
         k.rep.ctx.replaceChildren(...ctxRows.map((t) => E("li", null, t)));
@@ -464,8 +464,8 @@ export function initHostView(ctx) {
         k.rep.pics.replaceChildren(
           ...Array.from({ length: nPics }, (_, i) => {
             const of = nPics > 1 ? ` ${i + 1} of ${nPics}` : "";
-            const w = E("div", "vf-rep-pic"),
-              show = btn("vf-btn vf-btn-ghost vf-btn-sm", `Show screenshot${of}`);
+            const w = E("div", "vf-rep-pic");
+            const show = btn("vf-btn vf-btn-ghost vf-btn-sm", `Show screenshot${of}`);
             w.append(
               show,
               shotReveal(show, `The reporter's screenshot${of}`, () =>
@@ -573,8 +573,9 @@ export function initHostView(ctx) {
       );
     if (it.t === "report" && owner)
       a.push(
-        ...(!it.f.asked
-          ? [
+        ...(it.f.asked
+          ? []
+          : [
               qAct(
                 "Ask Claude about this report",
                 "vf-btn-ghost vf-rep-ask",
@@ -584,8 +585,7 @@ export function initHostView(ctx) {
                     .catch(fail),
                 ),
               ),
-            ]
-          : []),
+            ]),
         ...(it.f.status === "open"
           ? [
               qAct("Seen", "vf-btn-ghost", () =>
@@ -650,8 +650,8 @@ export function initHostView(ctx) {
         ),
       );
     if (it.t === "people" && owner) {
-      const c = () => li._it.c,
-        act = (a2) => Core.claudeProposalAct(c().id, a2);
+      const c = () => li._it.c;
+      const act = (a2) => Core.claudeProposalAct(c().id, a2);
       a.push(
         qAct(it.c.kind === "merge" ? "Not the same person" : "Dismiss", "vf-btn-ghost", () =>
           act("dismiss")
@@ -678,12 +678,12 @@ export function initHostView(ctx) {
   }
 
   function renderHost(S) {
-    const R = curRound(),
-      owner = Core.me.isOwner,
-      mod = Core.canModerate();
-    const n = R.current,
-      rq = S.questions.filter((q) => roundOf(q) === n),
-      decided = rq.filter((q) => Core.lockOf(q.id)).length;
+    const R = curRound();
+    const owner = Core.me.isOwner;
+    const mod = Core.canModerate();
+    const n = R.current;
+    const rq = S.questions.filter((q) => roundOf(q) === n);
+    const decided = rq.filter((q) => Core.lockOf(q.id)).length;
     const sent = isSentStatus(R.status);
     hRoundName.textContent = `Round ${n}: ${sent ? (R.status === "working" ? `Claude is working on it${workingFor(R) ? ` · ${workingFor(R)}` : ""}` : "waiting for Claude") : `${decided} of ${rq.length} decided`}`;
     hSteps.hidden = !sent;
@@ -715,8 +715,8 @@ export function initHostView(ctx) {
     )
       hIntroIn.value = S.intro;
     hIntroSave.disabled = !ui.introDirty;
-    const items = queueItems(S),
-      counts = {};
+    const items = queueItems(S);
+    const counts = {};
     for (const it of items) counts[it.t] = (counts[it.t] || 0) + 1;
     for (const [k, b] of Object.entries(qfBtns)) {
       const c = k === "all" ? items.length : counts[k] || 0;
@@ -738,8 +738,8 @@ export function initHostView(ctx) {
         ? "All clear. New requests, proposals, suggestions, merges and files show up here."
         : `No ${QT[ui.hostFilter]?.toLowerCase() || "items"} waiting.`;
     hQueue._m.textContent = `${items.length} waiting`;
-    const here = new Map(S.presence.map((p) => [p.cid, p])),
-      gone = new Set(S.removed || []);
+    const here = new Map(S.presence.map((p) => [p.cid, p]));
+    const gone = new Set(S.removed || []);
     const rank = (p) => ["active", "away", "offline"].indexOf(presState(here.get(p.pid)));
     const ppl = Object.entries(S.people || {})
       .map(([pid, v]) => ({ pid, ...v }))
@@ -756,8 +756,8 @@ export function initHostView(ctx) {
     for (const lst of Object.values(S.answers))
       for (const a of lst)
         if (!a.claude && !a.option) answeredBy[a.cid] = (answeredBy[a.cid] || 0) + 1;
-    const lastCtx = {},
-      lastTs = {};
+    const lastCtx = {};
+    const lastTs = {};
     for (const r of [
       ...Object.values(S.answers).flat(),
       ...Object.values(S.suggestions || {}).flat(),
@@ -767,11 +767,11 @@ export function initHostView(ctx) {
         lastTs[r.cid] = r.ts;
       }
     const pres = (p) => (gone.has(p.pid) ? "removed" : presState(here.get(p.pid)));
-    const behind = S.behind || {},
-      owes = (p) => (gone.has(p.pid) ? 0 : behind[p.pid] || 0);
+    const behind = S.behind || {};
+    const owes = (p) => (gone.has(p.pid) ? 0 : behind[p.pid] || 0);
     const inFilter = (k, p) => k === "all" || (k === "behind" ? owes(p) > 0 : pres(p) === k);
-    const noRemoved = !owner || !ppl.some((p) => inFilter("removed", p)),
-      noBehind = !ppl.some((p) => inFilter("behind", p));
+    const noRemoved = !owner || !ppl.some((p) => inFilter("removed", p));
+    const noBehind = !ppl.some((p) => inFilter("behind", p));
     if ((noRemoved && ui.peopleFilter === "removed") || (noBehind && ui.peopleFilter === "behind"))
       ui.peopleFilter = "all";
     for (const [k, b] of Object.entries(pfBtns)) {
@@ -789,10 +789,13 @@ export function initHostView(ctx) {
     peopleEmpty.textContent = find
       ? `No one named “${ui.peopleFind.trim()}” here.`
       : "No one to show.";
-    const nth = {},
-      byName = {};
-    for (const p of [...ppl].sort((a, b) => a.ts - b.ts))
-      (byName[p.name.toLowerCase()] ||= []).push(p.pid);
+    const nth = {};
+    const byName = {};
+    for (const p of [...ppl].sort((a, b) => a.ts - b.ts)) {
+      const name = p.name.toLowerCase();
+      byName[name] ||= [];
+      byName[name].push(p.pid);
+    }
     for (const pids of Object.values(byName))
       if (pids.length > 1)
         pids.forEach((pid, i) => {
@@ -804,12 +807,12 @@ export function initHostView(ctx) {
       (p) => p.pid,
       () => {
         const li = E("li", "vf-hperson");
-        const avBox = E("span", "vf-hp-av"),
-          mid = E("div", "vf-hp-mid"),
-          nm = E("span", "vf-hp-name"),
-          meta = E("span", "vf-hp-meta");
-        const role = E("span", "vf-role"),
-          ctxB = E("span", "vf-ctx");
+        const avBox = E("span", "vf-hp-av");
+        const mid = E("div", "vf-hp-mid");
+        const nm = E("span", "vf-hp-name");
+        const meta = E("span", "vf-hp-meta");
+        const role = E("span", "vf-role");
+        const ctxB = E("span", "vf-ctx");
         ctxB.hidden = true;
         const state = E("span", "vf-hp-state");
         const nameRow = E("span", "vf-hp-namerow");
@@ -835,8 +838,8 @@ export function initHostView(ctx) {
         rform.hidden = true;
         const nameIn = E("input", "vf-input");
         nameIn.maxLength = 40;
-        const rrow = E("div", "vf-crow"),
-          rcancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel");
+        const rrow = E("div", "vf-crow");
+        const rcancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel");
         const rsave = E("button", "vf-btn vf-btn-primary vf-btn-sm", "Save name");
         rsave.type = "submit";
         rrow.append(rcancel, rsave);
@@ -855,9 +858,9 @@ export function initHostView(ctx) {
             .then((j) => {
               rform.hidden = true;
               flash(
-                j.name !== v
-                  ? `Someone already uses that name, so they are ${j.name}.`
-                  : `Renamed to ${j.name}.`,
+                j.name === v
+                  ? `Renamed to ${j.name}.`
+                  : `Someone already uses that name, so they are ${j.name}.`,
               );
               pa.rename.focus();
             })
@@ -872,11 +875,11 @@ export function initHostView(ctx) {
         return li;
       },
       (li, p) => {
-        const k = li._k,
-          h = here.get(p.pid),
-          rl = ctx.fn.roleOf(p.pid),
-          isGone = gone.has(p.pid),
-          me2 = isMe(p.pid);
+        const k = li._k;
+        const h = here.get(p.pid);
+        const rl = ctx.fn.roleOf(p.pid);
+        const isGone = gone.has(p.pid);
+        const me2 = isMe(p.pid);
         li._p = p;
         const key = p.pid + "|" + p.name;
         if (k.avKey !== key) {
@@ -926,8 +929,8 @@ export function initHostView(ctx) {
     hPeople._m.textContent = `${S.presence.length} here${nAway ? ` (${nAway} away)` : ""}, ${ppl.filter((p) => !gone.has(p.pid)).length} joined`;
     hNewGuest.hidden = hNewOwner.hidden = hSettings.hidden = hEnd.hidden = !owner;
     hNewOwner.hidden ||= Core.ownerDevice() != null;
-    const later = laterItems().sort((a, b) => a.ts - b.ts),
-      nl = later.length;
+    const later = laterItems().sort((a, b) => a.ts - b.ts);
+    const nl = later.length;
     hEnd.textContent = S.ended ? "Reopen session" : "End session";
     hEndNote.textContent =
       owner && !S.ended
@@ -946,10 +949,10 @@ export function initHostView(ctx) {
       (i) => i.id,
       () => {
         const li = E("li", "vf-pitem");
-        const t = clampBox(),
-          why = E("p", "vf-why"),
-          from = E("div", "vf-pfrom"),
-          acts = E("div", "vf-acts");
+        const t = clampBox();
+        const why = E("p", "vf-why");
+        const from = E("div", "vf-pfrom");
+        const acts = E("div", "vf-acts");
         const pa = ctx.fn.proposalActs(() => li._i);
         pa.question.className = "vf-btn vf-btn-ghost vf-btn-sm vf-prop-q";
         acts.append(pa.restore, pa.question);

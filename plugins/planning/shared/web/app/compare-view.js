@@ -29,8 +29,8 @@ export function initCompareView(ctx) {
   const cmp = E("div", "vf-cmp");
   const board = E("div", "vf-board");
   board.setAttribute("aria-label", "All questions side by side");
-  const fadeL = E("div", "vf-fade vf-fade-l"),
-    fadeR = E("div", "vf-fade vf-fade-r");
+  const fadeL = E("div", "vf-fade vf-fade-l");
+  const fadeR = E("div", "vf-fade vf-fade-r");
   const arrL = ibtn("vf-edge vf-edge-l", "chevL", "Scroll to earlier questions");
   const arrR = btn("vf-edge vf-edge-r");
   arrR.setAttribute("aria-label", "Scroll to more questions");
@@ -66,8 +66,8 @@ export function initCompareView(ctx) {
         meta.children[2].append(icon("alert"), E("span"));
         head.append(title2, meta);
         const pin = E("div", "vf-col-pin");
-        const pinText = clampBox("vf-lock-text vf-lock-text-sm"),
-          pinFrom = E("div", "vf-lock-from");
+        const pinText = clampBox("vf-lock-text vf-lock-text-sm");
+        const pinFrom = E("div", "vf-lock-from");
         pin.append(pinText, pinFrom);
         const cards = E("ul", "vf-col-cards");
         cards.setAttribute("role", "list");
@@ -93,13 +93,13 @@ export function initCompareView(ctx) {
         return col;
       },
       (col, x) => {
-        const k = col._k,
-          [cnt, badge, rv, avs, dts] = k.meta.children;
-        const all = ordered(x.id),
-          xl = Core.lockOf(x.id),
-          lead = leadOf(x.id);
-        const hideOn = claudeHidden(x.id),
-          pw = resultsWait(x);
+        const k = col._k;
+        const [cnt, badge, rv, avs, dts] = k.meta.children;
+        const all = ordered(x.id);
+        const xl = Core.lockOf(x.id);
+        const lead = leadOf(x.id);
+        const hideOn = claudeHidden(x.id);
+        const pw = resultsWait(x);
         const waitingC = all.filter(
           (a) =>
             (a.claude && (pw || (hideOn && !claudeChosen(a, x.id, lead)))) ||

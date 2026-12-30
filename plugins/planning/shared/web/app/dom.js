@@ -137,11 +137,11 @@ const ctxText = (c) =>
   `${{ phone: "On a phone", tablet: "On a tablet", computer: "On a computer" }[c.device] || "Device unknown"}${c.browser ? `, ${BROWSER_NAME[c.browser] || "another browser"}` : ""}${c.vw ? `, ${c.vw}×${c.vh}` : ""}${c.view ? `, in ${VIEW_NAME[c.view] || c.view}` : ""}`;
 
 export function ctxLines(c) {
-  const v = c.visualViewport,
-    x = (n) => Math.round(n);
+  const v = c.visualViewport;
+  const x = (n) => Math.round(n);
   return [
     `View: ${VIEW_NAME[c.view] || c.view}${c.tab ? `, ${c.tab} tab` : ""}`,
-    ...(c.qid ? [`Question: ${c.qid}${c.round != null ? `, round ${c.round}` : ""}`] : []),
+    ...(c.qid ? [`Question: ${c.qid}${c.round == null ? "" : `, round ${c.round}`}`] : []),
     `Device: ${c.device}, ${BROWSER_NAME[c.browser] || "other browser"}`,
     `Screen: ${c.viewport.w} × ${c.viewport.h}${v ? `; visible ${x(v.w)} × ${x(v.h)} at ${v.scale}×` : ""}`,
     ...(c.build ? [`Page version: ${c.build}`] : []),
@@ -161,7 +161,8 @@ export function ctxBadge(el, c) {
 }
 
 export function sync(list, items, key, create, update) {
-  const map = list._map || (list._map = new Map());
+  list._map ||= new Map();
+  const map = list._map;
   const keep = new Set();
   let prev = null;
   for (const it of items) {
@@ -228,11 +229,11 @@ export function scroller(el, root) {
 }
 
 export function seenBand(sc, keep) {
-  const S = sc.getBoundingClientRect(),
-    K = keep.getBoundingClientRect(),
-    vv = window.visualViewport;
-  let top = Math.max(S.top, vv ? vv.offsetTop : 0),
-    bottom = Math.min(S.bottom, vv ? vv.offsetTop + vv.height : innerHeight);
+  const S = sc.getBoundingClientRect();
+  const K = keep.getBoundingClientRect();
+  const vv = window.visualViewport;
+  let top = Math.max(S.top, vv ? vv.offsetTop : 0);
+  let bottom = Math.min(S.bottom, vv ? vv.offsetTop + vv.height : innerHeight);
   for (const s of sc.querySelectorAll("*")) {
     const cs = getComputedStyle(s);
     if (
@@ -241,11 +242,11 @@ export function seenBand(sc, keep) {
       s.contains(keep)
     )
       continue;
-    const r = s.getBoundingClientRect(),
-      h = r.height;
+    const r = s.getBoundingClientRect();
+    const h = r.height;
     if (!h || r.right <= K.left || r.left >= K.right) continue;
-    if (cs.insetBlockEnd !== "auto") bottom -= h;
-    else top += h;
+    if (cs.insetBlockEnd === "auto") top += h;
+    else bottom -= h;
   }
   return { top, bottom };
 }
@@ -268,9 +269,9 @@ export function revealIn(root, el, must = el) {
 export function markRect(el, r) {
   el.hidden = !r;
   if (!r) return null;
-  const n = (v) => Math.max(0, Number(v) || 0),
-    w = Math.min(n(r.w), 100),
-    h = Math.min(n(r.h), 100);
+  const n = (v) => Math.max(0, Number(v) || 0);
+  const w = Math.min(n(r.w), 100);
+  const h = Math.min(n(r.h), 100);
   const c = { x: Math.min(n(r.x), 100 - w), y: Math.min(n(r.y), 100 - h), w, h };
   el.style.cssText = `inset-inline-start:${c.x}%;inset-block-start:${c.y}%;inline-size:${c.w}%;block-size:${c.h}%`;
   return c;

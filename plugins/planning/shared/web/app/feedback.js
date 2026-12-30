@@ -5,15 +5,15 @@ export function initFeedback(ctx) {
 
   const cdlg = E("dialog", "vf-dlg vf-cdlg");
   cdlg.setAttribute("role", "alertdialog");
-  const cdTitle = E("h2", "vf-dlg-title"),
-    cdBody = E("p", "vf-dlg-body");
+  const cdTitle = E("h2", "vf-dlg-title");
+  const cdBody = E("p", "vf-dlg-body");
   cdTitle.id = "vf-cd-title";
   cdBody.id = "vf-cd-body";
   cdlg.setAttribute("aria-labelledby", cdTitle.id);
   cdlg.setAttribute("aria-describedby", cdBody.id);
   const cdRow = E("div", "vf-crow vf-dlg-row");
-  const cdNo = btn("vf-btn vf-btn-ghost", "Cancel"),
-    cdYes = btn("vf-btn vf-btn-danger-solid");
+  const cdNo = btn("vf-btn vf-btn-ghost", "Cancel");
+  const cdYes = btn("vf-btn vf-btn-danger-solid");
   cdRow.append(E("span", "vf-spacer"), cdNo, cdYes);
   cdlg.append(cdTitle, cdBody, cdRow);
   root.append(cdlg);
@@ -49,9 +49,9 @@ export function initFeedback(ctx) {
 
   const toast = E("div", "vf-toast");
   toast.setAttribute("role", "status");
-  const toastTxt = E("span"),
-    toastAct = btn("vf-toast-act"),
-    toastX = ibtn("vf-toast-x", "x", "Close this pop-up");
+  const toastTxt = E("span");
+  const toastAct = btn("vf-toast-act");
+  const toastX = ibtn("vf-toast-x", "x", "Close this pop-up");
   toastAct.hidden = true;
   toastX.hidden = true;
   toast.append(toastTxt, toastAct, toastX);
@@ -61,9 +61,9 @@ export function initFeedback(ctx) {
   };
   const srLive = E("div", "vf-sr");
   srLive.setAttribute("aria-live", "polite");
-  let toastT = 0,
-    clearT = 0,
-    toastPaint = 0;
+  let toastT = 0;
+  let clearT = 0;
+  let toastPaint = 0;
   const toastQ = [];
   const flashNow = (...a) => flash(...a);
   function flash(msg, action, tag) {
@@ -112,16 +112,16 @@ export function initFeedback(ctx) {
   function placeToast() {
     const { center, chat, askPanel, mTyping, top } = ctx.dom;
     if (!center || !chat) return;
-    const R = root.getBoundingClientRect(),
-      C = center.getBoundingClientRect();
-    const side = !chat.hidden
-      ? chat
-      : askPanel?.isConnected && !askPanel.hidden && !phone.matches
+    const R = root.getBoundingClientRect();
+    const C = center.getBoundingClientRect();
+    const side = chat.hidden
+      ? askPanel?.isConnected && !askPanel.hidden && !phone.matches
         ? askPanel
-        : null;
+        : null
+      : chat;
     const ch = side ? side.getBoundingClientRect() : null;
-    let L = C.width ? C.left : R.left,
-      Rt = C.width ? C.right : R.right;
+    let L = C.width ? C.left : R.left;
+    let Rt = C.width ? C.right : R.right;
     const fit = () => {
       toast.style.insetInlineStart = (L + Rt) / 2 - R.left + "px";
       toast.style.setProperty("--toast-room", Rt - L - 32 + "px");
@@ -144,8 +144,8 @@ export function initFeedback(ctx) {
       Rt = ch.left - 8;
       w = fit();
     }
-    const l = (L + Rt) / 2 - w / 2,
-      r = l + w;
+    const l = (L + Rt) / 2 - w / 2;
+    const r = l + w;
     let bottom = R.bottom - 16;
     for (const el of root.querySelectorAll(
       ".vf-tabs, .vf-fab, .vf-chat, .vf-panel, .vf-drawer, .vf-composer-sheet",
@@ -201,8 +201,8 @@ export function initFeedback(ctx) {
   reader.hidden = true;
   const rdHead = E("header", "vf-rd-head");
   const rdTitles = E("div", "vf-rd-titles");
-  const rdTitle = E("h2", "vf-rd-title"),
-    rdMeta = E("p", "vf-rd-meta");
+  const rdTitle = E("h2", "vf-rd-title");
+  const rdMeta = E("p", "vf-rd-meta");
   rdTitles.append(rdTitle, rdMeta);
   const rdClose = ibtn("vf-tbtn vf-icon-btn", "x", "Close reader");
   rdHead.append(rdTitles, rdClose);
@@ -210,7 +210,8 @@ export function initFeedback(ctx) {
   const rdText = E("div", "vf-rich vf-rd-text");
   rdBody.append(rdText);
   reader.append(rdHead, rdBody);
-  reader.setAttribute("aria-labelledby", (rdTitle.id = "vf-rd-title"));
+  rdTitle.id = "vf-rd-title";
+  reader.setAttribute("aria-labelledby", rdTitle.id);
   function openReader(title, meta, text, from) {
     rdTitle.textContent = title || "Full text";
     rdMeta.textContent = meta || "";
@@ -284,8 +285,8 @@ export function initFeedback(ctx) {
   }
 
   function selWrap(label, opts) {
-    const w = E("label", "vf-selwrap"),
-      s = E("select", "vf-select");
+    const w = E("label", "vf-selwrap");
+    const s = E("select", "vf-select");
     w.append(E("span", "vf-sel-l", label), s);
     for (const [v, t] of opts) {
       const o = E("option", null, t);
@@ -296,11 +297,11 @@ export function initFeedback(ctx) {
   }
 
   function kbReadout(sheet) {
-    const vv = window.visualViewport,
-      de = document.documentElement,
-      dcs = getComputedStyle(de),
-      cs = getComputedStyle(sheet),
-      r = sheet.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const de = document.documentElement;
+    const dcs = getComputedStyle(de);
+    const cs = getComputedStyle(sheet);
+    const r = sheet.getBoundingClientRect();
     const probe = E("div");
     probe.style.cssText =
       "position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom,0px)";
@@ -335,9 +336,9 @@ export function initFeedback(ctx) {
   }
 
   const revealSpan = (sc, f, topPos, bottom) => {
-    const band = seenBand(sc, f),
-      fTop = f.getBoundingClientRect().top,
-      room = band.bottom - band.top;
+    const band = seenBand(sc, f);
+    const fTop = f.getBoundingClientRect().top;
+    const room = band.bottom - band.top;
     if (bottom - topPos <= room) scrollInto(sc, topPos, bottom, band);
     else scrollInto(sc, fTop, fTop + room, band);
   };
@@ -346,35 +347,35 @@ export function initFeedback(ctx) {
     const f = document.activeElement;
     if (!apForm || !f?.matches?.("textarea") || !apForm.contains(f)) return;
     if (toTop) apScroll.scrollTop = 0;
-    const cs = getComputedStyle(f),
-      fr = f.getBoundingClientRect(),
-      lr = apLabel.getBoundingClientRect();
+    const cs = getComputedStyle(f);
+    const fr = f.getBoundingClientRect();
+    const lr = apLabel.getBoundingClientRect();
     const lines =
-      parseFloat(cs.paddingTop) +
-      parseFloat(cs.borderTopWidth) +
-      3 * (parseFloat(cs.lineHeight) || 1.5 * parseFloat(cs.fontSize));
+      Number.parseFloat(cs.paddingTop) +
+      Number.parseFloat(cs.borderTopWidth) +
+      3 * (Number.parseFloat(cs.lineHeight) || 1.5 * Number.parseFloat(cs.fontSize));
     revealSpan(apScroll, f, Math.min(lr.top, fr.top), Math.min(fr.bottom, fr.top + lines));
   };
   const revealInboxField = () => {
     const { bellPop, bpScroll } = ctx.dom;
     const f = document.activeElement;
     if (ui.pop !== bellPop || !f?.matches?.("textarea") || !bpScroll.contains(f)) return;
-    const li = f.closest("li"),
-      head = li?.querySelector(".vf-rhead2") || f,
-      save = li?.querySelector(".vf-acts button:not([hidden])") || f;
+    const li = f.closest("li");
+    const head = li?.querySelector(".vf-rhead2") || f;
+    const save = li?.querySelector(".vf-acts button:not([hidden])") || f;
     revealSpan(bpScroll, f, head.getBoundingClientRect().top, save.getBoundingClientRect().bottom);
   };
 
   const kbSync = () => {
-    const was = root.hasAttribute("data-kb"),
-      now = "kb" in document.documentElement.dataset;
+    const was = root.hasAttribute("data-kb");
+    const now = "kb" in document.documentElement.dataset;
     root.toggleAttribute("data-kb", now);
     if (was !== now) {
       ctx.fn.syncModal();
       if (ui.mention) ctx.paintMention();
     }
-    const h = window.visualViewport?.height ?? innerHeight,
-      resized = h !== kbSync.h;
+    const h = window.visualViewport?.height ?? innerHeight;
+    const resized = h !== kbSync.h;
     kbSync.h = h;
     if (was === now && !resized && !ctx.Kit.typing(document.activeElement)) return;
     revealAskField(now && !was);

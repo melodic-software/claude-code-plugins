@@ -140,12 +140,12 @@ export function initThreadDiscussion(ctx) {
 
   const clSec = E("section", "vf-clsec");
   clSec.setAttribute("aria-label", "Claude on this question");
-  const clHead = E("div", "vf-clhead"),
-    clH = E("h2", "vf-h2 vf-clh");
+  const clHead = E("div", "vf-clhead");
+  const clH = E("h2", "vf-h2 vf-clh");
   const clToggle = btn("vf-cltoggle");
   clToggle.setAttribute("aria-controls", "vf-clbody");
-  const clNew = E("span", "vf-chip vf-chip-new vf-clnew"),
-    clCounts = E("span", "vf-meta vf-clcounts");
+  const clNew = E("span", "vf-chip vf-chip-new vf-clnew");
+  const clCounts = E("span", "vf-meta vf-clcounts");
   clToggle.append(
     claudeAv(20),
     E("span", "vf-cltitle", "Claude on this question"),
@@ -216,15 +216,15 @@ export function initThreadDiscussion(ctx) {
   };
   askForm.onsubmit = (e) => {
     e.preventDefault();
-    const text = askTa.value.trim(),
-      qid = ui.cur;
+    const text = askTa.value.trim();
+    const qid = ui.cur;
     if (!text) return askTa.focus();
-    const own = askOwn(),
-      askSlot = ctx.slots.askSlot;
+    const own = askOwn();
+    const askSlot = ctx.slots.askSlot;
     if (!own && attWaits(askSlot)) return;
     askSend.disabled = true;
-    const aud = ui.askAud || "everyone",
-      ex = own ? undefined : attExtra(askSlot);
+    const aud = ui.askAud || "everyone";
+    const ex = own ? undefined : attExtra(askSlot);
     Core.request(
       qid,
       guestKind(ui.askKind, ui.askWeb),
@@ -291,9 +291,9 @@ export function initThreadDiscussion(ctx) {
 
   function makeThNote() {
     const li = E("li", "vf-thnote");
-    const head = E("div", "vf-thnote-head"),
-      text = E("p", "vf-thnote-text"),
-      go = E("a", "vf-thnote-go", "Show it on the prototype");
+    const head = E("div", "vf-thnote-head");
+    const text = E("p", "vf-thnote-text");
+    const go = E("a", "vf-thnote-go", "Show it on the prototype");
     go.target = "_blank";
     go.rel = "noopener noreferrer";
     li.append(head, text, go);
@@ -301,9 +301,9 @@ export function initThreadDiscussion(ctx) {
     return li;
   }
   function fillThNote(li, a, q) {
-    const k = li._k,
-      v = (q.variants || []).find((x) => x.id === a.variant),
-      who = youOr(a.cid, a.name);
+    const k = li._k;
+    const v = (q.variants || []).find((x) => x.id === a.variant);
+    const who = youOr(a.cid, a.name);
     const [na, nn, nt] = whoLine(a.cid, a.name, a.ts);
     nn.textContent = `${who} on ${v ? v.label : "a variant"}`;
     setKids(k.head, [E("span", "vf-chip vf-chip-quiet", "Note"), na, nn, nt]);
@@ -315,30 +315,30 @@ export function initThreadDiscussion(ctx) {
     );
   }
   function makeRes() {
-    const li = E("li", "vf-res"),
-      head = btn("vf-res-head");
-    const ttl = E("span", "vf-res-title"),
-      via = E("span", "vf-via"),
-      tm = E("span", "vf-card-time"),
-      isNew = E("span", "vf-chip vf-chip-new vf-res-new", "New");
+    const li = E("li", "vf-res");
+    const head = btn("vf-res-head");
+    const ttl = E("span", "vf-res-title");
+    const via = E("span", "vf-via");
+    const tm = E("span", "vf-card-time");
+    const isNew = E("span", "vf-chip vf-chip-new vf-res-new", "New");
     head.append(icon("search"), ttl, via, isNew, tm, icon("chevD", "vf-i vf-chev"));
-    const bodyR = E("div", "vf-res-body"),
-      fromDisc = btn("vf-lbtn vf-fromdisc", "from Discussion"),
-      ask = E("div", "vf-res-ask vf-qa-ask");
-    const ans = E("div", "vf-qa-ans"),
-      ansLbl = E("div", "vf-qa-lbl");
+    const bodyR = E("div", "vf-res-body");
+    const fromDisc = btn("vf-lbtn vf-fromdisc", "from Discussion");
+    const ask = E("div", "vf-res-ask vf-qa-ask");
+    const ans = E("div", "vf-qa-ans");
+    const ansLbl = E("div", "vf-qa-lbl");
     ansLbl.append(claudeAv(18), E("span", null, "Claude"));
-    const sum = clampBox("vf-qa-txt"),
-      srcs = E("ul", "vf-sources");
+    const sum = clampBox("vf-qa-txt");
+    const srcs = E("ul", "vf-sources");
     srcs.setAttribute("aria-label", "Sources");
-    const full = lbtn("vf-btn vf-btn-ghost vf-btn-sm", "doc", "Full report"),
-      citedBy = E("div", "vf-citedby");
-    const useRow = E("div", "vf-acts vf-res-use"),
-      use = lbtn("vf-btn vf-btn-ghost vf-btn-sm", "reply", "Use as my answer");
+    const full = lbtn("vf-btn vf-btn-ghost vf-btn-sm", "doc", "Full report");
+    const citedBy = E("div", "vf-citedby");
+    const useRow = E("div", "vf-acts vf-res-use");
+    const use = lbtn("vf-btn vf-btn-ghost vf-btn-sm", "reply", "Use as my answer");
     useRow.append(use);
     use.onclick = () => ctx.fn.useClaude(li._x, li._q);
-    const reply = btn("vf-btn vf-btn-ghost vf-btn-sm vf-res-reply", "Reply"),
-      ansActs = E("div", "vf-acts vf-res-acts");
+    const reply = btn("vf-btn vf-btn-ghost vf-btn-sm vf-res-reply", "Reply");
+    const ansActs = E("div", "vf-acts vf-res-acts");
     ansActs.append(useRow, reply);
     reply.onclick = () =>
       ctx.fn.openAskPanel(
@@ -346,8 +346,8 @@ export function initThreadDiscussion(ctx) {
         li._q === GEN_Q ? Core.GENERAL : li._q.id,
         `About Claude's answer: "${clipWords(li._x.summary, 300)}"\n\n`,
       );
-    const share = E("div", "vf-acts vf-res-share"),
-      shareNote = E("span", "vf-meta", "Only you see this until you share it.");
+    const share = E("div", "vf-acts vf-res-share");
+    const shareNote = E("span", "vf-meta", "Only you see this until you share it.");
     const { discard, publish, takeDown } = resActs(
       () => li._x,
       () => li._q,
@@ -416,8 +416,8 @@ export function initThreadDiscussion(ctx) {
       : "Only you see this until you share it.";
   }
   function fillRes(li, x, q) {
-    const k = li._k,
-      open = !ui.resClosed.has(x.id);
+    const k = li._k;
+    const open = !ui.resClosed.has(x.id);
     li._x = x;
     li._q = q;
     if (!k.bodyR.id) {
@@ -433,10 +433,10 @@ export function initThreadDiscussion(ctx) {
     k.via.textContent = x.skill ? `via ${x.skill}` : "";
     k.via.hidden = !x.skill;
     k.via.title = x.why || "";
-    const draft = !(x.published ?? true),
-      owner = Core.me.isOwner,
-      asker = isMe(x.byCid),
-      who = disp(x.by || "the person who asked");
+    const draft = !(x.published ?? true);
+    const owner = Core.me.isOwner;
+    const asker = isMe(x.byCid);
+    const who = disp(x.by || "the person who asked");
     k.share.hidden = !(owner || (draft && asker));
     k.shareNote.textContent = shareNoteText(x, { owner, draft, asker, who });
     paintResActs(k, x);
@@ -523,27 +523,27 @@ export function initThreadDiscussion(ctx) {
     k.ansActs.hidden = k.useRow.hidden && k.reply.hidden;
   }
   function makeThReq() {
-    const li = E("li", "vf-threq"),
-      head = E("div", "vf-rhead2");
-    const kind = E("span", "vf-chip"),
-      who = E("span", "vf-pfrom"),
-      status = E("span", "vf-thstat");
+    const li = E("li", "vf-threq");
+    const head = E("div", "vf-rhead2");
+    const kind = E("span", "vf-chip");
+    const who = E("span", "vf-pfrom");
+    const status = E("span", "vf-thstat");
     head.append(kind, E("span", "vf-spacer"), status);
     const text = clampBox("vf-qa-txt");
-    const ans = E("div", "vf-qa-ans"),
-      ansLbl = E("div", "vf-qa-lbl"),
-      prog = E("div", "vf-runline");
+    const ans = E("div", "vf-qa-ans");
+    const ansLbl = E("div", "vf-qa-lbl");
+    const prog = E("div", "vf-runline");
     ansLbl.append(claudeAv(18), E("span", null, "Claude"));
     const progTxt = E("span", "vf-runline-t");
     prog.append(E("span", "vf-runbar"), progTxt);
     ans.append(ansLbl, prog);
-    const acts = E("div", "vf-acts"),
-      { decline, run, failB, rerun, move } = reqActs(() => li._r);
+    const acts = E("div", "vf-acts");
+    const { decline, run, failB, rerun, move } = reqActs(() => li._r);
     acts.append(move, decline, run, failB, rerun);
     li._self = makeSelfActs();
     who.classList.add("vf-qa-lbl");
-    const fromDisc = btn("vf-lbtn vf-fromdisc", "from Discussion"),
-      askPart = E("div", "vf-qa-ask");
+    const fromDisc = btn("vf-lbtn vf-fromdisc", "from Discussion");
+    const askPart = E("div", "vf-qa-ask");
     askPart.append(who, text, fromDisc);
     li.append(head, askPart, ans, acts, li._self);
     li._att = attRowEl();
@@ -623,12 +623,12 @@ export function initThreadDiscussion(ctx) {
     thEmpty.textContent = others
       ? "Others asked Claude about this question. Answers show here once the host runs them."
       : "Nothing asked yet. Ask Claude about this question, or have it research something.";
-    const res = items.filter((i) => i.t === "res"),
-      reqs = items.filter((i) => i.t === "req"),
-      nNotes = items.length - res.length - reqs.length;
-    const nNew = res.filter((i) => resNew(i.x, q)).length,
-      nRun = reqs.filter((i) => i.r.status === "running").length,
-      nWait = reqs.filter((i) => i.r.status === "pending").length;
+    const res = items.filter((i) => i.t === "res");
+    const reqs = items.filter((i) => i.t === "req");
+    const nNotes = items.length - res.length - reqs.length;
+    const nNew = res.filter((i) => resNew(i.x, q)).length;
+    const nRun = reqs.filter((i) => i.r.status === "running").length;
+    const nWait = reqs.filter((i) => i.r.status === "pending").length;
     clNew.textContent = nNew ? `${nNew} new` : "";
     clNew.hidden = !nNew;
     clCounts.textContent =
@@ -655,8 +655,8 @@ export function initThreadDiscussion(ctx) {
   discSec.setAttribute("aria-label", "Discussion");
   const discToggle = btn("vf-disc-head");
   discToggle.setAttribute("aria-controls", "vf-discbody");
-  const discCount = E("span", "vf-meta vf-disc-count"),
-    discNew = E("span", "vf-chip vf-chip-new vf-disc-new");
+  const discCount = E("span", "vf-meta vf-disc-count");
+  const discNew = E("span", "vf-chip vf-chip-new vf-disc-new");
   discToggle.append(
     icon("chat"),
     E("span", "vf-disc-title", "Discussion"),
@@ -705,9 +705,9 @@ export function initThreadDiscussion(ctx) {
   };
   discForm.onsubmit = (e) => {
     e.preventDefault();
-    const qid = ui.cur,
-      text = discTa.value.trim(),
-      discSlot = ctx.slots.discSlot;
+    const qid = ui.cur;
+    const text = discTa.value.trim();
+    const discSlot = ctx.slots.discSlot;
     if (!qid || !text || discPost.disabled || attWaits(discSlot)) return;
     discPost.disabled = true;
     const ex = attExtra(discSlot);
@@ -732,18 +732,18 @@ export function initThreadDiscussion(ctx) {
     ctx.fn.ringRow(discList, id);
   }
   function makeComment() {
-    const li = E("li", "vf-cm"),
-      col = E("div", "vf-cm-col"),
-      head = E("div", "vf-cm-head");
-    const name = E("b", "vf-cm-name"),
-      tm = E("span", "vf-card-time"),
-      edited = E("span", "vf-meta vf-cm-edited", "edited");
-    const hid = E("span", "vf-chip vf-chip-quiet vf-cm-hidden", "Hidden"),
-      dot = E("span", "vf-ndot vf-cm-new");
+    const li = E("li", "vf-cm");
+    const col = E("div", "vf-cm-col");
+    const head = E("div", "vf-cm-head");
+    const name = E("b", "vf-cm-name");
+    const tm = E("span", "vf-card-time");
+    const edited = E("span", "vf-meta vf-cm-edited", "edited");
+    const hid = E("span", "vf-chip vf-chip-quiet vf-cm-hidden", "Hidden");
+    const dot = E("span", "vf-ndot vf-cm-new");
     dot.setAttribute("aria-label", "New");
     head.append(name, tm, edited, hid, dot);
-    const text = E("div", "vf-rich vf-cm-txt"),
-      ed = E("form", "vf-cm-edit");
+    const text = E("div", "vf-rich vf-cm-txt");
+    const ed = E("form", "vf-cm-edit");
     ed.hidden = true;
     const edTa = E("textarea", "vf-ta");
     edTa.rows = 2;
@@ -761,9 +761,9 @@ export function initThreadDiscussion(ctx) {
     const edRow = E("div", "vf-crow");
     edRow.append(edK.count, edK.hint, edCancel, edSave);
     ed.append(edTa, edRow);
-    const became = E("div", "vf-cm-became"),
-      becameTxt = E("span", "vf-cm-became-t"),
-      view = btn("vf-lbtn vf-cm-view", "View");
+    const became = E("div", "vf-cm-became");
+    const becameTxt = E("span", "vf-cm-became-t");
+    const view = btn("vf-lbtn vf-cm-view", "View");
     became.append(claudeAv(16), becameTxt, view);
     const reactRow = E("div", "vf-mreacts");
     reactRow.setAttribute("role", "group");
@@ -773,8 +773,8 @@ export function initThreadDiscussion(ctx) {
     reactAdd.setAttribute("aria-haspopup", "dialog");
     reactAdd.setAttribute("aria-label", "Add a reaction");
     reactAdd.title = "Add a reaction";
-    const acts = E("div", "vf-cm-acts"),
-      more = ibtn("vf-msgmore vf-cm-more", "more", "Comment actions");
+    const acts = E("div", "vf-cm-acts");
+    const more = ibtn("vf-msgmore vf-cm-more", "more", "Comment actions");
     more.setAttribute("aria-haspopup", "menu");
     more.setAttribute("aria-expanded", "false");
     acts.append(reactAdd, more);
@@ -836,9 +836,9 @@ export function initThreadDiscussion(ctx) {
     return li;
   }
   function fillComment(li, c, q, S, from) {
-    const k = li._k,
-      mine = isMe(c.cid),
-      ro = closedToMe();
+    const k = li._k;
+    const mine = isMe(c.cid);
+    const ro = closedToMe();
     li._c = c;
     li._q = q.id;
     const key = c.cid + "|" + disp(c.name);
@@ -868,9 +868,9 @@ export function initThreadDiscussion(ctx) {
     k.more.hidden = editing;
   }
   function renderDisc(S, q) {
-    const list = S.discussions?.[q.id] || [],
-      seen = S.discussionSeen?.[q.id] || 0,
-      open = discIsOpen();
+    const list = S.discussions?.[q.id] || [];
+    const seen = S.discussionSeen?.[q.id] || 0;
+    const open = discIsOpen();
     const fresh = list.filter((c) => !isMe(c.cid) && c.ts > seen).length;
     discCount.textContent = list.length ? plural(list.length, "comment") : "No comments yet";
     discNew.textContent = fresh ? `${fresh} new` : "";
@@ -885,7 +885,8 @@ export function initThreadDiscussion(ctx) {
     if (!open) return;
     const newest = list.reduce((m, c) => Math.max(m, c.ts), 0);
     if (newest > seen && ui.discSent?.[q.id] !== newest && !S.youRemoved) {
-      (ui.discSent ||= {})[q.id] = newest;
+      ui.discSent ||= {};
+      ui.discSent[q.id] = newest;
       Core.readDiscussion(q.id, newest).catch(() => {
         delete ui.discSent[q.id];
       });

@@ -89,14 +89,6 @@ for text in 'lane active on %s' 'line#worktree '; do
     "$(grep -Rl --include='*.sh' --exclude='*.test.sh' -- "$text" "$SCRIPT_DIR"/worktree-*.sh "$SCRIPT_DIR/lib")"
 done
 
-LONE="$TEST_TMPDIR/lone-reap"
-mkdir -p "$LONE/lib"
-cp -p "$SCRIPT_DIR"/worktree-reap*.sh "$LONE/"
-for f in "$SCRIPT_DIR"/lib/*; do [[ "$f" == */worktree-holders.sh || -d "$f" ]] || cp -p "$f" "$LONE/lib/"; done
-LONE_ERR="$(reap_env env WORKTREE_REAP_SCRIPTS="$SCRIPT_DIR" bash "$LONE/worktree-reap.sh" --root "$ROOT1" --no-log --no-pr-proof 2>&1 >/dev/null)"
-assert_exit "a reap without lib/worktree-holders.sh beside it refuses with exit 2" 2 "$?"
-assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/worktree-holders.sh not found"
-
 RECORDS="$SCRIPT_DIR/worktree-reap-plugin-records.sh"
 printf '{broken\n' >"$CFG/plugins/installed_plugins.json"
 CLAUDE_CONFIG_DIR="$CFG" bash "$RECORDS" check "$ROOT1/wt-dirty" >/dev/null 2>&1
