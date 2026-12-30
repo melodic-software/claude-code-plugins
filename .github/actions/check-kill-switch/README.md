@@ -14,8 +14,8 @@ and [`lane-gate.test.mjs`](lane-gate.test.mjs) for implementation and workflow c
   under an org-wide stop. This gate cannot detect such a shadow; the token broker refuses write-lane
   mints while one exists.
 - **No retry on `GET /rate_limit`:** GitHub counts `GET /rate_limit` against the secondary rate
-  limit rather than the primary one, so the gate issues at most one read and skips it when a switch
-  already stops.
+  limit rather than the primary one, so the gate reads it once with no retry on failure, skips it
+  when a switch already stops, and reads once more only after a `wait-seconds` sleep past the reset.
 - **Rate-limit calibration basis (`rate-limits.json` pinned via [shared-files.json](../../../shared-files.json)):**
   - `start-run-minutes` (`21`): p90 of 25 successful issue runs from check-broker start to run end,
     rounded up.

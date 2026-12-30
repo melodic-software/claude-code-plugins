@@ -22,6 +22,8 @@ Node 22+, signed-in `gh`, and `unzip`.
   job-ids must be added to `TRANSCRIPT_JOB_IDS` (checked by `pull.test.mjs`) and must not embed
   unbounded values like issue numbers. Custom partition lists passed via `on-scan-architecture.yml`
   are not pulled.
+- **Fork runs are skipped:** `LANE_TRANSCRIPT_PUBLIC_KEY` is public, so a fork's run could seal a
+  record that decrypts cleanly; successful decryption does not prove origin.
 - **Sink contract and cost fields:** layout and fields are owned by
   [`lib/references/lane-transcripts.md`](../../lib/references/lane-transcripts.md) (DuckDB views in
   `plugins/harness-ops/skills/observability/otel/lane-runs.sql`). Cost fields record the CLI's own

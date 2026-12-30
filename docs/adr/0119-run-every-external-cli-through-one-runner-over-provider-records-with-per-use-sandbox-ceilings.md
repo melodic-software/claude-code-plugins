@@ -22,8 +22,9 @@ regular, untracked, non-linked user or managed settings outside the workspace.
 
 - Reviews warn on `.codex/` or `.agents/` edits whose MCP servers and hooks bypass the sandbox.
 - Repo/local YAML may set write mode, never `binary_path` or auto grants.
-- Unreadable settings block writes while keeping read-only runs available; refused flags exit `2`
-  and refused actions mark jobs `blocked-by-mode`.
+- An invalid operator mode blocks writes for that use; unreadable settings block all writes while
+  keeping read-only runs available. Refused flags exit `2`; refused actions mark jobs
+  `blocked-by-mode`.
 
 ## Confirmation
 

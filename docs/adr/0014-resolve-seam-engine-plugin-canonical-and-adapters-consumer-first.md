@@ -15,4 +15,4 @@ The work-item tracker has a shared engine (dispatcher and `lib/`) and per-tracke
 
 ## Confirmation
 
-Verified by [`work-item-tracker.test.sh`](../../plugins/work-items/tools/work-item-tracker/work-item-tracker.test.sh).
+Consumer-first adapter lookup order is verified by [`work-item-tracker.test.sh`](../../plugins/work-items/tools/work-item-tracker/work-item-tracker.test.sh).

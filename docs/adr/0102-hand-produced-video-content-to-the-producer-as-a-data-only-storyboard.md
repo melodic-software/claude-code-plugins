@@ -23,4 +23,4 @@ every string in one shared home instead of once per caller.
 ## Confirmation
 
 Verified by [`test_media_templates.py`](../../lib/media-render/test_media_templates.py) and
-[`test_media_scan.py`](../../lib/media-render/test_media_scan.py).
+[`test_media_timeline.py`](../../lib/media-render/test_media_timeline.py).
