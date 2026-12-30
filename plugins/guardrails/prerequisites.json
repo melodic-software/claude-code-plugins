@@ -87,12 +87,12 @@
     {
       "id": "gitleaks",
       "kind": "cli",
-      "need": "optional",
+      "need": "required",
       "for": ["hook:pre-commit-content.sh", "hook:pre-push-content.sh"],
       "detect": {
         "any": ["gitleaks"]
       },
-      "degrade": "Without gitleaks, the git hooks pre-commit-content and pre-push-content stop a commit or push that adds text, because only gitleaks reads their home folder rule. The checks on Claude's tool calls still run.",
+      "degrade": "Where the git hooks pre-commit-content and pre-push-content are installed, a missing gitleaks makes them stop a commit or push that adds text, because only gitleaks reads their home folder rule. The checks on Claude's tool calls still run.",
       "install": {
         "docs": "https://github.com/gitleaks/gitleaks#installing"
       }
