@@ -184,69 +184,84 @@ const newSession = (restate: Session['restate']): Session => ({
   offered: [],
 })
 
-export const recordReading = (s: Session, reading: Reading, settings: Settings) => {
-  s.reading = reading
-  const { zone, percent } = reading
-  if (s.restate && reading.degraded && percent === undefined && reading.tokens === undefined) {
+const disarm = (s: Session, armed: number) => {
+  s.armed = armed
+  s.fired.clear()
+  s.approached.clear()
+}
+
+const restateReading = (s: Session, reading: Reading, settings: Settings) => {
+  const { zone, percent, degraded } = reading
+  if (degraded && percent === undefined && reading.tokens === undefined) {
     if (!s.awaiting) s.pending.push({ kind: 'restate', zone: undefined, degraded: true, unavailable: true })
     s.awaiting = true
     return
   }
   if (zone === undefined) return
-  if (s.restate) {
-    s.awaiting = false
-    if (zone !== 'light' || reading.degraded) s.pending.push({ kind: 'restate', zone, degraded: reading.degraded })
-    s.restate = false
-    if (reading.degraded) {
-      s.armed = RANK[zone]
-      s.fired.clear()
-      s.approached.clear()
-    } else s.armed = Math.max(s.armed, RANK[zone])
-    s.last = zone
-    for (const t of settings.thresholds) if (percent !== undefined && percent >= t.at) s.fired.add(t.at)
-    return
-  }
-  if (RANK[zone] > s.armed) {
-    s.pending.push({ kind: 'crossing', from: s.last ?? 'unobserved', zone, degraded: reading.degraded, armedBefore: s.armed })
-    s.armed = RANK[zone]
-  } else if (zone === 'light' && s.armed > 0) {
-    s.armed = 0
-    s.fired.clear()
-    s.approached.clear()
-  }
+  s.awaiting = false
+  s.restate = false
+  if (zone !== 'light' || degraded) s.pending.push({ kind: 'restate', zone, degraded })
+  if (degraded) disarm(s, RANK[zone])
+  else s.armed = Math.max(s.armed, RANK[zone])
   s.last = zone
-  if (percent !== undefined) {
-    for (const t of settings.thresholds) {
-      if (!s.fired.has(t.at) && percent >= t.at) {
-        s.fired.add(t.at)
-        s.pending.push({ kind: 'threshold', zone, degraded: reading.degraded, rule: t })
-      }
-    }
+  for (const t of settings.thresholds) if (percent !== undefined && percent >= t.at) s.fired.add(t.at)
+}
+
+const recordZone = (s: Session, zone: Zone, degraded: boolean) => {
+  if (RANK[zone] > s.armed) {
+    s.pending.push({ kind: 'crossing', from: s.last ?? 'unobserved', zone, degraded, armedBefore: s.armed })
+    s.armed = RANK[zone]
+  } else if (zone === 'light' && s.armed > 0) disarm(s, 0)
+  s.last = zone
+}
+
+const recordThresholds = (s: Session, zone: Zone, reading: Reading, thresholds: Threshold[]) => {
+  const { percent, degraded } = reading
+  if (percent === undefined) return
+  for (const t of thresholds) {
+    if (s.fired.has(t.at) || percent < t.at) continue
+    s.fired.add(t.at)
+    s.pending.push({ kind: 'threshold', zone, degraded, rule: t })
   }
-  if (settings.margin <= 0) return
-  const { light, moderate } = settings.bands
-  const tok = reading.token
-  const near = (edgePercent: number, edgeTokens: number | undefined) => {
-    if (tok !== undefined && edgeTokens !== undefined && (percent === undefined || edgeTokens < (edgePercent * reading.basis) / 100)) {
-      return tok.used >= edgeTokens - (settings.margin * reading.basis) / 100 && tok.used <= edgeTokens
-    }
-    return percent !== undefined && percent >= edgePercent - settings.margin && percent <= edgePercent
+}
+
+const isNear = ({ percent, token, basis }: Reading, margin: number, edgePercent: number, edgeTokens: number | undefined): boolean => {
+  if (token !== undefined && edgeTokens !== undefined && (percent === undefined || edgeTokens < (edgePercent * basis) / 100)) {
+    return token.used >= edgeTokens - (margin * basis) / 100 && token.used <= edgeTokens
   }
+  return percent !== undefined && percent >= edgePercent - margin && percent <= edgePercent
+}
+
+const recordApproaches = (s: Session, zone: Zone, reading: Reading, { bands, margin, thresholds }: Settings) => {
+  if (margin <= 0) return
+  const { percent, token } = reading
   const boundaries = [
-    { key: 'moderate', toward: 'moderate', near: s.armed < 1 && near(light, tok?.light) },
-    { key: 'heavy', toward: 'heavy', near: s.armed < 2 && near(moderate, tok?.moderate) },
-    ...settings.thresholds.map(t => ({
+    { key: 'moderate', toward: 'moderate', near: s.armed < 1 && isNear(reading, margin, bands.light, token?.light) },
+    { key: 'heavy', toward: 'heavy', near: s.armed < 2 && isNear(reading, margin, bands.moderate, token?.moderate) },
+    ...thresholds.map(t => ({
       key: `t${t.at}`,
       toward: 'an operator threshold',
-      near: percent !== undefined && !s.fired.has(t.at) && percent >= t.at - settings.margin,
+      near: percent !== undefined && !s.fired.has(t.at) && percent >= t.at - margin,
     })),
   ]
   for (const b of boundaries) {
-    if (b.near && !s.approached.has(b.key)) {
-      s.approached.add(b.key)
-      s.pending.push({ kind: 'approach', zone, toward: b.toward })
-    }
+    if (!b.near || s.approached.has(b.key)) continue
+    s.approached.add(b.key)
+    s.pending.push({ kind: 'approach', zone, toward: b.toward })
   }
+}
+
+export const recordReading = (s: Session, reading: Reading, settings: Settings) => {
+  s.reading = reading
+  if (s.restate) {
+    restateReading(s, reading, settings)
+    return
+  }
+  const { zone } = reading
+  if (zone === undefined) return
+  recordZone(s, zone, reading.degraded)
+  recordThresholds(s, zone, reading, settings.thresholds)
+  recordApproaches(s, zone, reading, settings)
 }
 
 const verdictText = (zone: Zone, degraded: boolean) => `${zone} zone (${RANK[zone] + 1} of 3${degraded ? ', compacted' : ''})`
@@ -360,6 +375,53 @@ async function current($: EngineInterface, st: State) {
   return sessionFor(st, await $.session.id())
 }
 
+type Context = Awaited<ReturnType<EngineInterface['session']['usage']>>['context']
+type ContextWindow = Snapshot['context_window']
+
+const currentUsage = (api: NonNullable<NonNullable<Context['breakdown']>['apiUsage']>): ContextWindow['current_usage'] => ({
+  input_tokens: api.input_tokens,
+  output_tokens: api.output_tokens,
+  cache_creation_input_tokens: api.cache_creation_input_tokens,
+  cache_read_input_tokens: api.cache_read_input_tokens,
+})
+
+const autoCompactOf = (b: Context['breakdown']): Pick<ContextWindow, 'auto_compact_threshold' | 'auto_compact_source'> => {
+  const threshold = Object.is(b?.isAutoCompactEnabled, false) ? undefined : b?.autoCompactThreshold
+  return {
+    ...(typeof threshold === 'number' ? { auto_compact_threshold: threshold } : {}),
+    ...(typeof b?.autocompactSource === 'string' ? { auto_compact_source: b.autocompactSource } : {}),
+  }
+}
+
+const contextWindowOf = (c: Context): ContextWindow => {
+  const api = c.breakdown?.apiUsage ?? null
+  const { compactWindow, basis_source } = basisFrom(c.window, c.breakdown)
+  const percent = usedPercent(c.tokens, c.window, compactWindow)
+  return {
+    ...(c.tokens === undefined ? {} : { total_input_tokens: c.tokens }),
+    ...(api ? { total_output_tokens: api.output_tokens } : {}),
+    context_window_size: c.window,
+    ...(compactWindow === undefined ? {} : { auto_compact_window: compactWindow }),
+    ...autoCompactOf(c.breakdown),
+    basis_source,
+    used_percentage: percent ?? null,
+    remaining_percentage: percent === undefined ? null : 100 - percent,
+    current_usage: api ? currentUsage(api) : null,
+  }
+}
+
+async function noteCompaction($: EngineInterface, s: Session, sid: string, home: string | undefined) {
+  if (s.compacted || home === undefined || !SESSION_ID.test(sid)) return
+  s.compacted = await $.fs.exists(`${home}/.claude/${CONTRACT_DIR}/context/${sid}.compacted`).catch(() => false)
+  if (s.compacted) s.restate = true
+}
+
+const keepBody = (s: Session, body: Snapshot) => {
+  const hasFigure = (b: Snapshot) => b.context_window.used_percentage !== null
+  if (hasFigure(body) || s.body === undefined || !hasFigure(s.body)) s.body = body
+  else if (s.compacted) s.body = { ...s.body, evidence_degraded: true }
+}
+
 async function refresh($: EngineInterface, st: State) {
   const sid = await $.session.id()
   const s = sessionFor(st, sid)
@@ -370,60 +432,43 @@ async function refresh($: EngineInterface, st: State) {
     $.clock.now(),
     loadSettings($, st, home),
   ])
-  const c = usage.context
-  const b = c.breakdown
-  const api = b?.apiUsage ?? null
-  const { compactWindow, basis_source } = basisFrom(c.window, b)
-  const threshold = Object.is(b?.isAutoCompactEnabled, false) ? undefined : b?.autoCompactThreshold
-  const percent = usedPercent(c.tokens, c.window, compactWindow)
+  const { bands } = settings
+  const cliVersion = version?.version || undefined
+  const w = contextWindowOf(usage.context)
+  const threshold = w.auto_compact_threshold
+  const window = w.context_window_size
+  const basis = w.auto_compact_window ?? window
+  await noteCompaction($, s, sid, home)
+  const edges = effectiveEdges(bands, window, basis, threshold)
+  if (edges?.clampedToThreshold && threshold !== undefined) toastClamp($, st, threshold)
+  const reading: Reading = {
+    zone: SESSION_ID.test(sid) && w.used_percentage !== null ? zoneOfWindow(w, cliVersion, bands) : undefined,
+    degraded: s.compacted,
+    percent: w.used_percentage ?? undefined,
+    tokens: w.total_input_tokens,
+    window,
+    basis,
+    basisSource: w.basis_source,
+    token: tokenShape(w, cliVersion, bands, basis, threshold),
+  }
   const body: Snapshot = {
     schema_version: SCHEMA_VERSION,
     captured_at: isoSeconds(now),
     valid_until: isoSeconds(now + settings.staleness * 1000),
     session_id: sid,
-    ...(version?.version ? { cli_version: version.version } : {}),
-    context_window: {
-      ...(c.tokens === undefined ? {} : { total_input_tokens: c.tokens }),
-      ...(api ? { total_output_tokens: api.output_tokens } : {}),
-      context_window_size: c.window,
-      ...(compactWindow === undefined ? {} : { auto_compact_window: compactWindow }),
-      ...(typeof threshold === 'number' ? { auto_compact_threshold: threshold } : {}),
-      ...(typeof b?.autocompactSource === 'string' ? { auto_compact_source: b.autocompactSource } : {}),
-      basis_source,
-      used_percentage: percent ?? null,
-      remaining_percentage: percent === undefined ? null : 100 - percent,
-      current_usage: api
-        ? {
-            input_tokens: api.input_tokens,
-            output_tokens: api.output_tokens,
-            cache_creation_input_tokens: api.cache_creation_input_tokens,
-            cache_read_input_tokens: api.cache_read_input_tokens,
-          }
-        : null,
+    ...(cliVersion === undefined ? {} : { cli_version: cliVersion }),
+    context_window: w,
+    zone: reading.zone ?? 'unknown',
+    evidence_degraded: s.compacted,
+    bands: {
+      light_max_used_percentage: bands.light,
+      moderate_max_used_percentage: bands.moderate,
+      light_max_tokens: edges?.light ?? null,
+      moderate_max_tokens: edges?.moderate ?? null,
     },
   }
-  if (!s.compacted && home !== undefined && SESSION_ID.test(sid)) {
-    s.compacted = await $.fs.exists(`${home}/.claude/${CONTRACT_DIR}/context/${sid}.compacted`).catch(() => false)
-    if (s.compacted) s.restate = true
-  }
-  const w = body.context_window
-  const zone = SESSION_ID.test(sid) && w.used_percentage !== null ? zoneOfWindow(w, body.cli_version, settings.bands) : undefined
-  const basis = compactWindow ?? c.window
-  const token = tokenShape(w, body.cli_version, settings.bands, basis, w.auto_compact_threshold)
-  const edges = effectiveEdges(settings.bands, c.window, basis, w.auto_compact_threshold)
-  if (edges?.clampedToThreshold && w.auto_compact_threshold !== undefined) toastClamp($, st, w.auto_compact_threshold)
-  body.zone = zone ?? 'unknown'
-  body.evidence_degraded = s.compacted
-  body.bands = {
-    light_max_used_percentage: settings.bands.light,
-    moderate_max_used_percentage: settings.bands.moderate,
-    light_max_tokens: edges?.light ?? null,
-    moderate_max_tokens: edges?.moderate ?? null,
-  }
-  const reading: Reading = { zone, degraded: s.compacted, percent, tokens: c.tokens, window: c.window, basis, basisSource: basis_source, token }
   recordReading(s, reading, settings)
-  if (body.context_window.used_percentage !== null || s.body === undefined || s.body.context_window.used_percentage === null) s.body = body
-  else if (s.compacted) s.body = { ...s.body, evidence_degraded: true }
+  keepBody(s, body)
   st.reading = reading
   const band = bandText(reading)
   if (band !== st.band) {
@@ -638,8 +683,10 @@ async function writeSnapshot($: EngineInterface, st: State, read: boolean) {
   const sid = await $.session.id()
   if (read) await refresh($, st)
   const s = st.sessions.get(sid)
-  const body = s?.body
-  if (s === undefined || body === undefined) return
+  if (s?.body !== undefined) await writeSessionBody($, st, sid, s, s.body)
+}
+
+async function writeSessionBody($: EngineInterface, st: State, sid: string, s: Session, body: Snapshot) {
   const home = await homeDir($)
   if (home === undefined || !SESSION_ID.test(sid)) return
   const now = await $.clock.now()
@@ -690,6 +737,24 @@ async function registerSurfaces($: EngineInterface, st: State) {
     const reason = tool.reason instanceof Error ? tool.reason.message : String(tool.reason)
     logOnce($, st, 'tool-register', `the status tool could not register: ${reason}`)
   }
+}
+
+async function handOver($: EngineInterface, st: State) {
+  const s = await current($, st)
+  const offered = s.offered.splice(0)
+  const isPerson = isPersonTurn(st)
+  if (!isPerson) s.pending.unshift(...offered.map(ev => (ev.kind === 'crossing' ? { ...ev, handedOff: true } : ev)))
+  if (st.notice === undefined || (!isPerson && offered.length === 0)) return
+  st.notice = undefined
+  st.reofferTimer = stopTimer(st.reofferTimer)
+  $.ui.invalidate('ui.render')
+}
+
+async function recheckTool($: EngineInterface, st: State) {
+  if (!st.recheckTool) return
+  st.recheckTool = false
+  const tools = await $.tool.list().catch(() => undefined)
+  if (tools !== undefined && !tools.some(t => t.name === `mcp__${$.plugin.name}__status`)) await registerSurfaces($, st)
 }
 
 export const register: Register = (on, options) => {
@@ -756,20 +821,9 @@ export const register: Register = (on, options) => {
     const startMs = await $.clock.now()
     if (e.turnId === undefined) {
       st.origin = e.origin
-      const s = await current($, st)
-      const handOff = s.offered.splice(0)
-      if (!isPersonTurn(st)) s.pending.unshift(...handOff.map(ev => (ev.kind === 'crossing' ? { ...ev, handedOff: true } : ev)))
-      if (st.notice !== undefined && (isPersonTurn(st) || handOff.length > 0)) {
-        st.notice = undefined
-        st.reofferTimer = stopTimer(st.reofferTimer)
-        $.ui.invalidate('ui.render')
-      }
+      await handOver($, st)
     }
-    if (st.recheckTool) {
-      st.recheckTool = false
-      const tools = await $.tool.list().catch(() => undefined)
-      if (tools !== undefined && !tools.some(t => t.name === `mcp__${$.plugin.name}__status`)) await registerSurfaces($, st)
-    }
+    await recheckTool($, st)
     await refresh($, st)
     return next(withLines($, e, await takeLines($, st, cfg, { event: 'prompt.submit', startMs })))
   }).catch(($, e, next) => next(e))

@@ -60,45 +60,45 @@ const randomHex = (): string =>
     .toString(16)
     .padStart(8, "0");
 
-async function pruneDir($: EngineInterface, parts: PathParts, nowMs: number): Promise<void> {
-  const { dir, sep, name } = parts;
-  const entries = await $.fs.list(dir).catch(() => []);
-  const ownPrefix = `.${name}.tmp.`;
-  for (const entry of entries) {
-    if (
-      !entry.isLink &&
-      entry.kind === "file" &&
-      entry.name.startsWith(ownPrefix) &&
-      nowMs - entry.mtimeMs > STALE_MS
-    ) {
-      await $.fs.remove(`${dir}${sep}${entry.name}`).catch(() => undefined);
-    }
-  }
-  const stamp = `${dir}${sep}.prune-stamp`;
+async function claimPrune($: EngineInterface, stamp: string, nowMs: number): Promise<boolean> {
   const nowS = Math.floor(nowMs / 1000);
   const stampStat = await $.fs.stat(stamp).catch(() => undefined);
-  const isLink = Boolean(stampStat?.isLink);
+  if (stampStat?.isLink) return true;
   let last = 0;
-  if (!isLink && stampStat !== undefined) {
+  if (stampStat !== undefined) {
     const text = await $.fs
       .read(stamp)
       .then((v) => String(v).trim())
       .catch(() => "");
     if (/^\d+$/.test(text)) last = Number(text);
   }
-  if (!isLink && last <= nowS && nowS - last < PRUNE_EVERY_S) return;
-  if (!isLink) await $.fs.write(stamp, `${nowS}\n`).catch(() => undefined);
-  for (const entry of entries) {
-    if (entry.isLink || entry.kind !== "file") continue;
-    if (entry.name.startsWith(ownPrefix)) continue;
-    if (
-      (/^\..*\.json\.tmp\./.test(entry.name) && nowMs - entry.mtimeMs > STALE_MS) ||
-      (((/^[^.].*\.json$/.test(entry.name) && !entry.name.includes(".tmp.")) ||
-        /^\..+\.json\.(last|lock)$/.test(entry.name)) &&
-        nowMs - entry.mtimeMs > PRUNE_AGE_MS)
-    ) {
-      await $.fs.remove(`${dir}${sep}${entry.name}`).catch(() => undefined);
-    }
+  if (last <= nowS && nowS - last < PRUNE_EVERY_S) return false;
+  await $.fs.write(stamp, `${nowS}\n`).catch(() => undefined);
+  return true;
+}
+
+const isOutdated = (name: string, ageMs: number): boolean => {
+  if (/^\..*\.json\.tmp\./.test(name)) return ageMs > STALE_MS;
+  const isSnapshot = /^[^.].*\.json$/.test(name) && !name.includes(".tmp.");
+  const isCompanion = /^\..+\.json\.(last|lock)$/.test(name);
+  return (isSnapshot || isCompanion) && ageMs > PRUNE_AGE_MS;
+};
+
+async function pruneDir($: EngineInterface, parts: PathParts, nowMs: number): Promise<void> {
+  const { dir, sep, name } = parts;
+  const listed = await $.fs.list(dir).catch(() => []);
+  const files = listed.filter((entry) => !entry.isLink && entry.kind === "file");
+  const ownPrefix = `.${name}.tmp.`;
+  const remove = async (entry: { name: string }): Promise<void> => {
+    await $.fs.remove(`${dir}${sep}${entry.name}`).catch(() => undefined);
+  };
+  const isOwn = (entry: { name: string }): boolean => entry.name.startsWith(ownPrefix);
+  for (const entry of files) {
+    if (isOwn(entry) && nowMs - entry.mtimeMs > STALE_MS) await remove(entry);
+  }
+  if (!(await claimPrune($, `${dir}${sep}.prune-stamp`, nowMs))) return;
+  for (const entry of files) {
+    if (!isOwn(entry) && isOutdated(entry.name, nowMs - entry.mtimeMs)) await remove(entry);
   }
 }
 
@@ -129,6 +129,26 @@ async function writeTempFile(
     if (res.isSet) return candidate;
   }
   return null;
+}
+
+async function replaceFile(
+  $: EngineInterface,
+  tmp: string,
+  target: string,
+): Promise<SnapshotWriteResult> {
+  let lastError: unknown;
+  for (let i = 0; i < TRIES; i += 1) {
+    if (i > 0) await pause($, PAUSE_MS);
+    try {
+      await $.fs.rename(tmp, target);
+      return { status: "written" };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  await $.fs.remove(tmp).catch(() => undefined);
+  const msg = lastError instanceof Error ? lastError.message : String(lastError);
+  return { status: "failed", reason: `rename failed after ${TRIES} tries: ${msg}` };
 }
 
 export async function writeSnapshotFile(
@@ -179,20 +199,7 @@ export async function writeSnapshotFile(
 
     const tmp = await writeTempFile($, parts, `${text.trimEnd()}\n`);
     if (tmp === null) return { status: "failed", reason: "could not allocate temp file" };
-
-    let lastError: unknown;
-    for (let i = 0; i < TRIES; i += 1) {
-      if (i > 0) await pause($, PAUSE_MS);
-      try {
-        await $.fs.rename(tmp, target);
-        return { status: "written" };
-      } catch (error) {
-        lastError = error;
-      }
-    }
-    await $.fs.remove(tmp).catch(() => undefined);
-    const msg = lastError instanceof Error ? lastError.message : String(lastError);
-    return { status: "failed", reason: `rename failed after ${TRIES} tries: ${msg}` };
+    return await replaceFile($, tmp, target);
   } finally {
     if (locked) await $.fs.remove(lockPath).catch(() => undefined);
   }

@@ -1,5 +1,22 @@
 import type { EngineInterface, PromptOrigin, Register, SessionRateLimit, Timer } from "claude-code";
 
+import {
+  type Crossing,
+  type Due,
+  dropWindows,
+  type Edges,
+  type Event,
+  type Level,
+  levelOf,
+  mergeVoided,
+  RANK,
+  type Reading,
+  recordCrossings,
+  resetsMsOf,
+  type Voided,
+  WINDOWS,
+  type WindowState,
+} from "./crossings.js";
 import { type DesktopChange, desktopNotice } from "./desktop-notice.js";
 import { contractFile, readTiers } from "./levels.js";
 
@@ -9,33 +26,19 @@ const PAUSE_EDGE = 95;
 const FLOOR_MS = 300_000;
 const WRITE_TIMER_MS = 60_000;
 const REOFFER_MS = 5_000;
-const RESET_SLACK_MS = 60_000;
-const WINDOWS = [
-  { kind: "five_hour", name: "5-hour", short: "5h" },
-  { kind: "seven_day", name: "7-day", short: "7d" },
-] as const;
 const DATA_ITEMS = ["verdict", "percent", "window", "reset"];
-const RANK = { quiet: 0, approach: 1, edge: 2 } as const;
 const PERSON_ORIGINS = ["composer", "bridge"];
 const COMMAND = "rate-limits";
 const USAGE = `Usage: /${COMMAND} [band [on|off]]`;
 const README =
   "https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/rate-limits/README.md";
 
-type Level = "quiet" | "approach" | "edge";
-type Event = Level | "reset";
-type Crossing = Exclude<Event, "quiet">;
-type Reading = Map<string, SessionRateLimit>;
-type Due = { event: Event; limit: SessionRateLimit | undefined };
 type Identity = { uuid?: string; email?: string };
-type Voided = { cause: "account" | "reset"; kinds: string[] };
-type Config = {
+type Config = Edges & {
   bad: string[];
   writes: boolean;
   lines: boolean;
   operator: boolean;
-  threshold: number;
-  approach: number;
   data: Set<string>;
   band: boolean;
   toast: boolean;
@@ -48,19 +51,13 @@ type Body = {
   rate_limits?: Record<string, { used_percentage: number; resets_at?: number }>;
   account?: { email: string };
 };
-type State = {
+type State = WindowState & {
   reading: Reading | undefined;
-  levels: Map<string, { level: Level; resetsMs: number }>;
   limits: readonly SessionRateLimit[];
-  pending: Map<string, Due>;
-  toastQueue: [string, Crossing][];
-  heldToasts: [string, Crossing][];
   rowSeen: boolean;
-  handoff: Map<string, Due>;
   handoffVoided: Voided | undefined;
   account: Identity | undefined;
   staleSig: string | undefined;
-  voided: Voided | undefined;
   refreshSeq: number;
   appliedSeq: number;
   restate: boolean;
@@ -129,9 +126,6 @@ export const parseConfig = (options: Record<string, unknown>): Config => {
   };
 };
 
-const resetsMsOf = (limit: SessionRateLimit) =>
-  limit.resetsAt === undefined ? Number.NaN : Date.parse(limit.resetsAt);
-
 export const liveWindows = (limits: readonly SessionRateLimit[], nowMs: number): Reading => {
   const reading: Reading = new Map();
   for (const { kind } of WINDOWS) {
@@ -143,9 +137,6 @@ export const liveWindows = (limits: readonly SessionRateLimit[], nowMs: number):
   }
   return reading;
 };
-
-const levelOf = (percent: number, cfg: Config): Level =>
-  percent >= cfg.threshold ? "edge" : percent >= cfg.approach ? "approach" : "quiet";
 
 const edgeName = (cfg: Config) => `${cfg.threshold}% line threshold`;
 
@@ -196,62 +187,6 @@ const toastBody = (
 };
 
 const order = (kind: string) => WINDOWS.findIndex((w) => w.kind === kind);
-
-export const recordCrossings = (st: State, reading: Reading, cfg: Config, nowMs: number) => {
-  const changes: [string, Crossing][] = [];
-  const moved: string[] = [];
-  for (const { kind } of WINDOWS) {
-    const limit = reading.get(kind);
-    let prev = st.levels.get(kind);
-    if (prev !== undefined && (limit === undefined || prev.resetsMs <= nowMs)) {
-      if (prev.level === "edge") {
-        st.pending.set(kind, { event: "reset", limit });
-        changes.push([kind, "reset"]);
-      } else st.pending.delete(kind);
-      st.levels.delete(kind);
-      prev = undefined;
-    }
-    if (limit === undefined) continue;
-    const level = levelOf(limit.percentUsed, cfg);
-    const resetsMs = resetsMsOf(limit);
-    if (
-      prev !== undefined &&
-      Number.isFinite(prev.resetsMs) &&
-      resetsMs < prev.resetsMs - RESET_SLACK_MS
-    ) {
-      if (prev.level !== "quiet" || st.pending.has(kind) || st.handoff.has(kind)) moved.push(kind);
-      dropWindows(st, [kind]);
-      prev = undefined;
-    }
-    if (prev !== undefined && RANK[level] <= RANK[prev.level]) continue;
-    st.levels.set(kind, {
-      level,
-      resetsMs: Number.isFinite(resetsMs) ? resetsMs : Number.POSITIVE_INFINITY,
-    });
-    if (level === "quiet") continue;
-    st.pending.set(kind, { event: level, limit });
-    if (prev !== undefined) changes.push([kind, level]);
-  }
-  if (moved.length > 0) st.voided = mergeVoided(st.voided, { cause: "reset", kinds: moved });
-  return changes;
-};
-
-const mergeVoided = (a: Voided | undefined, b: Voided | undefined): Voided | undefined => {
-  if (a === undefined || b === undefined) return a ?? b;
-  if (a.cause === "account") return a;
-  if (b.cause === "account") return b;
-  return { cause: "reset", kinds: [...new Set([...a.kinds, ...b.kinds])] };
-};
-
-const dropWindows = (st: State, kinds: readonly string[]) => {
-  for (const kind of kinds) {
-    st.levels.delete(kind);
-    st.pending.delete(kind);
-    st.handoff.delete(kind);
-  }
-  st.toastQueue = st.toastQueue.filter(([kind]) => !kinds.includes(kind));
-  st.heldToasts = st.heldToasts.filter(([kind]) => !kinds.includes(kind));
-};
 
 const windowSig = (limits: readonly SessionRateLimit[]) =>
   JSON.stringify(
@@ -613,12 +548,27 @@ const reportOptions = ($: EngineInterface, st: State, cfg: Config) => {
   for (const line of cfg.bad) logOnce($, st, line, line, "transcript");
 };
 
-async function writeSnapshot(
-  $: EngineInterface,
-  st: State,
-  cfg: Config,
-  trigger: "event" | "timer",
-) {
+async function readBody($: EngineInterface, target: string): Promise<Partial<Body> | undefined> {
+  return await $.fs
+    .read(target)
+    .then((text) => JSON.parse(String(text)) as Partial<Body>)
+    .catch(() => undefined);
+}
+
+const capturedMs = (body: Partial<Body>): number =>
+  body.captured_at === undefined ? Number.NaN : Date.parse(body.captured_at);
+
+type Trigger = "event" | "timer";
+
+// Why: a timer of an idle session must not replace the newer figures of another session.
+const isOthersNewer = (st: State, onDisk: Partial<Body>, sessionId: string): boolean =>
+  onDisk.session_id !== sessionId && !(capturedMs(onDisk) < (st.lastResponseAtMs ?? 0));
+
+const isChanged = (st: State, onDisk: Partial<Body>, body: Body): boolean =>
+  wholePoints(onDisk) !== wholePoints(body) ||
+  (st.branched && onDisk.session_id !== body.session_id);
+
+async function writeSnapshot($: EngineInterface, st: State, cfg: Config, trigger: Trigger) {
   if (!cfg.writes || st.origin?.kind === "task-notification" || st.reading === undefined) return;
   const home = await homeDir($);
   if (!home) return;
@@ -627,53 +577,38 @@ async function writeSnapshot(
   const email = await accountEmail($, st, home);
   const body = snapshotBody(isoSeconds(now), sessionId, st.reading, email);
   const sig = JSON.stringify({ ...body, captured_at: undefined });
-  if (
-    st.lastAttempt !== undefined &&
-    st.lastAttempt.sig === sig &&
-    now - st.lastAttempt.at < FLOOR_MS
-  )
-    return;
-  const onDisk = await $.fs
-    .read(target)
-    .then((text) => JSON.parse(String(text)) as Partial<Body>)
-    .catch(() => undefined);
-  const diskAt = onDisk?.captured_at === undefined ? Number.NaN : Date.parse(onDisk.captured_at);
-  if (
-    trigger === "timer" &&
-    onDisk !== undefined &&
-    onDisk.session_id !== sessionId &&
-    !(diskAt < (st.lastResponseAtMs ?? 0))
-  ) {
-    return;
-  }
-  const moved =
-    onDisk === undefined ||
-    wholePoints(onDisk) !== wholePoints(body) ||
-    (st.branched && onDisk.session_id !== sessionId);
-  if (!moved && Number.isFinite(diskAt) && now - diskAt < FLOOR_MS) return;
-  const argv = [
-    "node",
-    `${$.plugin.root}/${HELPER}`,
+  if (st.lastAttempt?.sig === sig && now - st.lastAttempt.at < FLOOR_MS) return;
+  const onDisk = await readBody($, target);
+  if (trigger === "timer" && onDisk !== undefined && isOthersNewer(st, onDisk, sessionId)) return;
+  const moved = onDisk === undefined || isChanged(st, onDisk, body);
+  if (!moved && now - capturedMs(onDisk) < FLOOR_MS) return;
+  const isWritten = await runHelper($, st, body, [
     target,
     "--preserve-key",
     "rate_limits",
     ...(moved ? [] : ["--floor", "300"]),
-  ];
+  ]);
+  if (!isWritten) return;
+  st.lastAttempt = { sig, at: now };
+  st.branched = false;
+}
+
+async function runHelper(
+  $: EngineInterface,
+  st: State,
+  body: Body,
+  args: string[],
+): Promise<boolean> {
   try {
+    const argv = ["node", `${$.plugin.root}/${HELPER}`, ...args];
     const run = await $.process.run(argv, { stdin: JSON.stringify(body), timeoutMs: 10_000 });
-    if (run.exitCode === 0 || run.exitCode === 3) {
-      st.lastAttempt = { sig, at: now };
-      st.branched = false;
-    } else
-      logOnce(
-        $,
-        st,
-        "write-failed",
-        `snapshot write failed (exit ${run.exitCode}): ${run.stderr.trim()}`,
-      );
+    if (run.exitCode === 0 || run.exitCode === 3) return true;
+    const text = `snapshot write failed (exit ${run.exitCode}): ${run.stderr.trim()}`;
+    logOnce($, st, "write-failed", text);
   } catch (error) {
     logOnce($, st, "write-threw", `snapshot write did not run: ${errorText(error)}`);
   }
+  return false;
 }
 
 function queueWrite($: EngineInterface, st: State, cfg: Config, trigger: "event" | "timer") {
@@ -761,6 +696,38 @@ function stopTimer(timer: Timer | undefined) {
   timer?.cancel();
   return undefined;
 }
+
+async function noticeRow(
+  $: EngineInterface,
+  st: State,
+  ui: Parameters<typeof desktopNotice>[1],
+  notice: Notice | undefined,
+  surface: string,
+) {
+  if (notice === undefined) return null;
+  if (surface !== "desktop" || notice.changes === undefined)
+    return <ui.Text wrap="wrap">{notice.text}</ui.Text>;
+  const nowMs = await $.clock.now();
+  return desktopNotice($, ui, notice.changes, nowMs, () => clearNotice($, st, "crossing"));
+}
+
+const takeHandoff = (st: State) => {
+  for (const [kind, due] of st.handoff) {
+    if (!st.pending.has(kind) && (due.event === "reset" || st.levels.has(kind)))
+      st.pending.set(kind, due);
+  }
+  st.voided = mergeVoided(st.voided, st.handoffVoided);
+};
+
+const handOver = ($: EngineInterface, st: State) => {
+  const isPerson = isPersonTurn(st);
+  const isHandingOff = !isPerson && (st.handoff.size > 0 || st.handoffVoided !== undefined);
+  if (isHandingOff) takeHandoff(st);
+  st.handoff.clear();
+  st.handoffVoided = undefined;
+  if (isPerson && st.notice?.kind === "operator") releaseHeld(st, st.rowSeen);
+  if (isPerson || isHandingOff) clearNotice($, st);
+};
 
 export const register: Register = (on, options) => {
   const cfg = parseConfig(options);
@@ -866,19 +833,7 @@ export const register: Register = (on, options) => {
     reportOptions($, st, cfg);
     if (e.turnId === undefined) {
       st.origin = e.origin;
-      const handingOff =
-        !isPersonTurn(st) && (st.handoff.size > 0 || st.handoffVoided !== undefined);
-      if (handingOff) {
-        for (const [kind, due] of st.handoff) {
-          if (!st.pending.has(kind) && (due.event === "reset" || st.levels.has(kind)))
-            st.pending.set(kind, due);
-        }
-        st.voided = mergeVoided(st.voided, st.handoffVoided);
-      }
-      st.handoff.clear();
-      st.handoffVoided = undefined;
-      if (isPersonTurn(st) && st.notice?.kind === "operator") releaseHeld(st, st.rowSeen);
-      if (isPersonTurn(st) || handingOff) clearNotice($, st);
+      handOver($, st);
     }
     await refresh($, st, cfg);
     return next(await deliver($, st, cfg, e));
@@ -940,8 +895,7 @@ export const register: Register = (on, options) => {
     if (notice?.kind === "operator") st.rowSeen = true;
     const ui = $.ui.resolve(e);
     const { Box, Text } = ui;
-    const changes = e.surface === "desktop" ? notice?.changes : undefined;
-    const nowMs = changes === undefined ? 0 : await $.clock.now();
+    const row = await noticeRow($, st, ui, notice, e.surface);
     return (
       <Box flexDirection="column">
         {st.bandShown ? (
@@ -949,13 +903,7 @@ export const register: Register = (on, options) => {
             {bandText(st.reading)}
           </Text>
         ) : null}
-        {changes === undefined ? (
-          notice === undefined ? null : (
-            <Text wrap="wrap">{notice.text}</Text>
-          )
-        ) : (
-          desktopNotice($, ui, changes, nowMs, () => clearNotice($, st, "crossing"))
-        )}
+        {row}
         {theirs}
       </Box>
     );

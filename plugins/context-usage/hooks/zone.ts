@@ -60,6 +60,42 @@ const normalize = (z: unknown): unknown => {
   return { ...o, token_bands: Object.fromEntries(rows) };
 };
 
+type Percents = Pick<Bands, "light" | "moderate">;
+
+// Invariant: in both readers undefined means not given, and null means given and not valid.
+const readPercents = (z: unknown): Percents | null | undefined => {
+  if (!isObject(z)) return null;
+  const light = orNull(z.light_max_used_percentage);
+  const moderate = orNull(z.moderate_max_used_percentage);
+  if (isNumber(light) && isNumber(moderate) && light > 0 && light < moderate && moderate <= 100)
+    return { light, moderate };
+  const isAbsent =
+    light === null && moderate === null && Object.keys(z).every((k) => KNOWN_KEYS.includes(k));
+  return isAbsent ? undefined : null;
+};
+
+const readTokenRow = ([key, v]: [string, unknown]): [number, number, number] | undefined => {
+  if (!/^[0-9]+$/.test(key) || !isObject(v)) return undefined;
+  const light = orNull(v.light_max_tokens);
+  const moderate = orNull(v.moderate_max_tokens);
+  const isValid =
+    isNumber(light) &&
+    isNumber(moderate) &&
+    light > 0 &&
+    light < moderate &&
+    moderate <= Number(key);
+  return isValid ? [Number(key), light, moderate] : undefined;
+};
+
+const readTokenRows = (z: unknown): Bands["tokens"] | null | undefined => {
+  const given = isObject(z) ? orNull(z.token_bands) : null;
+  if (given === null) return undefined;
+  const entries = isObject(given) ? Object.entries(given) : [];
+  const rows = entries.map(readTokenRow).filter((row) => row !== undefined);
+  const isValid = entries.length > 0 && rows.length === entries.length;
+  return isValid ? rows.sort((x, y) => x[0] - y[0]) : null;
+};
+
 export const readBands = (
   zones: string | null,
 ): { bands: Bands; notices: string[]; root: Json } => {
@@ -67,50 +103,13 @@ export const readBands = (
   const parsed = parse(zones);
   if (!parsed.ok) return { bands: defaultBands(), notices: ["percent", "token_bands"], root: {} };
   const z = normalize(parsed.value);
-  const bands: Bands = defaultBands();
+  const percents = readPercents(z);
+  const tokens = readTokenRows(z);
   const notices: string[] = [];
-  const l = isObject(z) ? orNull(z.light_max_used_percentage) : null;
-  const m = isObject(z) ? orNull(z.moderate_max_used_percentage) : null;
-  if (isNumber(l) && isNumber(m) && l > 0 && l < m && m <= 100) {
-    bands.light = l;
-    bands.moderate = m;
-  } else if (
-    !(
-      isObject(z) &&
-      l === null &&
-      m === null &&
-      Object.keys(z).every((k) => KNOWN_KEYS.includes(k))
-    )
-  ) {
-    notices.push("percent");
-  }
-  const tb = isObject(z) ? orNull(z.token_bands) : null;
-  if (tb !== null) {
-    const entries = isObject(tb) ? Object.entries(tb) : [];
-    const valid =
-      entries.length > 0 &&
-      entries.every(([key, v]) => {
-        if (!/^[0-9]+$/.test(key) || !isObject(v)) return false;
-        const lt = orNull(v.light_max_tokens);
-        const mt = orNull(v.moderate_max_tokens);
-        return isNumber(lt) && isNumber(mt) && lt > 0 && lt < mt && mt <= Number(key);
-      });
-    if (valid) {
-      bands.tokens = entries
-        .map(
-          ([key, v]) =>
-            [
-              Number(key),
-              (v as Json).light_max_tokens as number,
-              (v as Json).moderate_max_tokens as number,
-            ] as [number, number, number],
-        )
-        .sort((x, y) => x[0] - y[0]);
-    } else {
-      notices.push("token_bands");
-    }
-  }
-  return { bands, notices, root: isObject(z) ? z : {} };
+  if (percents === null) notices.push("percent");
+  if (tokens === null) notices.push("token_bands");
+  const bands = { ...defaultBands(), ...percents };
+  return { bands: tokens ? { ...bands, tokens } : bands, notices, root: isObject(z) ? z : {} };
 };
 
 const versionAtLeast = (candidate: string, min: string) => {

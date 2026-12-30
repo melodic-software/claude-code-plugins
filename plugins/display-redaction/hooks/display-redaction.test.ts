@@ -415,6 +415,25 @@ test(
   },
 );
 
+test(
+  "an entry with an unopened bracket is reported, and the built-in and the valid patterns still mask",
+  { options: { extra_patterns: [")secret|", "ACME-\\d{4}"], mask_style: "text" } },
+  async ($, on) => {
+    const lines: string[] = [];
+    on("ui.log", (_$, e) => {
+      lines.push(e.text);
+      return { value: undefined };
+    });
+    on("command.register", () => ({ value: { command: "display-redaction" } }));
+    on("session.start", (_$, e) => ({ cwd: e.cwd }));
+    const seen = capture(on, "AssistantMessage");
+    await startSession($);
+    await renderReply($, { text: `${EMAIL} asks for ACME-1234.`, isFirstOfReply: false });
+    expect(lines).toEqual(["display-redaction: skipped 1 invalid extra_patterns entry"]);
+    expect(seen.props).toEqual({ text: `${M} asks for ${M}.`, isFirstOfReply: false });
+  },
+);
+
 const twoOptions = (question: string, header: string, [first, second]: [string, string]) => ({
   question,
   header,

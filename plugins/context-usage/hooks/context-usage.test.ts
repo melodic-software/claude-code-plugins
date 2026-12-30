@@ -85,6 +85,21 @@ type World = {
   surfacesFail?: boolean
 }
 
+const figuresOf = (w: World) => {
+  if (w.percent === undefined) return {}
+  const basis = Math.min(w.compactWindow ?? w.window, w.window)
+  const tokens = w.tokens ?? Math.round((w.percent * basis) / 100)
+  return { percent: w.upstreamPercent ?? Math.round((tokens * 100) / w.window), tokens }
+}
+
+const breakdownOf = (w: World) => ({
+  rawMaxTokens: w.compactWindow ?? w.window,
+  isAutoCompactEnabled: !w.autoCompactOff,
+  ...(w.threshold === undefined ? {} : { autoCompactThreshold: w.threshold }),
+  ...(w.autoCompactSource === undefined ? {} : { autocompactSource: w.autoCompactSource }),
+  apiUsage: w.percent === undefined ? null : { input_tokens: 5, output_tokens: w.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+})
+
 const world = (stub: Parameters<TestBody>[1], init: Partial<World> = {}, env: Record<string, string> = { HOME }, omit: string[] = []) => {
   const on = (event: string, ...rest: unknown[]) => (omit.includes(event) ? undefined : (stub as (event: string, ...rest: unknown[]) => unknown)(event, ...rest))
   const w: World = {
@@ -126,30 +141,8 @@ const world = (stub: Parameters<TestBody>[1], init: Partial<World> = {}, env: Re
   }
   mock.env(stub, env)
   on('session.usage', () => {
-    const known = w.percent !== undefined
-    const basis = w.compactWindow !== undefined && w.compactWindow < w.window ? w.compactWindow : w.window
-    const tokens = w.tokens ?? (known ? Math.round(((w.percent as number) * basis) / 100) : undefined)
-    return {
-      value: {
-        startedAt: 0,
-        rateLimits: [],
-        context: {
-          window: w.window,
-          ...(known ? { percent: w.upstreamPercent ?? Math.round(((tokens as number) * 100) / w.window), tokens } : {}),
-          ...(w.noBreakdown
-            ? {}
-            : {
-                breakdown: {
-                  rawMaxTokens: w.compactWindow ?? w.window,
-                  isAutoCompactEnabled: !w.autoCompactOff,
-                  ...(w.threshold === undefined ? {} : { autoCompactThreshold: w.threshold }),
-                  ...(w.autoCompactSource === undefined ? {} : { autocompactSource: w.autoCompactSource }),
-                  apiUsage: known ? { input_tokens: 5, output_tokens: w.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null,
-                },
-              }),
-        },
-      },
-    }
+    const breakdown = w.noBreakdown ? {} : { breakdown: breakdownOf(w) }
+    return { value: { startedAt: 0, rateLimits: [], context: { window: w.window, ...figuresOf(w), ...breakdown } } }
   })
   on('session.id', () => ({ value: w.sid }))
   on('session.version', () => ({ value: { version: w.version } }))

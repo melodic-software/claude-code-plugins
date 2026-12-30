@@ -26,33 +26,36 @@ function clock(epochSeconds) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function warmthParts(pc, color) {
+  if (pc.warm) {
+    let head = `${paint("32", "●", color)} warm`;
+    if (isNum(pc.expires_at)) head += ` until ${clock(pc.expires_at)}`;
+    if (typeof pc.ttl === "string") head += ` (${clean(pc.ttl)})`;
+    return [head];
+  }
+  const parts = [`${paint("31", "○", color)} cold`];
+  if (isNum(pc.recache_tokens_if_cold) && pc.recache_tokens_if_cold > 0) {
+    parts.push(`next message re-caches ~${formatTokens(pc.recache_tokens_if_cold)}`);
+  }
+  return parts;
+}
+
+function countParts(pc) {
+  const parts = isNum(pc.hit_ratio) ? [`hit ${Math.round(pc.hit_ratio * 100)}%`] : [];
+  if (isNum(pc.misses) && pc.misses > 0) {
+    const raw = pc.last_miss_cause?.causes;
+    const causes = Array.isArray(raw) ? raw.filter((c) => typeof c === "string").map(clean) : [];
+    parts.push(`misses ${pc.misses}${causes.length > 0 ? ` (last: ${causes.join(", ")})` : ""}`);
+  }
+  return parts;
+}
+
 function cacheLine(payload, color) {
   const pc = payload?.prompt_cache;
   if (!pc || typeof pc !== "object" || Array.isArray(pc)) return "";
   if (Object.is(pc.caching_observed, false)) return paint("2", "cache not reported", color);
   if (typeof pc.warm !== "boolean") return "";
-
-  const parts = [];
-  if (pc.warm) {
-    let head = `${paint("32", "●", color)} warm`;
-    if (isNum(pc.expires_at)) head += ` until ${clock(pc.expires_at)}`;
-    if (typeof pc.ttl === "string") head += ` (${clean(pc.ttl)})`;
-    parts.push(head);
-  } else {
-    parts.push(`${paint("31", "○", color)} cold`);
-    if (isNum(pc.recache_tokens_if_cold) && pc.recache_tokens_if_cold > 0) {
-      parts.push(`next message re-caches ~${formatTokens(pc.recache_tokens_if_cold)}`);
-    }
-  }
-  if (isNum(pc.hit_ratio)) parts.push(`hit ${Math.round(pc.hit_ratio * 100)}%`);
-  if (isNum(pc.misses) && pc.misses > 0) {
-    let miss = `misses ${pc.misses}`;
-    const raw = pc.last_miss_cause?.causes;
-    const causes = Array.isArray(raw) ? raw.filter((c) => typeof c === "string").map(clean) : [];
-    if (causes.length > 0) miss += ` (last: ${causes.join(", ")})`;
-    parts.push(miss);
-  }
-  return `cache ${parts.join(" · ")}`;
+  return `cache ${[...warmthParts(pc, color), ...countParts(pc)].join(" · ")}`;
 }
 
 function wire(settingsText) {
@@ -79,39 +82,42 @@ async function readStdin() {
   return input;
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const input = await readStdin();
-
-  if (args[0] === "--wire") {
-    const out = wire(input);
-    if (out.error) {
-      process.stderr.write(`${out.error}\n`);
-      process.exitCode = 1;
-      return;
-    }
-    if (out.note) process.stderr.write(`${out.note}\n`);
-    process.stdout.write(`${JSON.stringify({ statusLine: out.statusLine }, null, 2)}\n`);
+function printWired(input) {
+  const out = wire(input);
+  if (out.error) {
+    process.stderr.write(`${out.error}\n`);
+    process.exitCode = 1;
     return;
   }
+  if (out.note) process.stderr.write(`${out.note}\n`);
+  process.stdout.write(`${JSON.stringify({ statusLine: out.statusLine }, null, 2)}\n`);
+}
 
-  if (args[0] === "--after" && typeof args[1] === "string") {
-    const opts = { input, stdio: ["pipe", "pipe", "inherit"] };
-    const shells = [
-      ["bash", ["-c", args[1]]],
-      ["sh", ["-c", args[1]]],
-    ];
-    if (process.platform === "win32")
-      shells.push(["powershell.exe", ["-NoProfile", "-Command", args[1]]]);
-    let run;
-    for (const [bin, argv] of shells) {
-      run = spawnSync(bin, argv, opts);
-      if (run.error?.code !== "ENOENT") break;
-    }
-    if (run.error) process.stderr.write(`cache-line: ${run.error.message}\n`);
-    const prior = run.stdout ? run.stdout.toString() : "";
-    if (prior) process.stdout.write(prior.endsWith("\n") ? prior : `${prior}\n`);
+function printPriorLine(command, input) {
+  const shells = [
+    ["bash", ["-c", command]],
+    ["sh", ["-c", command]],
+  ];
+  if (process.platform === "win32")
+    shells.push(["powershell.exe", ["-NoProfile", "-Command", command]]);
+  let run;
+  for (const [bin, argv] of shells) {
+    run = spawnSync(bin, argv, { input, stdio: ["pipe", "pipe", "inherit"] });
+    if (run.error?.code !== "ENOENT") break;
   }
+  if (run.error) process.stderr.write(`cache-line: ${run.error.message}\n`);
+  const prior = run.stdout ? run.stdout.toString() : "";
+  if (prior) process.stdout.write(prior.endsWith("\n") ? prior : `${prior}\n`);
+}
+
+async function main() {
+  const [flag, command] = process.argv.slice(2);
+  const input = await readStdin();
+  if (flag === "--wire") {
+    printWired(input);
+    return;
+  }
+  if (flag === "--after" && typeof command === "string") printPriorLine(command, input);
 
   let payload;
   try {

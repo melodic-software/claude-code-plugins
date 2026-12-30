@@ -30,61 +30,80 @@ const isAllowed = (match: string, offset: number, text: string): boolean =>
 type Group = { quantified: boolean; alternates: boolean };
 type Quantifier = { range: number; length: number; repeats: boolean };
 
-const backtrackCost = (source: string): number => {
-  const groups: Group[] = [{ quantified: false, alternates: false }];
-  let cost = 1;
-  let inClass = false;
-  const quantifierAt = (i: number): Quantifier | undefined => {
-    const c = source[i];
-    let q: Quantifier | undefined;
-    if (c === "*" || c === "+") q = { range: WINDOW, length: 1, repeats: true };
-    else if (c === "?") q = { range: 2, length: 1, repeats: false };
-    else if (c === "{") {
-      const m = QUANTIFIER_BRACE.exec(source.slice(i));
-      if (!m) return undefined;
-      const min = Number(m[1]);
-      const max = m[2] === undefined ? min : m[3] === "" ? Number.POSITIVE_INFINITY : Number(m[3]);
-      q = { range: Math.min(max - min + 1, WINDOW), length: m[0].length, repeats: true };
-    }
-    if (q && source[i + q.length] === "?") q.length++;
-    return q;
-  };
-  for (let i = 0; i < source.length; i++) {
-    const c = source[i];
-    const top = groups[groups.length - 1] as Group;
-    if (c === "\\") {
-      if (!inClass && /[1-9k]/.test(source[i + 1] ?? "")) return Number.POSITIVE_INFINITY;
-      i++;
-    } else if (inClass) {
-      if (c === "]") inClass = false;
-    } else if (c === "[") {
-      inClass = true;
-    } else if (c === "(") {
-      groups.push({ quantified: false, alternates: false });
-      if (source[i + 1] === "?") i++;
-    } else if (c === ")") {
-      const inner = groups.pop() ?? { quantified: false, alternates: false };
-      const q = quantifierAt(i + 1);
-      if (q?.repeats && (inner.quantified || inner.alternates)) return Number.POSITIVE_INFINITY;
-      const parent = groups[groups.length - 1] ?? top;
-      parent.quantified ||= inner.quantified || q !== undefined;
-      parent.alternates ||= inner.alternates;
-      if (q) {
-        cost *= q.range;
-        i += q.length;
-      }
-    } else if (c === "|") {
-      top.alternates = true;
-    } else {
-      const q = quantifierAt(i);
-      if (q) {
-        top.quantified = true;
-        cost *= q.range;
-        i += q.length - 1;
-      }
-    }
+const quantifierAt = (source: string, i: number): Quantifier | undefined => {
+  const c = source[i];
+  let q: Quantifier | undefined;
+  if (c === "*" || c === "+") q = { range: WINDOW, length: 1, repeats: true };
+  else if (c === "?") q = { range: 2, length: 1, repeats: false };
+  else if (c === "{") q = braceQuantifier(source.slice(i));
+  if (q && source[i + q.length] === "?") q.length++;
+  return q;
+};
+
+const braceQuantifier = (rest: string): Quantifier | undefined => {
+  const m = QUANTIFIER_BRACE.exec(rest);
+  if (!m) return undefined;
+  const min = Number(m[1]);
+  const max = m[2] === undefined ? min : Number(m[3] || Number.POSITIVE_INFINITY);
+  return { range: Math.min(max - min + 1, WINDOW), length: m[0].length, repeats: true };
+};
+
+const classEnd = (source: string, start: number): number => {
+  for (let i = start + 1; i < source.length; i++) {
+    if (source[i] === "\\") i++;
+    else if (source[i] === "]") return i;
   }
-  return cost;
+  return source.length;
+};
+
+type Scan = { groups: Group[]; cost: number };
+
+const topOf = ({ groups }: Scan): Group => groups[groups.length - 1] as Group;
+
+const closeGroup = (scan: Scan, q: Quantifier | undefined): boolean => {
+  const inner = topOf(scan);
+  if (scan.groups.length === 1 || (q?.repeats && (inner.quantified || inner.alternates)))
+    return false;
+  scan.groups.pop();
+  const parent = topOf(scan);
+  parent.quantified ||= inner.quantified || q !== undefined;
+  parent.alternates ||= inner.alternates;
+  scan.cost *= q?.range ?? 1;
+  return true;
+};
+
+// Invariant: gives the last position it has read, or undefined where the pattern is refused.
+const readAt = (scan: Scan, source: string, i: number): number | undefined => {
+  const c = source[i];
+  if (c === "\\") return /[1-9k]/.test(source[i + 1] ?? "") ? undefined : i + 1;
+  if (c === "[") return classEnd(source, i);
+  if (c === "(") {
+    scan.groups.push({ quantified: false, alternates: false });
+    return source[i + 1] === "?" ? i + 1 : i;
+  }
+  if (c === ")") {
+    const q = quantifierAt(source, i + 1);
+    return closeGroup(scan, q) ? i + (q?.length ?? 0) : undefined;
+  }
+  if (c === "|") {
+    topOf(scan).alternates = true;
+    return i;
+  }
+  const q = quantifierAt(source, i);
+  if (q === undefined) return i;
+  topOf(scan).quantified = true;
+  scan.cost *= q.range;
+  return i + q.length - 1;
+};
+
+const backtrackCost = (source: string): number => {
+  const scan: Scan = { groups: [{ quantified: false, alternates: false }], cost: 1 };
+  for (let i = 0; i < source.length; i++) {
+    const last = readAt(scan, source, i);
+    if (last === undefined) return Number.POSITIVE_INFINITY;
+    i = last;
+  }
+  return scan.cost;
 };
 
 const compileExtra = (source: string): RegExp | undefined => {
@@ -164,32 +183,42 @@ function findRanges(text: string, patterns: readonly RegExp[]): Range[] {
   return merged;
 }
 
+type Escapes = { all: readonly Range[]; from: number };
+
+// Why: the escape sequences inside a match stay, so that the colors of the text around it stay too.
+function maskRange(text: string, [start, end]: Range, escapes: Escapes, mask: string): string {
+  let out = "";
+  let isMasked = false;
+  let at = start;
+  const maskTo = (to: number): void => {
+    if (to > at && !isMasked) {
+      out += mask;
+      isMasked = true;
+    }
+  };
+  for (let k = escapes.from; k < escapes.all.length; k++) {
+    const [escStart, escEnd] = escapes.all[k] as Range;
+    if (escStart >= end) break;
+    const from = Math.max(escStart, start);
+    maskTo(from);
+    at = Math.min(escEnd, end);
+    out += text.slice(from, at);
+  }
+  maskTo(end);
+  return out;
+}
+
 export function maskText(text: string, patterns: readonly RegExp[], mask: string): string {
   const ranges = findRanges(text, patterns);
   if (ranges.length === 0) return text;
-  const escapes = [...text.matchAll(ANSI)].map((m): Range => [m.index, m.index + m[0].length]);
+  const all = [...text.matchAll(ANSI)].map((m): Range => [m.index, m.index + m[0].length]);
   let out = "";
   let at = 0;
-  let j = 0;
-  for (const [start, end] of ranges) {
-    out += text.slice(at, start);
-    let masked = false;
-    let i = start;
-    while (j < escapes.length && (escapes[j] as Range)[1] <= start) j++;
-    for (let k = j; k < escapes.length; k++) {
-      const [escStart, escEnd] = escapes[k] as Range;
-      if (escStart >= end) break;
-      const s = Math.max(escStart, start);
-      const e = Math.min(escEnd, end);
-      if (s > i && !masked) {
-        out += mask;
-        masked = true;
-      }
-      out += text.slice(s, e);
-      i = e;
-    }
-    if (i < end && !masked) out += mask;
-    at = end;
+  let from = 0;
+  for (const range of ranges) {
+    while (from < all.length && (all[from] as Range)[1] <= range[0]) from++;
+    out += text.slice(at, range[0]) + maskRange(text, range, { all, from }, mask);
+    at = range[1];
   }
   return out + text.slice(at);
 }
@@ -215,6 +244,13 @@ export function splitMatches(
 const FENCE = /^ {0,3}(```|~~~)/;
 const BLANK = /^[ \t]*$/;
 
+const fenceAfter = (fence: string | undefined, line: string): string | undefined => {
+  const marker = FENCE.exec(line)?.[1];
+  if (marker === undefined) return fence;
+  if (fence === undefined) return marker;
+  return fence === marker ? undefined : fence;
+};
+
 function blockSpans(text: string): Range[] {
   const out: Range[] = [];
   let start = -1;
@@ -226,9 +262,7 @@ function blockSpans(text: string): Range[] {
       if (start >= 0) out.push([start, end]);
       start = -1;
     } else {
-      const marker = FENCE.exec(line)?.[1];
-      if (marker !== undefined)
-        fence = fence === undefined ? marker : fence === marker ? undefined : fence;
+      fence = fenceAfter(fence, line);
       if (start < 0) start = at;
       end = at + line.length;
     }
