@@ -28,8 +28,8 @@ export function gifWalk(b) {
     while (j < b.length && b[j]) j += b[j] + 1;
     return j + 1;
   };
-  let i = 13 + table(b[10]),
-    frames = 0;
+  let i = 13 + table(b[10]);
+  let frames = 0;
   const parts = [b.subarray(0, i)];
   while (i < b.length) {
     const at = i;
@@ -72,20 +72,20 @@ export function gifToggle(b, img, src, still) {
 }
 
 export function sha256() {
-  const K = [],
-    H = [],
-    isC = {};
+  const K = [];
+  const H = [];
+  const isC = {};
   for (let c = 2, n = 0; n < 64; c++)
     if (!isC[c]) {
       for (let i = 0; i < 313; i += c) isC[i] = c;
       if (n < 8) H[n] = (Math.pow(c, 0.5) * 4294967296) | 0;
       K[n++] = (Math.pow(c, 1 / 3) * 4294967296) | 0;
     }
-  const h = Int32Array.from(H),
-    w = new Int32Array(64),
-    buf = new Uint8Array(64);
-  let fill = 0,
-    total = 0;
+  const h = Int32Array.from(H);
+  const w = new Int32Array(64);
+  const buf = new Uint8Array(64);
+  let fill = 0;
+  let total = 0;
   const rot = (x, n) => (x >>> n) | (x << (32 - n));
   const block = (b, o) => {
     for (let j = 0; j < 16; j++)
@@ -95,8 +95,8 @@ export function sha256() {
         (b[o + 4 * j + 2] << 8) |
         b[o + 4 * j + 3];
     for (let j = 16; j < 64; j++) {
-      const a = w[j - 15],
-        c = w[j - 2];
+      const a = w[j - 15];
+      const c = w[j - 2];
       w[j] =
         (w[j - 16] +
           (rot(a, 7) ^ rot(a, 18) ^ (a >>> 3)) +
@@ -148,8 +148,8 @@ export function sha256() {
       }
     },
     hex() {
-      const bitsHi = Math.floor(total / 0x20000000),
-        bitsLo = (total * 8) >>> 0;
+      const bitsHi = Math.floor(total / 0x20000000);
+      const bitsLo = (total * 8) >>> 0;
       const pad = new Uint8Array((fill < 56 ? 56 : 120) - fill + 8);
       pad[0] = 0x80;
       const dv = new DataView(pad.buffer);
@@ -175,10 +175,10 @@ export async function pieceSha(buf) {
 }
 
 async function scaledCanvas(file, edge, square = false) {
-  const bmp = await createImageBitmap(file),
-    side = Math.min(bmp.width, bmp.height);
-  const [sw, sh] = square ? [side, side] : [bmp.width, bmp.height],
-    k = Math.min(1, edge / Math.max(sw, sh));
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  const [sw, sh] = square ? [side, side] : [bmp.width, bmp.height];
+  const k = Math.min(1, edge / Math.max(sw, sh));
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(sw * k));
   c.height = Math.max(1, Math.round(sh * k));
@@ -217,8 +217,8 @@ export async function shrinkShot(file, edge = 1600, max = SHOWN_MAX, square = fa
     ["image/jpeg", 0.45],
     ["image/jpeg", 0.3],
   ]) {
-    const url = c.toDataURL(type, q),
-      head = `data:${type};base64,`;
+    const url = c.toDataURL(type, q);
+    const head = `data:${type};base64,`;
     if (url.startsWith(head) && ((url.length - head.length) * 3) / 4 <= max)
       return { url, w: c.width, h: c.height };
   }

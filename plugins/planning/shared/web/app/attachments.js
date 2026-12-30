@@ -79,8 +79,8 @@ export function initAttachments(ctx) {
   };
 
   function attNode(a, open, { removable = false, approvable = false } = {}) {
-    const li = E("li", "vf-ref"),
-      asset = attAsset(a);
+    const li = E("li", "vf-ref");
+    const asset = attAsset(a);
     const diagram = a.kind === "diagram";
     li.dataset.kind = asset
       ? diagram
@@ -97,9 +97,9 @@ export function initAttachments(ctx) {
       li.append(b);
     };
     if (asset) {
-      const thumb = E("span", "vf-ref-thumb"),
-        img = E("img"),
-        mark = E("span", "vf-confirm-mark");
+      const thumb = E("span", "vf-ref-thumb");
+      const img = E("img");
+      const mark = E("span", "vf-confirm-mark");
       img.src = assetUrl(asset);
       img.alt = diagram ? a.alt || "" : "";
       img.loading = "lazy";
@@ -114,9 +114,9 @@ export function initAttachments(ctx) {
           : `View larger: ${attTitle(a)}${a.rect ? ", with a marked area" : ""}`,
       );
     } else if (a.kind === "file" && (fileOf(a)?.image || picWaits(a))) {
-      const f = fileOf(a),
-        thumb = E("span", "vf-ref-thumb"),
-        img = E("img");
+      const f = fileOf(a);
+      const thumb = E("span", "vf-ref-thumb");
+      const img = E("img");
       img.alt = "";
       thumb.append(img);
       li.dataset.kind = "image";
@@ -136,8 +136,8 @@ export function initAttachments(ctx) {
         if (removable && (Core.me.isOwner || isMyUpload(a.upload)))
           li.append(removeBtn(a.upload, f.file));
       } else {
-        const box = E("div", "vf-ref-img vf-uppic vf-uppic-wait"),
-          local = localPics.get(a.upload) || "";
+        const box = E("div", "vf-ref-img vf-uppic vf-uppic-wait");
+        const local = localPics.get(a.upload) || "";
         if (local) img.src = local;
         else img.hidden = true;
         thumb.append(
@@ -151,9 +151,9 @@ export function initAttachments(ctx) {
         li.append(box);
       }
     } else if (a.kind === "file" || a.kind === "image") {
-      const f = fileOf(a),
-        box = E("div", "vf-ref-file"),
-        t = E("span", "vf-ref-lt");
+      const f = fileOf(a);
+      const box = E("div", "vf-ref-file");
+      const t = E("span", "vf-ref-lt");
       t.append(
         icon(a.kind === "image" ? "image" : "file"),
         E("span", "vf-ref-title", f?.file || (a.kind === "image" ? "A picture" : "A file")),
@@ -175,9 +175,9 @@ export function initAttachments(ctx) {
       box.dataset.stat = f?.status || "gone";
       li.append(box);
     } else if (a.kind === "quote") {
-      const box = E("div", "vf-ref-quote"),
-        bq = E("blockquote", "vf-ref-qt", a.text),
-        foot = E("div", "vf-ref-foot");
+      const box = E("div", "vf-ref-quote");
+      const bq = E("blockquote", "vf-ref-qt", a.text);
+      const foot = E("div", "vf-ref-foot");
       const url = httpUrl(a.url || "");
       const src = url ? E("a", "vf-ref-src vf-link", a.source) : E("span", "vf-ref-src", a.source);
       if (url) newTab(src, url);
@@ -243,8 +243,8 @@ export function initAttachments(ctx) {
   }
   function renderRefs(q) {
     const { refBox, refAdd, refList, refHead } = ctx.dom;
-    const refs = q.references || [],
-      owner = Core.me.isOwner;
+    const refs = q.references || [];
+    const owner = Core.me.isOwner;
     refBox.hidden = !refs.length && !owner;
     refAdd.hidden = !owner || refs.length >= 8;
     refList.hidden = !refs.length;
@@ -362,10 +362,10 @@ export function initAttachments(ctx) {
     adFirst()?.focus();
   }
   function paintAttach() {
-    const ok = attKinds(AD.ref),
-      k = AD.kind,
-      owner = Core.me.isOwner,
-      trusted = owner || Core.me.isTrusted;
+    const ok = attKinds(AD.ref);
+    const k = AD.kind;
+    const owner = Core.me.isOwner;
+    const trusted = owner || Core.me.isTrusted;
     adTitle.textContent = AD.ref ? "Add a reference" : AD.title || "Attach a file";
     for (const [kk, b] of Object.entries(adKinds)) {
       b.hidden = !ok[kk];
@@ -390,8 +390,8 @@ export function initAttachments(ctx) {
     adMineHead.hidden = adMine.hidden = !mine.length;
     adMine.replaceChildren(
       ...mine.map((u) => {
-        const li = E("li", "vf-ref"),
-          b = btn("vf-btn vf-btn-ghost vf-btn-sm vf-attpick");
+        const li = E("li", "vf-ref");
+        const b = btn("vf-btn vf-btn-ghost vf-btn-sm vf-attpick");
         b.append(
           icon("file"),
           E("span", "vf-ref-title", u.file),
@@ -414,21 +414,21 @@ export function initAttachments(ctx) {
   }
   adForm.onsubmit = async (e) => {
     e.preventDefault();
-    const k = AD.kind,
-      bad = (error, field) => ({ error, field });
+    const k = AD.kind;
+    const bad = (error, field) => ({ error, field });
     adErr.textContent = "";
     adOk.disabled = true;
     try {
       let att;
       if (k === "link") {
-        const url = httpUrl(adUrl.value.trim()),
-          title = adLTitle.value.trim();
+        const url = httpUrl(adUrl.value.trim());
+        const title = adLTitle.value.trim();
         if (!url) throw bad("Enter a link that starts with http:// or https://.", adUrl);
         att = { kind: "link", url, ...(title ? { title } : {}) };
       } else if (k === "quote") {
-        const text = adQText.value.trim(),
-          source = adQSrc.value.trim(),
-          u = adQUrl.value.trim();
+        const text = adQText.value.trim();
+        const source = adQSrc.value.trim();
+        const u = adQUrl.value.trim();
         if (!text) throw bad("Enter the quoted words.", adQText);
         if (!source) throw bad("Say where the quote comes from.", adQSrc);
         if (u && !httpUrl(u))
@@ -482,8 +482,8 @@ export function initAttachments(ctx) {
     };
     slot.put = (l) => putFor(ui.cur, l);
     slot.sent = (ex) => {
-      const ids = ex?.attachments || [],
-        q = ex?.from?.qid;
+      const ids = ex?.attachments || [];
+      const q = ex?.from?.qid;
       store.setFor(
         q,
         store.getFor(q).filter((a) => !ids.includes(a.upload)),
@@ -512,7 +512,7 @@ export function initAttachments(ctx) {
         );
         if (!pics.length || !st().uploads || field.disabled || field.readOnly || !enabled()) return;
         e.preventDefault();
-        (async () => {
+        void (async () => {
           for (const f of pics) await pastePic(slot, f);
         })();
       });
@@ -520,8 +520,8 @@ export function initAttachments(ctx) {
   }
   async function pastePic(slot, file) {
     if (slot.get().length >= 4) return flash("Four files at most go with one post.");
-    const here = slot.here(),
-      qid = slot.qid();
+    const here = slot.here();
+    const qid = slot.qid();
     try {
       const named = new File(
         [file],
@@ -535,9 +535,9 @@ export function initAttachments(ctx) {
     }
   }
   function attWaits(slot) {
-    const list = slot.get(),
-      stat = (a) => fileOf(a)?.status,
-      name = (a) => fileOf(a)?.file || "A file";
+    const list = slot.get();
+    const stat = (a) => fileOf(a)?.status;
+    const name = (a) => fileOf(a)?.file || "A file";
     const gone = list.filter((a) => a.upload && !LIVE_UPLOAD.includes(stat(a)));
     if (gone.length) {
       slot.put(list.filter((a) => !gone.includes(a)));
@@ -552,8 +552,8 @@ export function initAttachments(ctx) {
     return !!waiting;
   }
   function paintSlot(slot, ro = false) {
-    const list = slot.get(),
-      full = list.length >= 4;
+    const list = slot.get();
+    const full = list.length >= 4;
     slot.btn.hidden = ro || !Object.values(attKinds(false)).some(Boolean);
     slot.btn.setAttribute("aria-disabled", String(full));
     slot.btn.title = full ? "Four attachments at most" : "Attach";
@@ -571,8 +571,8 @@ export function initAttachments(ctx) {
           l.splice(i, 1);
           slot.put(l);
           (slot.chips.querySelector(".vf-ref-x") || slot.btn).focus();
-          const mine = (Core.state.myUploads || []).find((u) => u.id === a.upload),
-            st2 = mine?.status;
+          const mine = (Core.state.myUploads || []).find((u) => u.id === a.upload);
+          const st2 = mine?.status;
           if (a.pasted && mine && !mine.carried && LIVE_UPLOAD.includes(st2)) {
             Core.uploadAct(a.upload, st2 === "done" ? "remove" : "withdraw", true)
               .then(() => forget(a.upload))

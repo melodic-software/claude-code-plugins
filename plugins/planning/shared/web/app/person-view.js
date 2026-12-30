@@ -6,13 +6,13 @@ export function initPersonView(ctx) {
   const personPop = dialogEl("vf-pop vf-panel vf-personpop", { labelledby: "vf-personpop-h" });
   personPop.dataset.kind = "panel";
   personPop.dataset.phone = "sheet";
-  const ppvHead = E("div", "vf-pp-head"),
-    ppvH = E("h2", "vf-pop-title");
+  const ppvHead = E("div", "vf-pp-head");
+  const ppvH = E("h2", "vf-pop-title");
   ppvH.id = "vf-personpop-h";
   const ppvClose = ibtn("vf-tbtn vf-icon-btn vf-popx", "x", "Close the person view");
   ppvHead.append(ppvH, ppvClose);
-  const ppvActs = ctx.fn.personActs(() => ui.personView),
-    ppvRow = E("div", "vf-acts vf-ppv-acts");
+  const ppvActs = ctx.fn.personActs(() => ui.personView);
+  const ppvRow = E("div", "vf-acts vf-ppv-acts");
   ppvRow.append(ppvActs.lead, ppvActs.trust, ppvActs.remove);
   const ppvBody = E("div", "vf-pscroll vf-ppv-body");
   personPop.append(ppvHead, ppvRow, ppvBody);
@@ -25,24 +25,24 @@ export function initPersonView(ctx) {
   }
 
   function fillPersonView() {
-    const S = Core.state,
-      pid = ui.personView;
+    const S = Core.state;
+    const pid = ui.personView;
     if (!pid) return;
-    const name = nameOf(pid),
-      gone = (S.removed || []).includes(pid);
+    const name = nameOf(pid);
+    const gone = (S.removed || []).includes(pid);
     ppvH.textContent = `${disp(name)}: everything they did`;
     ctx.fn.paintPersonActs(ppvActs, pid, "view");
     ppvRow.hidden = pid === "host" || isMe(pid);
-    const answers = [],
-      votes = [];
+    const answers = [];
+    const votes = [];
     for (const q of S.questions) {
       for (const a of Core.answersFor(q.id)) {
         if (a.cid === pid && !a.claude && !a.option) answers.push([q, a]);
         else if ((a.votes || []).includes(pid)) votes.push([q, a]);
       }
     }
-    const reqs = (S.requests || []).filter((r) => r.cid === pid),
-      msgs = S.chat.filter((m) => m.cid === pid);
+    const reqs = (S.requests || []).filter((r) => r.cid === pid);
+    const msgs = S.chat.filter((m) => m.cid === pid);
     const cleared = (S.cleared || []).filter((t) => t.cid === pid);
     const sig = JSON.stringify([
       name,
@@ -67,8 +67,8 @@ export function initPersonView(ctx) {
     if (ppvBody._sig === sig) return;
     ppvBody._sig = sig;
     const section = (title, rows, empty) => {
-      const s = E("section", "vf-ppv-sec"),
-        ul = E("ul", "vf-ppv-list");
+      const s = E("section", "vf-ppv-sec");
+      const ul = E("ul", "vf-ppv-list");
       s.append(E("h3", "vf-pop-sub", `${title} (${rows.length})`));
       if (rows.length) {
         ul.append(...rows);
@@ -77,8 +77,8 @@ export function initPersonView(ctx) {
       return s;
     };
     const row = (head, text, ...acts) => {
-      const li = E("li", "vf-ppv-item"),
-        top2 = E("div", "vf-ppv-head");
+      const li = E("li", "vf-ppv-item");
+      const top2 = E("div", "vf-ppv-head");
       top2.append(E("span", "vf-ppv-q", head));
       li.append(top2, E("p", "vf-ppv-t", text));
       if (acts.length) {
@@ -123,9 +123,9 @@ export function initPersonView(ctx) {
     const clearedRows = cleared.map((t) => {
       const show = btn("vf-btn vf-btn-ghost vf-btn-sm", "Show what it said");
       show.setAttribute("aria-label", `Show what ${disp(name)}'s cleared answer on ${t.qid} said`);
-      const li = row(`${t.qid}, cleared ${since(t.ts)}${t.hidden ? " (hidden)" : ""}`, "", show),
-        out = li.querySelector(".vf-ppv-t"),
-        ol = E("ol", "vf-history");
+      const li = row(`${t.qid}, cleared ${since(t.ts)}${t.hidden ? " (hidden)" : ""}`, "", show);
+      const out = li.querySelector(".vf-ppv-t");
+      const ol = E("ol", "vf-history");
       li.append(ol);
       show.onclick = () =>
         Core.cardHistory(t.qid, t.ref)

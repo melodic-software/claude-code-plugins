@@ -53,8 +53,8 @@ export function initFocusView(ctx) {
   const banner = E("div", "vf-banner");
   banner.setAttribute("role", "status");
   banner.hidden = true;
-  const bannerTxt = E("span", "vf-banner-txt"),
-    bannerAct = btn("vf-btn vf-btn-ghost vf-btn-sm");
+  const bannerTxt = E("span", "vf-banner-txt");
+  const bannerAct = btn("vf-btn vf-btn-ghost vf-btn-sm");
   banner.append(icon("alert"), bannerTxt, bannerAct);
 
   const bar = E("div", "vf-bar");
@@ -131,10 +131,10 @@ export function initFocusView(ctx) {
   const focusV = E("div", "vf-focus");
   const scroll = E("div", "vf-scroll");
   const qMeta = E("div", "vf-qmeta");
-  const qPos = E("span"),
-    qFrom = E("span", "vf-qfrom"),
-    qSug = E("span", "vf-chip vf-chip-brass"),
-    qDeps = E("span", "vf-chip vf-chip-quiet");
+  const qPos = E("span");
+  const qFrom = E("span", "vf-qfrom");
+  const qSug = E("span", "vf-chip vf-chip-brass");
+  const qDeps = E("span", "vf-chip vf-chip-quiet");
   const qHost = E("span", "vf-chip vf-chip-quiet");
   const qPurpose = E("span", "vf-chip vf-chip-quiet vf-purpose");
   const purposeSel = selWrap(
@@ -158,8 +158,8 @@ export function initFocusView(ctx) {
   forBox.hidden = true;
   forBox.id = "vf-forbox";
   forBtn.setAttribute("aria-controls", forBox.id);
-  const forLegend = E("legend", null, "Who must answer (no one ticked asks everyone)"),
-    forList = E("div", "vf-forlist");
+  const forLegend = E("legend", null, "Who must answer (no one ticked asks everyone)");
+  const forList = E("div", "vf-forlist");
   forBox.append(forLegend, forList);
   forBtn.onclick = () => {
     ui.forOpen = ui.forOpen === ui.cur ? "" : ui.cur;
@@ -173,8 +173,8 @@ export function initFocusView(ctx) {
   qPrev.onclick = () => ctx.fn.step(-1);
   qNext.onclick = () => ctx.fn.step(1);
   qNav.append(qPrev, qNext);
-  const qOnIt = E("span", "vf-qonit"),
-    qOnItAv = E("span", "vf-avrow");
+  const qOnIt = E("span", "vf-qonit");
+  const qOnItAv = E("span", "vf-avrow");
   qOnIt.setAttribute("role", "img");
   qOnIt.append(qOnItAv);
   qMeta.append(qPos, qTools, qFrom, qDeps, qSug, qHost, qOnIt, ctx.readBtn, qNav);
@@ -191,8 +191,8 @@ export function initFocusView(ctx) {
   function fillLite(q, open) {
     qLite.hidden = !st().lightning;
     if (qLite.hidden) return;
-    const L = QuestionShape.lightning(q),
-      hide = L.status === "rec" && claudeHidden(q.id);
+    const L = QuestionShape.lightning(q);
+    const hide = L.status === "rec" && claudeHidden(q.id);
     const sig = JSON.stringify([q.id, open, hide, L]);
     if (qLite._sig === sig) return;
     qLite._sig = sig;
@@ -285,20 +285,20 @@ export function initFocusView(ctx) {
   const qPicBox = E("section", "vf-refs vf-qpics");
   qPicBox.setAttribute("aria-label", "Pictures on this question");
   qPicBox.hidden = true;
-  const qPicHead = E("div", "vf-refs-head"),
-    qPicList = E("ul", "vf-reflist vf-attlist");
+  const qPicHead = E("div", "vf-refs-head");
+  const qPicList = E("ul", "vf-reflist vf-attlist");
   qPicHead.append(E("h2", "vf-h2", "Pictures"));
   qPicBox.append(qPicHead, qPicList);
 
-  const qHist = E("details", "vf-qhist"),
-    qHistList = E("ol", "vf-history");
+  const qHist = E("details", "vf-qhist");
+  const qHistList = E("ol", "vf-history");
   qHistList.setAttribute("aria-label", "Decision history");
   qHist.append(E("summary", "vf-qhist-sum", "History"), qHistList);
   qHist.hidden = true;
   const onIt = E("div", "vf-onit");
-  const onItAv = E("span", "vf-avrow"),
-    onItTxt = E("span"),
-    onItDots = dots();
+  const onItAv = E("span", "vf-avrow");
+  const onItTxt = E("span");
+  const onItDots = dots();
   onIt.append(onItAv, onItTxt, onItDots);
 
   const advBar = E("p", "vf-advance");
@@ -314,8 +314,8 @@ export function initFocusView(ctx) {
   devNote.hidden = true;
 
   const passBox = E("div", "vf-passbox");
-  const passNote = E("p", "vf-passnote"),
-    passWho = E("p", "vf-passwho");
+  const passNote = E("p", "vf-passnote");
+  const passWho = E("p", "vf-passwho");
   const passBtn = btn("vf-btn vf-btn-ghost vf-btn-sm vf-passbtn", "Pass");
   passBtn.setAttribute("aria-expanded", "false");
   const passUndo = btn("vf-btn vf-btn-ghost vf-btn-sm vf-passundo", "Undo pass");
@@ -323,8 +323,8 @@ export function initFocusView(ctx) {
   passForm.hidden = true;
   passForm.id = "vf-passform";
   passBtn.setAttribute("aria-controls", passForm.id);
-  const passLbl = E("label", "vf-passlbl"),
-    passIn = E("input", "vf-input vf-pass-input");
+  const passLbl = E("label", "vf-passlbl");
+  const passIn = E("input", "vf-input vf-pass-input");
   passIn.id = "vf-pass-reason";
   passIn.maxLength = 200;
   passLbl.htmlFor = passIn.id;
@@ -353,8 +353,8 @@ export function initFocusView(ctx) {
   };
   passForm.onsubmit = (e) => {
     e.preventDefault();
-    const qid = ui.cur,
-      reason = passIn.value.trim();
+    const qid = ui.cur;
+    const reason = passIn.value.trim();
     if (!reason && askedOfMe(qid)) {
       passErr.textContent = "This question is asked of you: say why you pass.";
       passIn.focus();
@@ -384,8 +384,8 @@ export function initFocusView(ctx) {
   skip.href = "#vf-answer";
 
   function renderBanner(S, reshare) {
-    const me = Core.me,
-      inApp = Core.inApp();
+    const me = Core.me;
+    const inApp = Core.inApp();
     root.toggleAttribute("data-waiting", !!S.youWaiting);
     if (S.youWaiting && (ui.mode !== "focus" || (phone.matches && ui.tab !== "answer"))) {
       if (phone.matches) ctx.fn.setTab("answer");
@@ -471,8 +471,8 @@ export function initFocusView(ctx) {
             : "";
     barNav.hidden = ui.mode !== "focus";
     center.classList.toggle("vf-multi", roundNums.length > 1);
-    const T = tb(),
-      simple = simpleView();
+    const T = tb();
+    const simple = simpleView();
     seg.hidden = simple;
     viewOpts.hidden = mod;
     viewOpts.textContent = simple ? "View options" : "Fewer options";
@@ -505,8 +505,8 @@ export function initFocusView(ctx) {
   }
 
   function renderFocusQuestion(S, q, { mod, here, hereTxt, gone }) {
-    const me = Core.me,
-      lk = q && Core.lockOf(q.id);
+    const me = Core.me;
+    const lk = q && Core.lockOf(q.id);
     const { fmtBox, clSec, discSec, askBtn, tools, upStrip, ta } = ctx.dom;
     center.classList.toggle("vf-noq", !q);
     if (q) {
@@ -551,8 +551,8 @@ export function initFocusView(ctx) {
           people,
           (p) => p,
           (p) => {
-            const l = E("label"),
-              cb = E("input");
+            const l = E("label");
+            const cb = E("input");
             cb.type = "checkbox";
             cb.onchange = () => {
               const now = Core.askedOf(ui.cur).filter((x) => x !== p);
@@ -571,21 +571,21 @@ export function initFocusView(ctx) {
           },
         );
       }
-      const mineNow = myState(q.id),
-        myPass = Core.myPass(q.id),
-        canPass = !readOnly(q) && !lk,
-        other = otherAnswer(q.id);
+      const mineNow = myState(q.id);
+      const myPass = Core.myPass(q.id);
+      const canPass = !readOnly(q) && !lk;
+      const other = otherAnswer(q.id);
       passNote.textContent = myPass
         ? `You passed${myPass.reason ? `: ${myPass.reason}` : "."}`
-        : !canPass
-          ? ""
-          : mineNow === "soft"
+        : canPass
+          ? mineNow === "soft"
             ? q.purpose === "poll"
               ? `${disp(other.name)} answered. Pick if you have a view, or Pass.`
               : `${disp(other.name)} answered. 👍 if you agree, or Pass.`
             : mineNow === "open" && askedOfMe(q.id)
               ? "This question is asked of you."
-              : "";
+              : ""
+          : "";
       const passable = canPass && !myPass && mineNow !== "answered" && mineNow !== "took";
       passUndo.hidden = !canPass || !myPass;
       passForm.hidden = !passable || ui.passOpen !== q.id;
@@ -622,8 +622,8 @@ export function initFocusView(ctx) {
       const hist = me.isOwner ? S.decisions.filter((e) => e.qid === q.id) : [];
       qHist.hidden = !hist.length;
       ctx.fn.fillDecisions(qHistList, hist, false);
-      const others = Core.others(q.id),
-        typers = others.filter((p) => p.typing);
+      const others = Core.others(q.id);
+      const typers = others.filter((p) => p.typing);
       avStack(onItAv, others, 5);
       onItTxt.textContent = typers.length
         ? `${names(typers)} ${typers.length > 1 ? "are" : "is"} typing`

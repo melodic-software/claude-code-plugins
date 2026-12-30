@@ -83,9 +83,9 @@ export function initHeaderRail(ctx) {
   titleInput.maxLength = 80;
   titleInput.hidden = true;
   titleInput.setAttribute("aria-label", "Session title");
-  const titles = E("div", "vf-titles"),
-    titleRow = E("div", "vf-titlerow"),
-    goalRow = E("div", "vf-goalrow");
+  const titles = E("div", "vf-titles");
+  const titleRow = E("div", "vf-titlerow");
+  const goalRow = E("div", "vf-goalrow");
   const goalTxt = E("span", "vf-goal");
   const goalEdit = ibtn(
     "vf-tbtn vf-tbtn-quiet vf-pencil vf-goal-pencil",
@@ -192,10 +192,10 @@ export function initHeaderRail(ctx) {
   const workingFor = (R) => (R.status === "working" ? longFor(R.ackAt) : "");
   const waitingFor = (R) => (R.status === "sent" ? longFor(R.sentAt) : "");
   function fillStepper(ol, R) {
-    const st2 = R.status === "working" ? 1 : 0,
-      n = R.current + 1,
-      took = workingFor(R),
-      waited = waitingFor(R);
+    const st2 = R.status === "working" ? 1 : 0;
+    const n = R.current + 1;
+    const took = workingFor(R);
+    const waited = waitingFor(R);
     const labels = [
       waited ? `Waiting for Claude · ${waited}` : "Waiting for Claude",
       took ? `Claude is working · ${took}` : "Claude is working",
@@ -217,9 +217,9 @@ export function initHeaderRail(ctx) {
     "vf-empty vf-empty-sm vf-rail-empty",
     "No questions yet. Round 1 lists here as soon as it opens.",
   );
-  const railFilter = E("p", "vf-railfilter"),
-    railFilterTxt = E("span"),
-    railFilterAll = btn("vf-lbtn", "Show all");
+  const railFilter = E("p", "vf-railfilter");
+  const railFilterTxt = E("span");
+  const railFilterAll = btn("vf-lbtn", "Show all");
   railFilter.append(railFilterTxt, railFilterAll);
   railFilter.hidden = true;
   railFilterAll.onclick = () => setTb({ filter: "all", round: "all" });
@@ -253,9 +253,9 @@ export function initHeaderRail(ctx) {
     ["tree", "Tree"],
     ["more", "More"],
   ]) {
-    const b = btn("vf-tab"),
-      ico = E("span", "vf-tab-ico"),
-      l = E("span", "vf-tab-l", label);
+    const b = btn("vf-tab");
+    const ico = E("span", "vf-tab-ico");
+    const l = E("span", "vf-tab-l", label);
     b._badge = E("span", "vf-badge");
     ico.append(
       icon(
@@ -271,14 +271,14 @@ export function initHeaderRail(ctx) {
   tabBtns.more.setAttribute("aria-haspopup", "dialog");
   tabBtns.more.setAttribute("aria-expanded", "false");
 
-  const msList = E("div", "vf-mslist"),
-    helpList = E("div", "vf-mslist vf-helplist"),
-    menu = { more: {}, help: {} };
+  const msList = E("div", "vf-mslist");
+  const helpList = E("div", "vf-mslist vf-helplist");
+  const menu = { more: {}, help: {} };
   for (const [k, ico, label, desc, onWhere] of MENU)
     for (const where of onWhere.split(" ")) {
-      const b = btn(where === "help" ? `vf-hitem vf-help-${k}` : `vf-msitem vf-ms-${k}`),
-        t = E("span", "vf-ms-l", label),
-        d = E("span", "vf-ms-d", desc);
+      const b = btn(where === "help" ? `vf-hitem vf-help-${k}` : `vf-msitem vf-ms-${k}`);
+      const t = E("span", "vf-ms-l", label);
+      const d = E("span", "vf-ms-d", desc);
       b.append(icon(ico), t, d);
       b._d = d;
       b._l = t;
@@ -434,9 +434,9 @@ export function initHeaderRail(ctx) {
     const li = E("li");
     const b = btn("vf-q");
     b.dataset.qid = q.id;
-    const stat = E("span", "vf-qstat"),
-      num = E("span", "vf-qnum", q.id.slice(1)),
-      badge = E("span", "vf-qlock");
+    const stat = E("span", "vf-qstat");
+    const num = E("span", "vf-qnum", q.id.slice(1));
+    const badge = E("span", "vf-qlock");
     stat.setAttribute("aria-hidden", "true");
     stat.dataset.long = String(num.textContent.length > 2);
     badge.append(icon("lock"));
@@ -459,12 +459,12 @@ export function initHeaderRail(ctx) {
     return li;
   }
   function fillQ(li, q, mod) {
-    const b = li.firstChild,
-      [, mid, side] = b.children;
-    const mine = myState(q.id),
-      lk = Core.lockOf(q.id),
-      others = Core.others(q.id),
-      typing = others.some((p) => p.typing);
+    const b = li.firstChild;
+    const [, mid, side] = b.children;
+    const mine = myState(q.id);
+    const lk = Core.lockOf(q.id);
+    const others = Core.others(q.id);
+    const typing = others.some((p) => p.typing);
     const nSug = openSugs(q.id).length;
     b.classList.toggle("vf-q-cur", q.id === ui.cur);
     b.setAttribute("aria-current", q.id === ui.cur ? "true" : "false");
@@ -488,8 +488,8 @@ export function initHeaderRail(ctx) {
       seenTs != null &&
       Core.answersFor(q.id).some((a) => a.ts > seenTs && !isMe(a.cid));
     side.lastChild.hidden = !fresh;
-    const qt = q.text.trim(),
-      qEnd = /[.?!]$/.test(qt) ? "" : ".";
+    const qt = q.text.trim();
+    const qEnd = /[.?!]$/.test(qt) ? "" : ".";
     b.setAttribute(
       "aria-label",
       `Question ${q.id.slice(1)}: ${qt}${qEnd} ${lk ? "Locked." : { answered: "You answered.", took: "You took part.", soft: "Optional: someone answered." }[mine] || "Not answered."}${rv ? " " + rv + "." : ""}${fresh ? " New answers." : ""}${others.length ? " " + names(others) + " here." : ""}${typing ? " Someone is typing." : ""}`,
@@ -564,11 +564,11 @@ export function initHeaderRail(ctx) {
     ).length;
     const mineDone = (x) => ["answered", "took"].includes(myState(x.id)) || !!Core.lockOf(x.id);
     railMeta.textContent = `${S.questions.filter(mineDone).length} of ${S.questions.length} answered`;
-    const byRound = new Map(),
-      shownQs = shownQuestions(),
-      cuNow = catchUp(),
-      tf = tb(),
-      openNow = openRounds();
+    const byRound = new Map();
+    const shownQs = shownQuestions();
+    const cuNow = catchUp();
+    const tf = tb();
+    const openNow = openRounds();
     for (const x of shownQs) {
       const r = roundOf(x);
       if (!byRound.has(r)) byRound.set(r, []);
@@ -578,13 +578,15 @@ export function initHeaderRail(ctx) {
     const railNums = roundNums.filter(
       (n) => byRound.has(n) || (n === cur && (tf.round === "all" || tf.round === String(n))),
     );
-    const hidQ = qs.length - shownQs.length,
-      hidR = roundNums.filter((n) => qs.some((x) => roundOf(x) === n) && !byRound.has(n)).length;
+    const hidQ = qs.length - shownQs.length;
+    const hidR = roundNums.filter(
+      (n) => qs.some((x) => roundOf(x) === n) && !byRound.has(n),
+    ).length;
     railFilter.hidden = !hidQ || simpleView();
     if (!railFilter.hidden) {
       const what = [
-        tf.filter !== "all" ? `${FILTER_LABEL[tf.filter]} only` : "",
-        tf.round !== "all" ? `round ${tf.round}` : "",
+        tf.filter === "all" ? "" : `${FILTER_LABEL[tf.filter]} only`,
+        tf.round === "all" ? "" : `round ${tf.round}`,
       ]
         .filter(Boolean)
         .join(", ");
@@ -610,8 +612,8 @@ export function initHeaderRail(ctx) {
         };
         const curHead = E("div", "vf-rcur");
         const title2 = E("div", "vf-rtitle");
-        const name = E("h2", "vf-rname"),
-          meta = E("span", "vf-meta");
+        const name = E("h2", "vf-rname");
+        const meta = E("span", "vf-meta");
         title2.append(name, meta);
         const prog = E("div", "vf-rprog");
         prog.append(E("span"));
@@ -630,20 +632,20 @@ export function initHeaderRail(ctx) {
         return g;
       },
       (g, n) => {
-        const k = g._k,
-          list = byRound.get(n) || [],
-          isCur = n === cur,
-          inRound = qs.filter((x) => roundOf(x) === n);
-        const decided = inRound.filter((x) => Core.lockOf(x.id)).length,
-          all = inRound.length > 0 && decided === inRound.length;
+        const k = g._k;
+        const list = byRound.get(n) || [];
+        const isCur = n === cur;
+        const inRound = qs.filter((x) => roundOf(x) === n);
+        const decided = inRound.filter((x) => Core.lockOf(x.id)).length;
+        const all = inRound.length > 0 && decided === inRound.length;
         const expanded = isCur || tf.filter === "proto" || openNow.has(n);
         g.classList.toggle("vf-round-cur", isCur);
         k.cu._paint(cuNow?.n === n ? cuNow : null);
         k.toggle.hidden = isCur || tf.filter === "proto";
         k.curHead.hidden = !isCur;
         k.toggle.setAttribute("aria-expanded", String(expanded));
-        const done = mod ? decided : inRound.filter(mineDone).length,
-          word = mod ? "decided" : "answered";
+        const done = mod ? decided : inRound.filter(mineDone).length;
+        const word = mod ? "decided" : "answered";
         k.tLabel.textContent =
           n > cur
             ? `Round ${n}, opens after round ${cur}`
@@ -656,8 +658,8 @@ export function initHeaderRail(ctx) {
             : `${done} of ${inRound.length} ${word}`;
         k.prog.firstChild.style.transform = `scaleX(${inRound.length ? done / inRound.length : 0})`;
         k.prog.classList.toggle("vf-full", all);
-        const ready = R.ready,
-          owner1 = me.isOwner;
+        const ready = R.ready;
+        const owner1 = me.isOwner;
         k.send.hidden = !mod || R.status !== "open" || !!S.ended || !inRound.length;
         k.send.textContent = sendLabel(owner1, ready);
         k.send.classList.toggle("vf-btn-primary", owner1 ? all || !!ready : !ready);
@@ -688,8 +690,8 @@ export function initHeaderRail(ctx) {
       },
     );
 
-    const nextN = cur + 1,
-      preparing = isSentStatus(R.status);
+    const nextN = cur + 1;
+    const preparing = isSentStatus(R.status);
     nextBox.classList.toggle("vf-preparing", preparing);
     const sentAgo = R.sentAt ? since(R.sentAt) : "just now";
     nextTxt.hidden = preparing;

@@ -49,6 +49,7 @@ export function initFormatPicks(ctx) {
 
   Object.assign(ui, { fdraft: {}, otherOpen: {}, otherText: {} });
   const FMT = { timer: 0, drag: null };
+  const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const sameList = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
   function draftOf(q, rec = myRec(q.id)) {
     const d = ui.fdraft[q.id];
@@ -109,9 +110,9 @@ export function initFormatPicks(ctx) {
           : "Add my option";
   }
   otherSave.onclick = () => {
-    const qid = ui.cur,
-      q = qById(qid),
-      text = otherTa.value.trim();
+    const qid = ui.cur;
+    const q = qById(qid);
+    const text = otherTa.value.trim();
     if (!q) return;
     if (!text) {
       otherTa.focus();
@@ -163,8 +164,8 @@ export function initFormatPicks(ctx) {
     !Core.state.youRemoved;
   async function useClaude(x, q) {
     if (!canUseClaude(x, q)) return;
-    const rec = myRec(q.id),
-      had = savedPick(q, rec);
+    const rec = myRec(q.id);
+    const had = savedPick(q, rec);
     if (
       had &&
       !(await confirmAct({
@@ -198,8 +199,8 @@ export function initFormatPicks(ctx) {
     otherBox._q = null;
   };
   otherCancel.onclick = () => {
-    const qid = ui.cur,
-      q = qById(qid);
+    const qid = ui.cur;
+    const q = qById(qid);
     if (!q) return;
     const before = useBefore[qid];
     delete useBefore[qid];
@@ -241,9 +242,9 @@ export function initFormatPicks(ctx) {
         optionsOf(q),
         (o) => o.id,
         () => {
-          const li = E("li", "vf-check-row"),
-            lab = E("label", "vf-check"),
-            box = E("input", "vf-check-box");
+          const li = E("li", "vf-check-row");
+          const lab = E("label", "vf-check");
+          const box = E("input", "vf-check-box");
           box.type = "checkbox";
           lab.append(box, E("span", "vf-check-l"));
           li.append(lab);
@@ -269,9 +270,9 @@ export function initFormatPicks(ctx) {
             ? RESULTS_HINT
             : "");
     } else if (q.format === "scale") {
-      const v = draftOf(q, rec),
-        labels = q.labels || {},
-        mid = (q.min + q.max) % 2 === 0 ? (q.min + q.max) / 2 : null;
+      const v = draftOf(q, rec);
+      const labels = q.labels || {};
+      const mid = (q.min + q.max) % 2 === 0 ? (q.min + q.max) / 2 : null;
       const named = (n) =>
         (n === q.min ? labels.min : n === q.max ? labels.max : n === mid ? labels.mid : "") || "";
       scaleRow.setAttribute(
@@ -290,8 +291,8 @@ export function initFormatPicks(ctx) {
           return b;
         },
         (b, o) => {
-          const n = +o.id,
-            mine = v === n;
+          const n = +o.id;
+          const mine = v === n;
           b._o = o;
           b.textContent = o.id;
           b.setAttribute("aria-checked", String(mine));
@@ -302,18 +303,18 @@ export function initFormatPicks(ctx) {
       );
       scaleMin.textContent = `${q.min}: ${labels.min}`;
       scaleMax.textContent = `${q.max}: ${labels.max}`;
-      scaleMid.textContent = labels.mid ? (mid != null ? `${mid}: ${labels.mid}` : labels.mid) : "";
+      scaleMid.textContent = labels.mid ? (mid == null ? labels.mid : `${mid}: ${labels.mid}`) : "";
       fmtHint.textContent = `${tapW()} a number from ${q.min} to ${q.max}, or use the arrow keys. It saves by itself.`;
       fmtNote.textContent =
         held("choice") ||
-        (rec?.value != null
-          ? `You chose ${rec.value}. Add a comment below if you like.`
-          : hideResults
+        (rec?.value == null
+          ? hideResults
             ? RESULTS_HINT
-            : "");
+            : ""
+          : `You chose ${rec.value}. Add a comment below if you like.`);
     } else {
-      const order = draftOf(q, rec),
-        n = order.length;
+      const order = draftOf(q, rec);
+      const n = order.length;
       resetFor(rankList, q.id);
       sync(
         rankList,
@@ -321,9 +322,9 @@ export function initFormatPicks(ctx) {
         (id) => id,
         buildRankItem,
         (li, id) => {
-          const k = li._k,
-            i = order.indexOf(id),
-            own = id === OTHER;
+          const k = li._k;
+          const i = order.indexOf(id);
+          const own = id === OTHER;
           const label = own
             ? ownText(q, rec) || "Your own option"
             : optionsOf(q).find((o) => o.id === id)?.label || id;
@@ -346,8 +347,8 @@ export function initFormatPicks(ctx) {
       rankList.classList.toggle("vf-rank-ro", ro);
       fmtHint.textContent =
         "Put every option in order, best first: drag the handle, or use the arrows. Then save your ranking.";
-      const saved = !!rec?.order?.length,
-        dirty = rankDirty(q, rec);
+      const saved = !!rec?.order?.length;
+      const dirty = rankDirty(q, rec);
       fmtNote.textContent =
         held("order") ||
         (saved && !dirty
@@ -369,10 +370,10 @@ export function initFormatPicks(ctx) {
     fmtOwn.hidden =
       q.format !== "rank" || !otherOf(q) || draftOf(q, rec).includes(OTHER) || !!ui.otherOpen[q.id];
     if (q.format === "multi") {
-      const cur = draftOf(q, rec),
-        dirty =
-          !sameList([...cur].sort(), [...(rec?.picks || [])].sort()) ||
-          (cur.includes(OTHER) && ownChanged(q, rec));
+      const cur = draftOf(q, rec);
+      const dirty =
+        !sameList([...cur].sort(byText), [...(rec?.picks || [])].sort(byText)) ||
+        (cur.includes(OTHER) && ownChanged(q, rec));
       fmtSave.textContent = saved ? "Update my picks" : "Save my picks";
       fmtSave.setAttribute("aria-disabled", String(!cur.length || !dirty));
       fmtClear.textContent = "Clear my picks";
@@ -408,16 +409,16 @@ export function initFormatPicks(ctx) {
   }
   const commentOf = (rec) => (rec?.other ? "" : rec?.text || "");
   fmtSave.onclick = () => {
-    const qid = ui.cur,
-      q = qById(qid),
-      rec = myRec(qid);
+    const qid = ui.cur;
+    const q = qById(qid);
+    const rec = myRec(qid);
     if (!q || fmtSave.getAttribute("aria-disabled") === "true") {
       if (q?.format === "multi" && !draftOf(q, rec).length)
         flash("Pick at least one option first.");
       return;
     }
-    const list = draftOf(q, rec),
-      own = list.includes(OTHER) ? ownText(q, rec).trim() : null;
+    const list = draftOf(q, rec);
+    const own = list.includes(OTHER) ? ownText(q, rec).trim() : null;
     if (own === "") {
       openOther(qid);
       return flash("Write your own option first.");
@@ -426,19 +427,19 @@ export function initFormatPicks(ctx) {
     const fields = q.format === "multi" ? { options: list } : { order: list };
     const early = ctx.fn.earlyOf(q, rec);
     if (ctx.fn.earlyWaits(qid, early)) return;
-    const draft = ui.fdraft[qid],
-      ownDraft = ui.otherText[qid];
+    const draft = ui.fdraft[qid];
+    const ownDraft = ui.otherText[qid];
     delete useBefore[qid];
     delete ui.fdraft[qid];
     delete ui.otherText[qid];
     closeOther(qid);
-    const sent = own != null ? early?.attachments && { attachments: early.attachments } : early;
+    const sent = own == null ? early : early?.attachments && { attachments: early.attachments };
     Core.pickWith(
       qid,
       fields,
-      own != null
-        ? { other: own, attachments: sent?.attachments }
-        : early || { comment: commentOf(rec) },
+      own == null
+        ? early || { comment: commentOf(rec) }
+        : { other: own, attachments: sent?.attachments },
     )
       .then(() => {
         if (sent) ctx.fn.sentEarly(qid, sent);
@@ -456,9 +457,9 @@ export function initFormatPicks(ctx) {
       });
   };
   fmtClear.onclick = () => {
-    const qid = ui.cur,
-      q = qById(qid),
-      rec = myRec(qid);
+    const qid = ui.cur;
+    const q = qById(qid);
+    const rec = myRec(qid);
     if (!q || !savedPick(q, rec)) return;
     const fields =
       q.format === "multi"
@@ -478,8 +479,8 @@ export function initFormatPicks(ctx) {
       .finally(() => ctx.fn.render());
   };
   function pickScale(n, now) {
-    const qid = ui.cur,
-      q = qById(qid);
+    const qid = ui.cur;
+    const q = qById(qid);
     if (!q || readOnly(q) || Core.lockOf(qid) || n < q.min || n > q.max) return;
     ui.fdraft[qid] = { value: n };
     ctx.fn.render();
@@ -509,8 +510,8 @@ export function initFormatPicks(ctx) {
   on(scaleRow, "keydown", (e) => {
     const q = qById(ui.cur);
     if (!q || q.format !== "scale") return;
-    const o = e.target.closest?.(".vf-scale-btn")?._o,
-      v = o ? +o.id : (draftOf(q) ?? q.min);
+    const o = e.target.closest?.(".vf-scale-btn")?._o;
+    const v = o ? +o.id : (draftOf(q) ?? q.min);
     const to = {
       ArrowRight: v + 1,
       ArrowUp: v + 1,
@@ -528,12 +529,12 @@ export function initFormatPicks(ctx) {
     const li = E("li", "vf-rank-item");
     const grip = btn("vf-rank-grip");
     grip.append(icon("grip"));
-    const pos = E("span", "vf-rank-pos"),
-      lab = E("span", "vf-rank-l");
+    const pos = E("span", "vf-rank-pos");
+    const lab = E("span", "vf-rank-l");
     const edit = btn("vf-lbtn vf-rank-edit", "Edit");
     const rm = ibtn("vf-tbtn vf-icon-btn vf-rank-rm", "x", "Take your own option out");
-    const up = ibtn("vf-tbtn vf-icon-btn vf-rank-up", "chevU", "Move up"),
-      down = ibtn("vf-tbtn vf-icon-btn vf-rank-down", "chevD", "Move down");
+    const up = ibtn("vf-tbtn vf-icon-btn vf-rank-up", "chevU", "Move up");
+    const down = ibtn("vf-tbtn vf-icon-btn vf-rank-down", "chevD", "Move down");
     li.append(grip, pos, lab, edit, rm, up, down);
     li._k = { grip, pos, lab, edit, rm, up, down };
     up.onclick = () => moveRank(li._id, -1, "up");
@@ -566,9 +567,9 @@ export function initFormatPicks(ctx) {
   function moveRank(id, d, refocus) {
     const q = qById(ui.cur);
     if (!q || readOnly(q) || Core.lockOf(q.id)) return;
-    const order = [...draftOf(q)],
-      i = order.indexOf(id),
-      j = i + d;
+    const order = [...draftOf(q)];
+    const i = order.indexOf(id);
+    const j = i + d;
     if (i < 0 || j < 0 || j >= order.length) return;
     order.splice(j, 0, ...order.splice(i, 1));
     ui.fdraft[q.id] = { order };
@@ -588,8 +589,8 @@ export function initFormatPicks(ctx) {
     if (!dr || e.pointerId !== dr.pointer) return;
     const q = qById(ui.cur);
     if (!q) return;
-    const order = [...draftOf(q)],
-      from = order.indexOf(dr.id);
+    const order = [...draftOf(q)];
+    const from = order.indexOf(dr.id);
     let to = 0;
     for (const li of rankList.children) {
       if (li._id === dr.id) continue;

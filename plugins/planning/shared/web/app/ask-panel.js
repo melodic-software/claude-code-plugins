@@ -253,10 +253,10 @@ export function initAskPanel(ctx) {
     e.preventDefault();
     const text = apTa.value.trim();
     if (!text) return apTa.focus();
-    const mode = guestKind(ui.askMode, ui.apWeb),
-      qid = apQWrap.s.value || ui.cur || Core.GENERAL,
-      own = selfAsk(),
-      aud = apAudV();
+    const mode = guestKind(ui.askMode, ui.apWeb);
+    const qid = apQWrap.s.value || ui.cur || Core.GENERAL;
+    const own = selfAsk();
+    const aud = apAudV();
     const apSlot = ctx.slots.apSlot;
     if (!own && attWaits(apSlot)) return;
     apSend.disabled = true;
@@ -311,8 +311,8 @@ export function initAskPanel(ctx) {
 
   let selfSeq = 0;
   function makeSelfActs() {
-    const box = E("div", "vf-selfacts"),
-      row = E("div", "vf-acts");
+    const box = E("div", "vf-selfacts");
+    const row = E("div", "vf-acts");
     const copyP = lbtn("vf-btn vf-btn-ghost vf-btn-sm vf-self-copy", "doc", "Copy prompt");
     const chat = E("a", "vf-btn vf-btn-ghost vf-btn-sm vf-self-chat", "Open in Claude Desktop");
     const paste = lbtn("vf-btn vf-btn-primary vf-btn-sm vf-self-paste", "reply", "Paste answer");
@@ -382,8 +382,8 @@ export function initAskPanel(ctx) {
     );
     form.onsubmit = (e) => {
       e.preventDefault();
-      const { summary, sources } = Connect.parseReply(ta.value),
-        r = box._r;
+      const { summary, sources } = Connect.parseReply(ta.value);
+      const r = box._r;
       if (!summary) {
         flash("Paste your Claude's answer first.");
         return ta.focus();
@@ -434,8 +434,8 @@ export function initAskPanel(ctx) {
   }
 
   async function saveOpenEdit(li) {
-    const r = li._r,
-      val = li._ta.value.trim();
+    const r = li._r;
+    const val = li._ta.value.trim();
     if (ui.reqEditing.has(r.id) && val && val !== r.text) await Core.requestAct(r.id, "edit", val);
     ui.reqEditing.delete(r.id);
   }
@@ -447,10 +447,10 @@ export function initAskPanel(ctx) {
     body: `${isMe(r.cid) ? "Your" : disp(r.name) + "'s"} request is not sent to Claude, and ${isMe(r.cid) ? "you see" : "they see"} it as declined.`,
   });
   function reqActs(getR, before) {
-    const run = lbtn("vf-btn vf-btn-primary vf-btn-sm vf-req-run", "play", "Run"),
-      decline = btn("vf-btn vf-btn-ghost vf-btn-sm vf-req-decline", "Decline");
-    const failB = btn("vf-btn vf-btn-ghost vf-btn-sm vf-req-fail", "Mark failed"),
-      rerun = lbtn("vf-btn vf-btn-ghost vf-btn-sm vf-req-rerun", "restore", "Run again");
+    const run = lbtn("vf-btn vf-btn-primary vf-btn-sm vf-req-run", "play", "Run");
+    const decline = btn("vf-btn vf-btn-ghost vf-btn-sm vf-req-decline", "Decline");
+    const failB = btn("vf-btn vf-btn-ghost vf-btn-sm vf-req-fail", "Mark failed");
+    const rerun = lbtn("vf-btn vf-btn-ghost vf-btn-sm vf-req-rerun", "restore", "Run again");
     run.onclick = async () => {
       run.disabled = true;
       try {
@@ -483,8 +483,8 @@ export function initAskPanel(ctx) {
       Core.requestAct(getR().id, "rerun")
         .then(() => flash("Running again."))
         .catch(fail);
-    const mv = selWrap("Move to", []),
-      move = mv.w;
+    const mv = selWrap("Move to", []);
+    const move = mv.w;
     move.classList.add("vf-req-move");
     mv.s.onchange = () => {
       const to = mv.s.value;
@@ -497,8 +497,8 @@ export function initAskPanel(ctx) {
     return { run, decline, failB, rerun, move };
   }
   function fillMove(move, r) {
-    const s = move.querySelector("select"),
-      qs = Core.state.questions.filter((q) => q.id !== r.qid);
+    const s = move.querySelector("select");
+    const qs = Core.state.questions.filter((q) => q.id !== r.qid);
     const key = [r.qid, r.runner, ...qs.map((q) => q.id + q.text)].join("|");
     if (s._k === key) return;
     s._k = key;
@@ -511,14 +511,14 @@ export function initAskPanel(ctx) {
     );
   }
   function resActs(getX, getQ, before) {
-    const discard = btn("vf-btn vf-btn-ghost vf-btn-sm vf-res-discard", "Discard"),
-      publish = btn("vf-btn vf-btn-primary vf-btn-sm vf-res-publish", "Share with everyone");
+    const discard = btn("vf-btn vf-btn-ghost vf-btn-sm vf-res-discard", "Discard");
+    const publish = btn("vf-btn vf-btn-primary vf-btn-sm vf-res-publish", "Share with everyone");
     const takeDown = btn("vf-btn vf-btn-ghost vf-btn-sm vf-res-takedown", "Take down");
     const askerName = () => disp(getX().by || "the person who asked");
     publish.onclick = () => {
       before?.();
-      const x = getX(),
-        toAsker = Core.me.isOwner && x.justMe && !x.private && !x.published;
+      const x = getX();
+      const toAsker = Core.me.isOwner && x.justMe && !x.private && !x.published;
       (Core.me.isOwner ? Core.requestAct(x.id, "publish") : Core.shareResult(x.id))
         .then(() =>
           flash(
@@ -556,9 +556,9 @@ export function initAskPanel(ctx) {
     return { discard, publish, takeDown };
   }
   function paintResActs(k, x) {
-    const draft = !x.published,
-      owner = Core.me.isOwner,
-      held = draft && !x.private;
+    const draft = !x.published;
+    const owner = Core.me.isOwner;
+    const held = draft && !x.private;
     const canShare = !owner && isMe(x.byCid) && x.private && !x.takenDown && !x.own;
     k.publish.textContent =
       owner && held && x.justMe
@@ -602,25 +602,25 @@ export function initAskPanel(ctx) {
 
   function makeReq() {
     const li = E("li", "vf-pitem vf-ritem");
-    const head = E("div", "vf-rhead2"),
-      kind = E("span", "vf-chip"),
-      qref = btn("vf-qref vf-qref-wrap"),
-      who = E("span", "vf-pfrom"),
-      status = E("span", "vf-rstat");
+    const head = E("div", "vf-rhead2");
+    const kind = E("span", "vf-chip");
+    const qref = btn("vf-qref vf-qref-wrap");
+    const who = E("span", "vf-pfrom");
+    const status = E("span", "vf-rstat");
     head.append(kind, qref, E("span", "vf-spacer"), status);
-    const text = clampBox(),
-      tarea = E("textarea", "vf-ta");
+    const text = clampBox();
+    const tarea = E("textarea", "vf-ta");
     tarea.rows = 2;
     tarea.maxLength = 2000;
     tarea.hidden = true;
     tarea.setAttribute("aria-label", "Request text");
-    const fresh = E("div", "vf-fresh"),
-      include = btn("vf-btn vf-btn-ghost vf-btn-sm", "Include in Run all");
+    const fresh = E("div", "vf-fresh");
+    const include = btn("vf-btn vf-btn-ghost vf-btn-sm", "Include in Run all");
     fresh.append(E("span", "vf-newmark", "New since you opened"), include);
-    const acts = E("div", "vf-acts"),
-      edit = btn("vf-btn vf-btn-ghost vf-btn-sm", "Edit"),
-      save = btn("vf-btn vf-btn-ghost vf-btn-sm", "Save"),
-      cancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel");
+    const acts = E("div", "vf-acts");
+    const edit = btn("vf-btn vf-btn-ghost vf-btn-sm", "Edit");
+    const save = btn("vf-btn vf-btn-ghost vf-btn-sm", "Save");
+    const cancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel");
     const { decline, run, failB, rerun, move } = reqActs(
       () => li._r,
       () => saveOpenEdit(li),
@@ -687,11 +687,11 @@ export function initAskPanel(ctx) {
     return li;
   }
   function fillReq(li, r) {
-    const k = li._k,
-      q = qById(r.qid),
-      failed = r.status === "failed",
-      running = r.status === "running" || failed,
-      editing = ui.reqEditing.has(r.id) && !running;
+    const k = li._k;
+    const q = qById(r.qid);
+    const failed = r.status === "failed";
+    const running = r.status === "running" || failed;
+    const editing = ui.reqEditing.has(r.id) && !running;
     li._r = r;
     const kindName = r.kind === "ask" ? "Ask Claude" : KIND_REQ[r.kind] || "Research";
     k.kind.textContent = kindName;
@@ -780,16 +780,16 @@ export function initAskPanel(ctx) {
       mine,
       (r) => r.id,
       () => {
-        const li = E("li", "vf-pitem vf-apreq"),
-          head = E("div", "vf-rhead2"),
-          kind = E("span", "vf-chip"),
-          status = E("span", "vf-thstat");
+        const li = E("li", "vf-pitem vf-apreq");
+        const head = E("div", "vf-rhead2");
+        const kind = E("span", "vf-chip");
+        const status = E("span", "vf-thstat");
         head.append(kind, E("span", "vf-spacer"), status);
-        const qref = btn("vf-qref vf-qref-wrap"),
-          text = clampBox();
+        const qref = btn("vf-qref vf-qref-wrap");
+        const text = clampBox();
         li._self = makeSelfActs();
-        const ra = reqActs(() => li._r),
-          acts = E("div", "vf-acts");
+        const ra = reqActs(() => li._r);
+        const acts = E("div", "vf-acts");
         acts.append(ra.move, ra.decline, ra.run, ra.failB, ra.rerun);
         li.append(head, qref, text, acts, li._self);
         li._att = attRowEl();
@@ -805,8 +805,8 @@ export function initAskPanel(ctx) {
         return li;
       },
       (li, r) => {
-        const k = li._k,
-          q = qById(r.qid);
+        const k = li._k;
+        const q = qById(r.qid);
         li._r = r;
         k.kind.textContent = KIND_REQ[r.kind] || r.kind;
         k.kind.className =

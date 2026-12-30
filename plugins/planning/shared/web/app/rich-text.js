@@ -23,8 +23,8 @@ export function initRichText(ctx) {
     }
     let i = 0;
     for (const m of s.matchAll(re)) {
-      const at = m.index + m[1].length,
-        pid = MN.by.get(m[2].toLowerCase()) || "";
+      const at = m.index + m[1].length;
+      const pid = MN.by.get(m[2].toLowerCase()) || "";
       if (at > i) parent.append(s.slice(i, at));
       parent.append(
         E("span", "vf-mention" + (pid && isMe(pid) ? " vf-mention-me" : ""), "@" + m[2]),
@@ -48,8 +48,8 @@ export function initRichText(ctx) {
     const body = E("div", "vf-rich vf-clamp");
     const ctl = E("div", "vf-cctl");
     ctl.hidden = true;
-    const more = btn("vf-lbtn"),
-      open = lbtn("vf-lbtn", "open", "Open");
+    const more = btn("vf-lbtn");
+    const open = lbtn("vf-lbtn", "open", "Open");
     ctl.append(more, open);
     box.append(body, ctl);
     more.onclick = () => {
@@ -107,9 +107,9 @@ export function initRichText(ctx) {
     if (pos !== f.selectionEnd || readOnlyField(f)) return closeMention();
     const m = f.value.slice(0, pos).match(MQ);
     if (!m) return closeMention();
-    const q = m[1].toLowerCase(),
-      gone = new Set(Core.state.removed || []),
-      hereNow = new Set(Core.state.presence.map((p) => p.cid));
+    const q = m[1].toLowerCase();
+    const gone = new Set(Core.state.removed || []);
+    const hereNow = new Set(Core.state.presence.map((p) => p.cid));
     const people = Object.entries(Core.state.people || {})
       .filter(([p]) => !isMe(p) && !gone.has(p) && Core.mentionLabel(p).toLowerCase().startsWith(q))
       .map(([pid, v]) => ({
@@ -139,8 +139,8 @@ export function initRichText(ctx) {
     paintMention();
   }
   function paintMention() {
-    const M = ui.mention,
-      f = M.field;
+    const M = ui.mention;
+    const f = M.field;
     mentionBox.replaceChildren(
       ...M.items.map((p, i) => {
         const li = E("li", "vf-mopt");
@@ -164,9 +164,9 @@ export function initRichText(ctx) {
     f.setAttribute("aria-expanded", "true");
     f.setAttribute("aria-controls", mentionBox.id);
     f.setAttribute("aria-activedescendant", "vf-mopt-" + M.sel);
-    const R = root.getBoundingClientRect(),
-      r = f.getBoundingClientRect(),
-      ps = mentionBox.style;
+    const R = root.getBoundingClientRect();
+    const r = f.getBoundingClientRect();
+    const ps = mentionBox.style;
     ps.inlineSize = Math.min(300, Math.max(220, r.width)) + "px";
     ps.insetInlineStart =
       Math.max(8, Math.min(r.left - R.left, R.width - mentionBox.offsetWidth - 8)) + "px";
@@ -184,8 +184,8 @@ export function initRichText(ctx) {
   function pickMention(i) {
     const M = ui.mention;
     if (!M) return;
-    const f = M.field,
-      ins = "@" + M.items[i].label + " ";
+    const f = M.field;
+    const ins = "@" + M.items[i].label + " ";
     f.value = f.value.slice(0, M.start) + ins + f.value.slice(M.end);
     const at = M.start + ins.length;
     closeMention();

@@ -149,11 +149,11 @@ export function initSurfaces(ctx) {
   function step(d) {
     const shown = shownQuestions().map((q) => q.id);
     const ids = shown.length
-        ? shown.includes(ui.cur)
-          ? shown
-          : [ui.cur, ...shown]
-        : Core.state.questions.map((q) => q.id),
-      i = ids.indexOf(ui.cur);
+      ? shown.includes(ui.cur)
+        ? shown
+        : [ui.cur, ...shown]
+      : Core.state.questions.map((q) => q.id);
+    const i = ids.indexOf(ui.cur);
     if (!ids.length) return;
     if (d > 0) {
       const id = openAfter(ids, i);
@@ -168,10 +168,10 @@ export function initSurfaces(ctx) {
     if (ctx.dom.advBar) ctx.dom.advBar.hidden = true;
   }
   function advanceWanted(qid) {
-    const q = qById(qid),
-      rec = myRec(qid),
-      f = document.activeElement,
-      { ta, scroll } = ctx.dom;
+    const q = qById(qid);
+    const rec = myRec(qid);
+    const f = document.activeElement;
+    const { ta, scroll } = ctx.dom;
     return (
       !!pref("autoAdvance", false) &&
       !following() &&
@@ -188,8 +188,8 @@ export function initSurfaces(ctx) {
     );
   }
   function nextOpen(qid) {
-    const shown = shownQuestions().map((q) => q.id),
-      ids = shown.includes(qid) ? shown : [qid, ...shown];
+    const shown = shownQuestions().map((q) => q.id);
+    const ids = shown.includes(qid) ? shown : [qid, ...shown];
     return openAfter(ids, ids.indexOf(qid));
   }
   function armAdvance(qid) {
@@ -223,8 +223,8 @@ export function initSurfaces(ctx) {
   function edges() {
     const { board, fadeL, fadeR, arrL, arrR, arrRTxt } = ctx.dom;
     const max = board.scrollWidth - board.clientWidth;
-    const l = board.scrollLeft > 2,
-      r = board.scrollLeft < max - 2;
+    const l = board.scrollLeft > 2;
+    const r = board.scrollLeft < max - 2;
     fadeL.classList.toggle("vf-on", l);
     arrL.hidden = !l;
     fadeR.classList.toggle("vf-on", r);
@@ -236,17 +236,17 @@ export function initSurfaces(ctx) {
   }
 
   function placeNear(pop, anchor) {
-    const r = anchor.getBoundingClientRect(),
-      R = root.getBoundingClientRect(),
-      ps = pop.style;
+    const r = anchor.getBoundingClientRect();
+    const R = root.getBoundingClientRect();
+    const ps = pop.style;
     ps.insetBlockEnd = ps.maxBlockSize = ps.overflowY = "";
     ps.insetInlineStart = "0px";
     ps.insetBlockStart = "0px";
-    const w = pop.offsetWidth,
-      h = pop.offsetHeight;
+    const w = pop.offsetWidth;
+    const h = pop.offsetHeight;
     const left = Math.min(Math.max(8, r.left - R.left + r.width / 2 - w / 2), R.width - w - 8);
-    const below = R.height - (r.bottom - R.top) - 16,
-      above = r.top - R.top - 16;
+    const below = R.height - (r.bottom - R.top) - 16;
+    const above = r.top - R.top - 16;
     let topY = r.bottom - R.top + 8;
     if (h > below && h <= above) topY = r.top - R.top - h - 8;
     else if (h > below) {
@@ -262,9 +262,9 @@ export function initSurfaces(ctx) {
     ps.insetInlineStart = ps.insetBlockStart = ps.insetBlockEnd = ps.inlineSize = ps.blockSize = "";
     pop.dataset.place = "sheet";
     if (phone.matches) return;
-    const R = root.getBoundingClientRect(),
-      rr = ctx.dom.rail.getBoundingClientRect(),
-      cr = ctx.dom.center.getBoundingClientRect();
+    const R = root.getBoundingClientRect();
+    const rr = ctx.dom.rail.getBoundingClientRect();
+    const cr = ctx.dom.center.getBoundingClientRect();
     const avail = R.right - rr.right - 24;
     if (avail >= 560) {
       pop.dataset.place = "side";
@@ -307,8 +307,8 @@ export function initSurfaces(ctx) {
   function closeSurface() {
     const p = ui.pop;
     if (!p) return;
-    const r = p._return,
-      a = r?.isConnected && r !== document.body ? r : p._anchor;
+    const r = p._return;
+    const a = r?.isConnected && r !== document.body ? r : p._anchor;
     closePop();
     if (a?.isConnected && a.offsetParent) a.focus({ preventScroll: true });
   }
@@ -319,8 +319,8 @@ export function initSurfaces(ctx) {
       ),
     ].filter((x) => !x.disabled && x.offsetParent && !x.closest("[inert]"));
     if (!f.length) return false;
-    const i = f.indexOf(document.activeElement),
-      last = f.length - 1;
+    const i = f.indexOf(document.activeElement);
+    const last = f.length - 1;
     if (e.shiftKey ? i > 0 : i >= 0 && i < last) return false;
     e.preventDefault();
     e.stopPropagation();
@@ -344,8 +344,8 @@ export function initSurfaces(ctx) {
         : null;
   function syncModal() {
     const { top, body, tabs, fab, chat, bellPop, toast } = ctx.dom;
-    const sheet = activeSheet(),
-      page = ui.pop === bellPop;
+    const sheet = activeSheet();
+    const page = ui.pop === bellPop;
     for (const el of [top, body, tabs, fab]) if (el) el.inert = !!sheet || (page && el !== top);
     if (chat) chat.inert = page;
     if (sheet === chat && chat) {
@@ -410,8 +410,8 @@ export function initSurfaces(ctx) {
         ...e.tied
           .filter((c) => by[c])
           .map((c) => {
-            const a = by[c],
-              li = E("li", "vf-tieitem");
+            const a = by[c];
+            const li = E("li", "vf-tieitem");
             const who = a.claude ? (a.rec ? "Claude, recommended" : "Claude") : disp(a.name);
             const pickB = btn("vf-btn vf-btn-brass vf-btn-sm", "Lock this one");
             pickB.setAttribute("aria-label", `Lock the answer from ${who}`);

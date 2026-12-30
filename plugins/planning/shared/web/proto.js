@@ -52,15 +52,15 @@
   const annotateBtn = btn("vf-btn vf-btn-ghost vp-annotate", "Annotate");
   annotateBtn.setAttribute("aria-pressed", "false");
   const chooseBtn = btn("vf-btn vf-btn-primary vp-choose");
-  const look = E("p", "vp-look"),
-    lookQ = E("span", "vp-look-q"),
-    lookV = E("span", "vp-look-v");
+  const look = E("p", "vp-look");
+  const lookQ = E("span", "vp-look-q");
+  const lookV = E("span", "vp-look-v");
   look.append(lookQ, lookV);
   const viewSeg = E("div", "vp-viewseg");
   viewSeg.setAttribute("role", "group");
   viewSeg.setAttribute("aria-label", "Views of this variant");
-  const snapBtn = btn("vf-seg-btn vp-viewbtn", "HTML snapshot"),
-    shotsBtn = btn("vf-seg-btn vp-viewbtn", "Screenshots");
+  const snapBtn = btn("vf-seg-btn vp-viewbtn", "HTML snapshot");
+  const shotsBtn = btn("vf-seg-btn vp-viewbtn", "Screenshots");
   snapBtn.dataset.view = "snapshot";
   shotsBtn.dataset.view = "shots";
   viewSeg.append(snapBtn, shotsBtn);
@@ -76,16 +76,16 @@
   stage.id = "vp-stage";
   stage.setAttribute("role", "tabpanel");
   const capText = () => E("span", "vp-pane-cap-t");
-  const cmpPane = E("figure", "vp-pane vp-pane-cmp"),
-    cmpCap = E("figcaption", "vp-pane-cap"),
-    cmpView = E("div", "vp-view");
+  const cmpPane = E("figure", "vp-pane vp-pane-cmp");
+  const cmpCap = E("figcaption", "vp-pane-cap");
+  const cmpView = E("div", "vp-view");
   const cmpClose = btn("vf-btn vf-btn-ghost vf-btn-sm vp-cmp-close", "Close side by side");
   cmpCap.append(capText(), cmpClose);
   cmpPane.append(cmpCap, cmpView);
   cmpPane.hidden = true;
-  const mainPane = E("div", "vp-pane vp-pane-main"),
-    mainCap = E("p", "vp-pane-cap"),
-    mainView = E("div", "vp-view");
+  const mainPane = E("div", "vp-pane vp-pane-main");
+  const mainCap = E("p", "vp-pane-cap");
+  const mainView = E("div", "vp-view");
   mainCap.append(capText());
   mainCap.hidden = true;
   mainPane.append(mainCap, mainView);
@@ -95,9 +95,9 @@
   const qText = E("p", "vp-qtext");
   const offNote = E("p", "vp-offnote");
   offNote.hidden = true;
-  const versNav = E("nav", "vp-versions"),
-    versH = E("h2", "vf-h2 vp-versions-h"),
-    versList = E("ol", "vp-vers");
+  const versNav = E("nav", "vp-versions");
+  const versH = E("h2", "vf-h2 vp-versions-h");
+  const versList = E("ol", "vp-vers");
   versNav.append(versH, versList);
   versNav.hidden = true;
   const composer = E("form", "vp-composer");
@@ -129,9 +129,9 @@
   missing.hidden = true;
   root.append(top, bar, hint, body, missing);
 
-  let frame = null,
-    layers = [],
-    shownVariant = "";
+  let frame = null;
+  let layers = [];
+  let shownVariant = "";
   const OFF_TEXT = "This view is off in this session. You can still choose this variant.";
   const OFF_NAME = {
     screenshot: "screenshots are off",
@@ -164,11 +164,11 @@
     return shots.length ? "shots" : live ? "live" : "off";
   };
   const shotOf = (v, selector) => {
-    const { shots, snapshot } = views(v),
-      k =
-        selector === "img"
-          ? 1
-          : +((selector.match(/^img:nth-of-type\(([1-9][0-9]*)\)$/) || [])[1] || 0);
+    const { shots, snapshot } = views(v);
+    const k =
+      selector === "img"
+        ? 1
+        : +((selector.match(/^img:nth-of-type\(([1-9][0-9]*)\)$/) || [])[1] || 0);
     if (k) return k <= shots.length ? k - 1 : null;
     return snapshot ? -1 : v.asset && shots.length ? 0 : null;
   };
@@ -222,8 +222,8 @@
     if (focus) tabs.querySelector(`[data-v="${CSS.escape(vid)}"]`)?.focus();
   }
   tabs.addEventListener("keydown", (e) => {
-    const list = [...tabs.querySelectorAll("[role=tab]")],
-      i = list.indexOf(document.activeElement);
+    const list = [...tabs.querySelectorAll("[role=tab]")];
+    const i = list.indexOf(document.activeElement);
     if (i < 0) return;
     const to =
       e.key === "ArrowRight"
@@ -274,8 +274,8 @@
       }
     };
   function mountStage(v) {
-    const { shots, snapshot } = views(v),
-      kind = shownView(v);
+    const { shots, snapshot } = views(v);
+    const kind = shownView(v);
     const key = `${v.id}|${kind}|${snapshot}|${shots.join(",")}`;
     if (shownVariant === key) return;
     shownVariant = key;
@@ -316,18 +316,18 @@
             if (!ui.annotate || ui.draft) return;
             const b = img.getBoundingClientRect();
             if (!b.width || !b.height) return;
-            const px = ((e.clientX - b.left) / b.width) * 100,
-              py = ((e.clientY - b.top) / b.height) * 100;
-            const x = Math.min(94, Math.max(0, Math.round((px - 3) * 100) / 100)),
-              y = Math.min(94, Math.max(0, Math.round((py - 3) * 100) / 100));
+            const px = ((e.clientX - b.left) / b.width) * 100;
+            const py = ((e.clientY - b.top) / b.height) * 100;
+            const x = Math.min(94, Math.max(0, Math.round((px - 3) * 100) / 100));
+            const y = Math.min(94, Math.max(0, Math.round((py - 3) * 100) / 100));
             openComposer(
               { selector: shotSelector(k), rect: { x, y, w: 6, h: 6 } },
               shots.length > 1 ? `this spot on screenshot ${k + 1}` : "this spot on the picture",
             );
           });
           if (shots.length < 2) return wrap;
-          const fig = E("figure", "vp-shot"),
-            cap = E("figcaption", "vp-shot-cap", `Screenshot ${k + 1} of ${shots.length}`);
+          const fig = E("figure", "vp-shot");
+          const cap = E("figcaption", "vp-shot-cap", `Screenshot ${k + 1} of ${shots.length}`);
           fig.append(cap, wrap);
           return fig;
         }),
@@ -369,14 +369,14 @@
     versList._key = key;
     versList.replaceChildren(
       ...line.map((x) => {
-        const li = E("li", "vp-ver-row"),
-          a = versionLink(E("a", "vp-ver", vname(x)), x.qid, { v: x.variant });
+        const li = E("li", "vp-ver-row");
+        const a = versionLink(E("a", "vp-ver", vname(x)), x.qid, { v: x.variant });
         li.append(a);
         if (x === me) a.setAttribute("aria-current", "page");
         if (x.current) li.append(E("span", "vp-ver-cur", "Current"));
         if (x !== me) {
-          const [newer, older] = x.n > me.n ? [x, me] : [me, x],
-            c = E("a", "vf-btn vf-btn-ghost vf-btn-sm vp-ver-cmp", "Side by side");
+          const [newer, older] = x.n > me.n ? [x, me] : [me, x];
+          const c = E("a", "vf-btn vf-btn-ghost vf-btn-sm vp-ver-cmp", "Side by side");
           versionLink(c, newer.qid, { v: newer.variant, with: `${older.qid}.${older.variant}` });
           c.setAttribute("aria-label", `Show version ${x.n} beside version ${me.n}`);
           li.append(c);
@@ -444,8 +444,8 @@
     say("Side by side is closed.");
   };
   addEventListener("hashchange", () => {
-    const h = hashParams(),
-      nv = h.get("v") || ui.variant;
+    const h = hashParams();
+    const nv = h.get("v") || ui.variant;
     if (nv !== ui.variant) closeComposer();
     ui.variant = nv;
     ui.with = h.get("with") || "";
@@ -469,8 +469,8 @@
     return list.map((p) => ({ ...p, shot: shotOf(v, p.selector) }));
   }
   function drawPins(v) {
-    const pins = pinsFor(v),
-      key = JSON.stringify([pins, ui.annotate, ui.ready, shownVariant]);
+    const pins = pinsFor(v);
+    const key = JSON.stringify([pins, ui.annotate, ui.ready, shownVariant]);
     if (key === ui.pinsKey) return;
     ui.pinsKey = key;
     if (frame) {
@@ -483,7 +483,7 @@
           .map((p) => ({ n: p.n, selector: p.selector, rect: p.rect, active: p.active })),
       });
     } else {
-      layers.forEach((layer, k) =>
+      for (const [k, layer] of layers.entries())
         layer.replaceChildren(
           ...pins
             .filter((p) => p.shot === k)
@@ -493,8 +493,7 @@
               b.style.top = `${p.rect.y + p.rect.h / 2}%`;
               return b;
             }),
-        ),
-      );
+        );
     }
   }
   window.addEventListener("message", (e) => {
@@ -568,8 +567,8 @@
   };
   composer.addEventListener("submit", (e) => {
     e.preventDefault();
-    const v = current(question()),
-      text = ta.value.trim();
+    const v = current(question());
+    const text = ta.value.trim();
     if (!v || !ui.draft) return;
     if (!text) {
       err.textContent = "Write the note first.";
@@ -617,11 +616,11 @@
     return a;
   };
   function renderLive(v) {
-    const w = views(v),
-      e = Core.liveOf(v),
-      owner = Core.me.isOwner,
-      link = Core.liveLink(v),
-      kind = e?.status.kind || "";
+    const w = views(v);
+    const e = Core.liveOf(v);
+    const owner = Core.me.isOwner;
+    const link = Core.liveLink(v);
+    const kind = e?.status.kind || "";
     liveBox.hidden = !w.live;
     if (!w.live) return;
     const key = JSON.stringify([v.id, v.label, w.live, e, owner, link, ui.liveErr]);
@@ -643,11 +642,11 @@
         E(
           "p",
           "vp-live-state vp-live-wait",
-          !owner
-            ? "Live version waiting for the host"
-            : kind === "starting"
+          owner
+            ? kind === "starting"
               ? "Starting the live prototype."
-              : "Live version waiting for your Approve.",
+              : "Live version waiting for your Approve."
+            : "Live version waiting for the host",
         ),
       );
     }
@@ -772,8 +771,8 @@
     const v = current(q);
     if (!v) return;
     ui.variant = v.id;
-    const w = views(v),
-      kind = shownView(v);
+    const w = views(v);
+    const kind = shownView(v);
     if (kind === "off" && ui.annotate) {
       ui.annotate = false;
       closeComposer();
@@ -792,10 +791,12 @@
     shotsBtn.setAttribute("aria-pressed", String(kind !== "snapshot"));
     shotsBtn.textContent = `Screenshots (${w.shots.length})`;
     mountStage(v);
-    const line = Core.versionsOf(qid, v.id),
-      me = line.length > 1 ? line.find((x) => x.qid === qid && x.variant === v.id) : null;
-    const [wq, wv] = ui.with.split("."),
-      other = me ? line.find((x) => x !== me && x.qid === wq && x.variant === wv) || null : null;
+    const line = Core.versionsOf(qid, v.id);
+    const me = line.length > 1 ? line.find((x) => x.qid === qid && x.variant === v.id) : null;
+    const [wq, wv] = ui.with.split(".");
+    const other = me
+      ? line.find((x) => x !== me && x.qid === wq && x.variant === wv) || null
+      : null;
     renderVersions(v, line, me);
     mountCompare(other);
     if (me) mainCap.firstChild.textContent = vcaption(me);
@@ -826,9 +827,9 @@
           )
           .join(", ")}.`
       : "";
-    const ro = readOnly(q),
-      rec = Core.myRecord(qid),
-      chosen = rec?.pick === v.id;
+    const ro = readOnly(q);
+    const rec = Core.myRecord(qid);
+    const chosen = rec?.pick === v.id;
     chooseBtn.textContent = chosen ? `You chose ${v.label}` : `Choose ${v.label}`;
     chooseBtn.setAttribute("aria-pressed", String(chosen));
     chooseBtn.disabled = !!ro;

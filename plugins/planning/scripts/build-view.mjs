@@ -234,14 +234,14 @@ function main(argv, env = process.env) {
     for (const line of noticeLines(branding)) console.error(line);
     const out = flags["--out"];
     if (!out) {
-      console.log(writePrivate(page, kind));
+      process.stdout.write(`${writePrivate(page, kind)}\n`);
       return 0;
     }
     if (existsSync(out) && lstatSync(out).isDirectory())
       throw new Error(`build-view: refused: ${out} is a directory`);
     rmSync(out, { force: true });
     writeFileSync(out, page, { flag: "wx", mode: 0o600 });
-    console.log(out);
+    process.stdout.write(`${out}\n`);
     return 0;
   } catch (err) {
     console.error(

@@ -20,8 +20,8 @@
     };
   };
 
-  const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/,
-    SHA = /^[0-9a-f]{40}$/;
+  const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/;
+  const SHA = /^[0-9a-f]{40}$/;
   const SPAN = /(`[^`\n]+`|\*\*[^*\n]+?\*\*|(?<![^\s(\["'])\*[^*\s](?:[^*\n]*?[^*\s])?\*(?![*\w]))/;
   const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\bhttps?:\/\/[^\s<>"']+/g;
   const REF =
@@ -48,8 +48,8 @@
         if (!(i % 2)) links(parent, part, o);
         else if (part[0] === "`") parent.append(el("code", "vf-code", part.slice(1, -1)));
         else {
-          const bold = part[1] === "*",
-            e = el(bold ? "strong" : "em");
+          const bold = part[1] === "*";
+          const e = el(bold ? "strong" : "em");
           inline(e, bold ? part.slice(2, -2) : part.slice(1, -1), o);
           parent.append(e);
         }
@@ -71,9 +71,9 @@
       plain(parent, s);
       return;
     }
-    const at = o.repo?.(),
-      repo = at && REPO.test(at.repo) ? at.repo : "",
-      commit = repo && SHA.test(at.commit) ? at.commit : "";
+    const at = o.repo?.();
+    const repo = at && REPO.test(at.repo) ? at.repo : "";
+    const commit = repo && SHA.test(at.commit) ? at.commit : "";
     let i = 0;
     for (const m of s.matchAll(REF)) {
       const url = m[1]
@@ -94,14 +94,14 @@
     for (const block of String(text ?? "")
       .replace(/\r/g, "")
       .split(/\n\s*\n/)) {
-      let p = null,
-        list = null,
-        quote = null,
-        qp = null;
+      let p = null;
+      let list = null;
+      let quote = null;
+      let qp = null;
       for (const raw of block.split("\n")) {
-        const h = raw.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/),
-          q = raw.match(/^\s{0,3}>\s?(.*)$/),
-          m = raw.match(/^\s*(?:[-*•]|(\d{1,9})[.)])\s+(.*)$/);
+        const h = raw.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+        const q = raw.match(/^\s{0,3}>\s?(.*)$/);
+        const m = raw.match(/^\s*(?:[-*•]|(\d{1,9})[.)])\s+(.*)$/);
         if (h) {
           p = list = quote = null;
           const hd = o.heading
@@ -116,12 +116,14 @@
             f.append(quote);
             qp = null;
           }
-          if (!q[1].trim()) qp = null;
-          else {
+          if (q[1].trim()) {
             if (qp) qp.append(el("br"));
-            else quote.append((qp = el("p")));
+            else {
+              qp = el("p");
+              quote.append(qp);
+            }
             inline(qp, q[1].trim(), o);
-          }
+          } else qp = null;
         } else if (m) {
           p = quote = null;
           const tag = m[1] ? "ol" : "ul";
@@ -135,7 +137,10 @@
         } else if (raw.trim()) {
           list = quote = null;
           if (p) p.append(el("br"));
-          else f.append((p = el("p")));
+          else {
+            p = el("p");
+            f.append(p);
+          }
           inline(p, raw.trim(), o);
         }
       }
@@ -158,9 +163,9 @@
     return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" ");
   };
   function lightning(q) {
-    const basis = String(q.basis ?? ""),
-      rec = String(q.recommendation ?? ""),
-      lines = [];
+    const basis = String(q.basis ?? "");
+    const rec = String(q.recommendation ?? "");
+    const lines = [];
     for (const m of basis.matchAll(LABELED))
       if (plain(m[2]))
         lines.push([m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), plain(m[2])]);
@@ -198,8 +203,8 @@
     closeMention = () => {},
     on = listen,
   }) {
-    const KIT = new WeakMap(),
-      KITS = new Set();
+    const KIT = new WeakMap();
+    const KITS = new Set();
     let booted = false;
     const TYPED = { el: null, at: 0 };
     const typing = (f) => !!f && TYPED.el === f && performance.now() - TYPED.at < 1000;
@@ -214,18 +219,18 @@
     }
     function composer(
       f,
-      { send, counterFrom, escape, mentions, draftKey, verb = "send", cut = true } = {},
+      { send, counterFrom, escape: onEscape, mentions, draftKey, verb = "send", cut = true } = {},
     ) {
       if (cut && !(f.maxLength > 0)) f.maxLength = 2000;
       const oneLine = f.tagName === "INPUT" || f.rows === 1;
       const k = {
         f,
         send,
-        escape,
+        escape: onEscape,
         mentions,
         draftKey,
         oneLine,
-        from: cut ? (counterFrom ?? Math.ceil(f.maxLength * 0.75)) : Infinity,
+        from: cut ? (counterFrom ?? Math.ceil(f.maxLength * 0.75)) : Number.POSITIVE_INFINITY,
         key: null,
       };
       k.count = el("span", "vf-count-txt");
@@ -243,8 +248,8 @@
       return k;
     }
     function paint(k) {
-      const n = k.f.value.length,
-        t = n >= k.from ? `${n} / ${k.f.maxLength}` : "";
+      const n = k.f.value.length;
+      const t = n >= k.from ? `${n} / ${k.f.maxLength}` : "";
       if (k.count.textContent !== t) k.count.textContent = t;
     }
     function swap() {
@@ -331,8 +336,8 @@
     };
   }
 
-  const vv = window.visualViewport,
-    docEl = document.documentElement;
+  const vv = window.visualViewport;
+  const docEl = document.documentElement;
   function fitViewport() {
     if (!vv || !window.innerWidth) return;
     const kb = Math.max(

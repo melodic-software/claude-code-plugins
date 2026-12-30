@@ -53,18 +53,18 @@ export function initTourEmpty(ctx) {
   orient.setAttribute("aria-labelledby", "vf-orient-h");
   const orH = E("h2", "vf-orient-h");
   orH.id = "vf-orient-h";
-  const orGoal = E("p", "vf-orient-goal"),
-    orAsk = E("p", "vf-orient-ask");
+  const orGoal = E("p", "vf-orient-goal");
+  const orAsk = E("p", "vf-orient-ask");
   const orRow = E("div", "vf-orient-row");
-  const orStart = btn("vf-btn vf-btn-primary vf-orient-start"),
-    orTour = btn("vf-btn vf-btn-ghost vf-orient-tour", "Show me around");
+  const orStart = btn("vf-btn vf-btn-primary vf-orient-start");
+  const orTour = btn("vf-btn vf-btn-ghost vf-orient-tour", "Show me around");
   const orWhyBtn = btn("vf-btn vf-btn-ghost vf-orient-whybtn", "Why you're here");
   orWhyBtn.setAttribute("aria-expanded", "false");
   const orWhy = E("div", "vf-orient-why");
   orWhy.id = "vf-orient-why";
   orWhyBtn.setAttribute("aria-controls", orWhy.id);
-  const orIntro = E("p", "vf-orient-intro"),
-    orHow = E("p", "vf-orient-how");
+  const orIntro = E("p", "vf-orient-intro");
+  const orHow = E("p", "vf-orient-how");
   orWhy.append(orIntro, orHow);
   orRow.append(orStart, orWhyBtn, orTour);
   const orLead = E("p", "vf-orient-lead", "You're in. Answer this round's questions.");
@@ -75,8 +75,8 @@ export function initTourEmpty(ctx) {
   });
   orient.append(orHide, orLead, orH, orGoal, orAsk, orCatch, orRow, orWhy);
 
-  const goalBack = E("div", "vf-goalback"),
-    goalBackTxt = E("span", "vf-goalback-t");
+  const goalBack = E("div", "vf-goalback");
+  const goalBackTxt = E("span", "vf-goalback-t");
   const goalBackX = ibtn("vf-tbtn vf-tbtn-quiet vf-goalback-x", "x", "Hide the goal");
   goalBack.append(goalBackTxt, goalBackX);
   goalBackX.onclick = () => {
@@ -104,14 +104,14 @@ export function initTourEmpty(ctx) {
     if (id) ctx.fn.focusQuestion(id);
     else ctx.fn.render();
     requestAnimationFrame(() => {
-      const q = qById(ui.cur),
-        sel = {
-          choice: ".vf-optchoose:not(:disabled)",
-          confirm: ".vf-pickbtn:not(:disabled)",
-          multi: ".vf-check-box:not(:disabled)",
-          scale: ".vf-scale-btn[tabindex='0']",
-          rank: "button:not(:disabled)",
-        }[q?.format];
+      const q = qById(ui.cur);
+      const sel = {
+        choice: ".vf-optchoose:not(:disabled)",
+        confirm: ".vf-pickbtn:not(:disabled)",
+        multi: ".vf-check-box:not(:disabled)",
+        scale: ".vf-scale-btn[tabindex='0']",
+        rank: "button:not(:disabled)",
+      }[q?.format];
       const { fmtBox, ta, qText } = ctx.dom;
       const first = (sel && fmtBox.querySelector(sel)) || (ta.disabled ? qText : ta);
       first.scrollIntoView({ block: "center", behavior: smooth() });
@@ -121,8 +121,8 @@ export function initTourEmpty(ctx) {
 
   const emptyV = E("div", "vf-emptyv");
   const ev = E("div", "vf-ev");
-  const evTitle = E("h1", "vf-ev-title"),
-    evNote = E("p", "vf-ev-note");
+  const evTitle = E("h1", "vf-ev-title");
+  const evNote = E("p", "vf-ev-note");
   const evGoal = E("form", "vf-ev-goal");
   const evGoalIn = E("input", "vf-input");
   evGoalIn.maxLength = 200;
@@ -146,9 +146,9 @@ export function initTourEmpty(ctx) {
   const evShareRow = E("div", "vf-ev-row");
   evShareRow.append(evShareIn, evCopy);
   evShare.append(evShareLbl, evShareRow);
-  const evHere = E("div", "vf-ev-here"),
-    evHereAv = E("span", "vf-avrow"),
-    evHereTxt = E("span");
+  const evHere = E("div", "vf-ev-here");
+  const evHereAv = E("span", "vf-avrow");
+  const evHereTxt = E("span");
   evHere.append(evHereAv, evHereTxt);
   const evNext = E("p", "vf-ev-next");
   const evPropose = lbtn("vf-btn vf-btn-ghost", "plus", "Propose a question");
@@ -190,10 +190,10 @@ export function initTourEmpty(ctx) {
   evPropose.onclick = () => ctx.fn.openPropose();
 
   function renderEmpty(S) {
-    const owner = Core.me.isOwner,
-      mod = Core.canModerate(),
-      goal = S.goal || "",
-      here = S.presence.filter((p) => !isMe(p.cid));
+    const owner = Core.me.isOwner;
+    const mod = Core.canModerate();
+    const goal = S.goal || "";
+    const here = S.presence.filter((p) => !isMe(p.cid));
     emptyV.dataset.who = owner ? "host" : "guest";
     evTitle.textContent = owner
       ? goal
@@ -242,15 +242,15 @@ export function initTourEmpty(ctx) {
   tourCard.setAttribute("aria-modal", "true");
   tourCard.setAttribute("aria-labelledby", "vf-tour-h");
   tourCard.setAttribute("aria-describedby", "vf-tour-t");
-  const tourN = E("p", "vf-tour-n"),
-    tourH = E("h2", "vf-tour-h"),
-    tourT = E("p", "vf-tour-t");
+  const tourN = E("p", "vf-tour-n");
+  const tourH = E("h2", "vf-tour-h");
+  const tourT = E("p", "vf-tour-t");
   tourH.id = "vf-tour-h";
   tourT.id = "vf-tour-t";
   const tourRow = E("div", "vf-crow vf-tour-row");
-  const tourSkip = btn("vf-btn vf-btn-ghost vf-btn-sm", "Skip tour"),
-    tourBack = btn("vf-btn vf-btn-ghost vf-btn-sm", "Back"),
-    tourNext = btn("vf-btn vf-btn-primary vf-btn-sm");
+  const tourSkip = btn("vf-btn vf-btn-ghost vf-btn-sm", "Skip tour");
+  const tourBack = btn("vf-btn vf-btn-ghost vf-btn-sm", "Back");
+  const tourNext = btn("vf-btn vf-btn-primary vf-btn-sm");
   tourRow.append(tourSkip, E("span", "vf-spacer"), tourBack, tourNext);
   tourCard.append(tourN, tourH, tourT, tourRow);
   tour.append(tourRing, tourCard);
@@ -371,9 +371,9 @@ export function initTourEmpty(ctx) {
     ctx.fn.render();
   }
   function paintTour() {
-    const s = TT.steps[TT.i],
-      el = s.at(),
-      last = TT.i === TT.steps.length - 1;
+    const s = TT.steps[TT.i];
+    const el = s.at();
+    const last = TT.i === TT.steps.length - 1;
     tourN.textContent = `${TT.i + 1} of ${TT.steps.length}`;
     tourH.textContent = s.h;
     tourT.textContent = s.t;
@@ -385,8 +385,8 @@ export function initTourEmpty(ctx) {
   function placeTour(el = TT.steps[TT.i]?.at()) {
     if (!shown(el)) return;
     el.scrollIntoView({ block: "nearest", behavior: "auto" });
-    const R = root.getBoundingClientRect(),
-      r = el.getBoundingClientRect();
+    const R = root.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
     const box = {
       l: Math.max(R.left + 4, r.left - 4),
       t: Math.max(R.top + 4, r.top - 4),
@@ -400,8 +400,8 @@ export function initTourEmpty(ctx) {
     });
     const cs = tourCard.style;
     cs.insetBlockStart = cs.insetBlockEnd = cs.insetInlineStart = "";
-    const w = Math.min(360, R.width - 24),
-      h = tourCard.offsetHeight || 180;
+    const w = Math.min(360, R.width - 24);
+    const h = tourCard.offsetHeight || 180;
     cs.inlineSize = w + "px";
     cs.insetInlineStart =
       Math.min(Math.max(12, (box.l + box.r) / 2 - R.left - w / 2), R.width - w - 12) + "px";

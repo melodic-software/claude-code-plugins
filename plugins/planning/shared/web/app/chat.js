@@ -77,8 +77,8 @@ export function initChat(ctx) {
     ui.mNewFrom = null;
   };
   const mGap = () => mScroll.scrollHeight - mScroll.scrollTop - mScroll.clientHeight;
-  let mStick = true,
-    mTop = 0;
+  let mStick = true;
+  let mTop = 0;
   on(mScroll, "scroll", () => {
     const topPos = mScroll.scrollTop;
     mStick = mGap() < 40 || (mStick && topPos >= mTop);
@@ -98,7 +98,7 @@ export function initChat(ctx) {
       first?.classList.contains("vf-mgap") &&
       Date.now() > (ui.mRetry || 0)
     )
-      loadEarlier(first._below, first._b);
+      void loadEarlier(first._below, first._b);
   }
   async function loadEarlier(id, button) {
     if (ui.mLoading || !id) return;
@@ -146,8 +146,8 @@ export function initChat(ctx) {
   mPin.observe(mScroll);
   mPin.observe(mList);
 
-  const mTyping = E("div", "vf-mtyping"),
-    mTypingTxt = E("span");
+  const mTyping = E("div", "vf-mtyping");
+  const mTypingTxt = E("span");
   mTyping.append(dots(), mTypingTxt);
   const mForm = E("form", "vf-mform");
   const mInput = E("textarea", "vf-ta vf-minput");
@@ -169,8 +169,8 @@ export function initChat(ctx) {
   mInput.setAttribute("aria-describedby", mHint.id);
   const mReply = E("div", "vf-mreply");
   mReply.hidden = true;
-  const mReplyTxt = E("span", "vf-mreply-txt"),
-    mReplyX = ibtn("vf-tbtn vf-icon-btn vf-mreply-x", "x", "Cancel the reply");
+  const mReplyTxt = E("span", "vf-mreply-txt");
+  const mReplyX = ibtn("vf-tbtn vf-icon-btn vf-mreply-x", "x", "Cancel the reply");
   mReply.append(icon("reply"), mReplyTxt, mReplyX);
   chat.append(chatHead, mScroll, mNew, mTyping, mCount, mReply, mHint, mForm);
 
@@ -208,8 +208,8 @@ export function initChat(ctx) {
   const mmReply = lbtn("vf-menu-item vf-menu-plain", "reply", "Reply");
   const mmReact = btn("vf-menu-item vf-menu-plain");
   mmReact.append(E("span", "vf-mm-face", "🙂"), E("span", null, "React"));
-  const mmEdit = lbtn("vf-menu-item vf-menu-plain", "pencil", "Edit"),
-    mmHide = btn("vf-menu-item vf-menu-plain vf-mm-hide", "Hide");
+  const mmEdit = lbtn("vf-menu-item vf-menu-plain", "pencil", "Edit");
+  const mmHide = btn("vf-menu-item vf-menu-plain vf-mm-hide", "Hide");
   const mmDelete = btn("vf-menu-item vf-menu-danger", "Delete");
   for (const b of [mmReply, mmReact, mmPropose, mmAsk, mmCopy, mmEdit, mmHide, mmDelete]) {
     b.setAttribute("role", "menuitem");
@@ -276,8 +276,8 @@ export function initChat(ctx) {
     k.reactRow._sig = sig;
     k.reactRow.replaceChildren(
       ...entries.map(([e, pids]) => {
-        const mine = pids.includes(Core.me.cid),
-          b = btn("vf-mreact");
+        const mine = pids.includes(Core.me.cid);
+        const b = btn("vf-mreact");
         b.append(E("span", "vf-mreact-e", e), E("span", "vf-mreact-n", String(pids.length)));
         const who = pids.map((p) => (isMe(p) ? "you" : p ? disp(nameOf(p)) : "someone"));
         b.setAttribute("aria-pressed", String(mine));
@@ -292,8 +292,8 @@ export function initChat(ctx) {
     if (!m) return;
     ui.msgMenu = m;
     ui.msgCmt = cmt || null;
-    const ro = closedToMe(),
-      mine = isMe(m.cid);
+    const ro = closedToMe();
+    const mine = isMe(m.cid);
     mmPropose.hidden = !!m.forwarded || !!m.claude || ro;
     mmReact.hidden = ro || !!m.hidden;
     mmReply.hidden = mmAsk.hidden = ro;
@@ -330,8 +330,8 @@ export function initChat(ctx) {
   const mmRun =
     (run, needCmt = false) =>
     () => {
-      const m = ui.msgMenu,
-        c = ui.msgCmt;
+      const m = ui.msgMenu;
+      const c = ui.msgCmt;
       ctx.fn.closePop();
       if (m && (c || !needCmt)) run(m, c);
     };
@@ -362,8 +362,8 @@ export function initChat(ctx) {
       mInput.focus();
       return;
     }
-    const { discTa } = ctx.dom,
-      at = isMe(m.cid) ? "" : `@${m.name} `;
+    const { discTa } = ctx.dom;
+    const at = isMe(m.cid) ? "" : `@${m.name} `;
     if (at && !discTa.value.includes(at)) discTa.value = at + discTa.value;
     discTa.focus();
     discTa.setSelectionRange(discTa.value.length, discTa.value.length);
@@ -420,9 +420,9 @@ export function initChat(ctx) {
     const chatSlot = ctx.slots.chatSlot;
     const text = mInput.value.trim();
     if (!text || attWaits(chatSlot)) return;
-    const reply = ui.replyTo,
-      ex = attExtra(chatSlot),
-      sent = Core.chat(text, reply?.id, ex);
+    const reply = ui.replyTo;
+    const ex = attExtra(chatSlot);
+    const sent = Core.chat(text, reply?.id, ex);
     mInput.value = "";
     mCount.textContent = "";
     Kit.grow(mInput);
@@ -458,7 +458,7 @@ export function initChat(ctx) {
   };
   mForm.onsubmit = (e) => {
     e.preventDefault();
-    sendChat();
+    void sendChat();
   };
   on(mInput, "input", () => Core.setChatTyping());
 
@@ -471,8 +471,8 @@ export function initChat(ctx) {
       fab.setAttribute("aria-expanded", "false");
       ctx.fn.syncModal();
     }
-    const msgs = S.chat,
-      newest = mark(msgs.at(-1));
+    const msgs = S.chat;
+    const newest = mark(msgs.at(-1));
     if (ui.seenChat === null && Core.live) ui.seenChat = newest;
     if (ui.chatOpen) ui.seenChat = newest;
     const belled = new Set(
@@ -510,44 +510,44 @@ export function initChat(ctx) {
       (m) => m.id,
       (m) => {
         if (m.gap) {
-          const li = E("li", "vf-mgap"),
-            b = btn("vf-btn vf-btn-ghost vf-btn-sm", "Load earlier messages");
+          const li = E("li", "vf-mgap");
+          const b = btn("vf-btn vf-btn-ghost vf-btn-sm", "Load earlier messages");
           b.onclick = () => loadEarlier(li._below, b);
           li.append(b);
           li._b = b;
           return li;
         }
-        const li = E("li", "vf-msg"),
-          col = E("div", "vf-msg-col"),
-          meta = E("div", "vf-msg-meta");
+        const li = E("li", "vf-msg");
+        const col = E("div", "vf-msg-col");
+        const meta = E("div", "vf-msg-meta");
         meta.append(E("span", "vf-msg-name"), E("span", "vf-card-time"));
-        const bubble = E("div", "vf-bubble"),
-          btext = clampBox();
-        const quote = btn("vf-mquote"),
-          qName = E("span", "vf-mquote-n"),
-          qTxt = E("span", "vf-mquote-t");
+        const bubble = E("div", "vf-bubble");
+        const btext = clampBox();
+        const quote = btn("vf-mquote");
+        const qName = E("span", "vf-mquote-n");
+        const qTxt = E("span", "vf-mquote-t");
         quote.append(qName, qTxt);
         quote.onclick = () => {
-          if (li._m?.replyTo) goMsg(li._m.replyTo.id);
+          if (li._m?.replyTo) void goMsg(li._m.replyTo.id);
         };
         const batt = attRowEl();
         bubble.append(btext, batt);
-        const tools2 = E("div", "vf-msg-tools"),
-          more = ibtn("vf-msgmore", "more", "Message actions");
+        const tools2 = E("div", "vf-msg-tools");
+        const more = ibtn("vf-msgmore", "more", "Message actions");
         more.setAttribute("aria-haspopup", "menu");
         more.setAttribute("aria-expanded", "false");
         msgMenuOpeners(bubble, more, () => [li._m, more]);
         const done = E("span", "vf-fwd-done");
         done.append(icon("check"), E("span", null, "Proposed"));
         tools2.append(done);
-        const sent = btn("vf-lbtn vf-msent"),
-          sentT = E("span");
+        const sent = btn("vf-lbtn vf-msent");
+        const sentT = E("span");
         sent.append(claudeAv(14), sentT);
         sent.onclick = () => {
           const x = li._gq?.x;
           if (li._m?.claude || !x?.msg || !(x.published ?? true))
             ctx.fn.openGeneral(x ? "x:" + x.id : "r:" + li._m?.request);
-          else goMsg(x.msg, () => ctx.fn.openGeneral("x:" + x.id));
+          else void goMsg(x.msg, () => ctx.fn.openGeneral("x:" + x.id));
         };
         const reactAdd = btn("vf-mreact-add");
         reactAdd.append(E("span", "vf-mreact-plus", "+"), E("span", "vf-mreact-face", "🙂"));
@@ -592,8 +592,8 @@ export function initChat(ctx) {
           prev && !m.gapAbove && prev.cid === m.cid && m.ts - prev.ts < 120 && !m.replyTo;
         li.classList.toggle("vf-msg-mine", isMe(m.cid));
         li.classList.toggle("vf-msg-cont", !!cont);
-        const avBox = li.firstChild,
-          key = m.cid + "|" + disp(m.name);
+        const avBox = li.firstChild;
+        const key = m.cid + "|" + disp(m.name);
         if (li._av !== key) {
           avBox.replaceChildren(m.claude ? claudeAv(AV.l) : av(m.cid, m.name, AV.l, true));
           li._av = key;

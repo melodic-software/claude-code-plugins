@@ -153,8 +153,8 @@ export function initInbox(ctx) {
   const ibTop = E("div", "vf-ibtop");
   ibTop.append(bpHead, ixTabs, ixChips);
   const ixGroup = (cls, list) => {
-    const g = E("section", "vf-ixgroup " + cls),
-      h = E("h3", "vf-ixgh");
+    const g = E("section", "vf-ixgroup " + cls);
+    const h = E("h3", "vf-ixgh");
     list.setAttribute("role", "list");
     g.append(h, list);
     g._h = h;
@@ -162,15 +162,15 @@ export function initInbox(ctx) {
   };
   const revList = E("ul", "vf-plist vf-revlist");
   revList.setAttribute("aria-label", "Requests to Claude");
-  const revBox = ixGroup("vf-ibrev", revList),
-    revHead = E("div", "vf-rev-head");
+  const revBox = ixGroup("vf-ibrev", revList);
+  const revHead = E("div", "vf-rev-head");
   const runAllBtn = lbtn("vf-btn vf-btn-primary vf-btn-sm", "play", "Run all shown");
   revHead.append(revBox._h, E("span", "vf-spacer"), runAllBtn);
   revBox.prepend(revHead);
-  const needQ = E("ul", "vf-plist vf-ibq"),
-    needQBox = ixGroup("vf-ibneedq", needQ);
-  const needIx = E("ul", "vf-ixlist"),
-    needIxBox = ixGroup("vf-ibneedix", needIx);
+  const needQ = E("ul", "vf-plist vf-ibq");
+  const needQBox = ixGroup("vf-ibneedq", needQ);
+  const needIx = E("ul", "vf-ixlist");
+  const needIxBox = ixGroup("vf-ibneedix", needIx);
   const needEmpty = E("p", "vf-empty vf-empty-sm vf-ibempty");
   const ixNeeds = E("div", "vf-ibtab vf-ibneeds");
   ixNeeds.append(revBox, needQBox, needIxBox, needEmpty);
@@ -199,14 +199,14 @@ export function initInbox(ctx) {
     muteBox.append(b);
     muteRows[k] = b;
   }
-  const popBox = E("section", "vf-ixgroup vf-ibpops"),
-    popRows = {},
-    popNote = E("p", "vf-pop-note");
+  const popBox = E("section", "vf-ixgroup vf-ibpops");
+  const popRows = {};
+  const popNote = E("p", "vf-pop-note");
   popBox.append(E("h3", "vf-ixgh", "Pop-ups"), popNote);
   const popList = E("div", "vf-mutebox");
   popBox.append(popList);
-  const gPopBox = E("section", "vf-ixgroup vf-ibgpops"),
-    gPopRows = {};
+  const gPopBox = E("section", "vf-ixgroup vf-ibgpops");
+  const gPopRows = {};
   gPopBox.append(
     E("h3", "vf-ixgh", "Guests start with"),
     E("p", "vf-pop-note", "The pop-ups a guest has on until they change their own."),
@@ -223,10 +223,10 @@ export function initInbox(ctx) {
   const histRev = E("ul", "vf-plist vf-revlist vf-ibhistrev");
   histRev.setAttribute("aria-label", "Requests to Claude, handled");
   const histRevBox = ixGroup("vf-ibhistreq", histRev);
-  const histQ = E("ul", "vf-plist vf-ibq"),
-    histQBox = ixGroup("vf-ibhistq", histQ);
-  const histIx = E("ul", "vf-ixlist"),
-    histIxBox = ixGroup("vf-ibhistix", histIx);
+  const histQ = E("ul", "vf-plist vf-ibq");
+  const histQBox = ixGroup("vf-ibhistq", histQ);
+  const histIx = E("ul", "vf-ixlist");
+  const histIxBox = ixGroup("vf-ibhistix", histIx);
   const histMore = showMore("history", 30);
   const histEmpty = E("p", "vf-empty vf-empty-sm vf-ibempty");
   const ixHist = E("div", "vf-ibtab vf-ibhist");
@@ -294,11 +294,11 @@ export function initInbox(ctx) {
         ? isMe(x.byCid)
           ? "Answered, just for you"
           : "Answered, just for the asker"
-        : !(x.published ?? true)
-          ? Core.me.isOwner
+        : (x.published ?? true)
+          ? "Answered"
+          : Core.me.isOwner
             ? "Answered, waiting for you to share"
-            : "Answered, waiting for the host to share"
-          : "Answered";
+            : "Answered, waiting for the host to share";
   function genReq(S, rid, qid = Core.GENERAL) {
     const x = (S.research?.[qid] || []).find((r) => r.requestId === rid);
     const r = (Core.me.isOwner ? S.requests || [] : [])
@@ -334,7 +334,7 @@ export function initInbox(ctx) {
   function showHostRow(id) {
     ctx.fn.closePop();
     ui.hostFilter = "all";
-    ui.more["queue:all"] = Infinity;
+    ui.more["queue:all"] = Number.POSITIVE_INFINITY;
     ctx.fn.showMode("host");
     ringRow(ctx.dom.queueList, id);
   }
@@ -382,8 +382,8 @@ export function initInbox(ctx) {
     if (i.kind === "ask") return ctx.fn.focusQuestion(i.qid);
     if (i.kind === "markready") return ctx.fn.showMode("host");
     if (!i.qid && i.scope) {
-      const xid = i.result,
-        x = xid && (Core.state.research?.[Core.GENERAL] || []).find((y) => y.id === xid);
+      const xid = i.result;
+      const x = xid && (Core.state.research?.[Core.GENERAL] || []).find((y) => y.id === xid);
       if (x?.msg && (x.published ?? true) && st().chat) {
         ctx.fn.setChat(true);
         return ctx.fn.goMsg(x.msg, () => openGeneral("x:" + xid));
@@ -399,14 +399,14 @@ export function initInbox(ctx) {
   }
 
   function makeIx() {
-    const li = E("li"),
-      b = btn("vf-ixitem");
-    const q = E("span", "vf-ixq"),
-      chip = E("span", "vf-chip vf-ixchip"),
-      what = E("span", "vf-ixwhat"),
-      sub = E("span", "vf-ixsub"),
-      tm = E("span", "vf-card-time vf-ixtime"),
-      dot = E("span", "vf-ndot");
+    const li = E("li");
+    const b = btn("vf-ixitem");
+    const q = E("span", "vf-ixq");
+    const chip = E("span", "vf-chip vf-ixchip");
+    const what = E("span", "vf-ixwhat");
+    const sub = E("span", "vf-ixsub");
+    const tm = E("span", "vf-card-time vf-ixtime");
+    const dot = E("span", "vf-ndot");
     b.append(q, chip, what, tm, sub, dot);
     li.append(b);
     b.onclick = () => openInboxItem(li._i);
@@ -459,7 +459,7 @@ export function initInbox(ctx) {
     li.dataset.key = i.key;
     li.dataset.stat = i.status || i.kind;
     const where = i.qid ? `${i.qid}. ` : i.scope ? `${GEN_LABEL}. ` : "";
-    const when = !i.ts ? "" : ` ${k.tm.textContent.replace(/^j/, "J")}.`;
+    const when = i.ts ? ` ${k.tm.textContent.replace(/^j/, "J")}.` : "";
     k.b.setAttribute(
       "aria-label",
       `${i.unread ? "Unread. " : ""}${where}${k.what.textContent}${mine ? ` ${i.status === "unshared" ? (Core.me.isOwner ? "Answered, waiting for you to share" : "Answered, waiting for the host to share") : IX_STAT[i.status]}${sub && i.status !== "unshared" ? `: ${sub}` : ""}.` : ""}${when}`,
@@ -470,11 +470,11 @@ export function initInbox(ctx) {
   const revNeeds = (row) =>
     row.st === "waiting" || row.st === "unshared" || (row.st === "failed" && failWaits(row.r));
   function needItems(S) {
-    const owner = Core.me.isOwner,
-      mod = Core.canModerate(),
-      R = curRound(),
-      q = [],
-      ix = [];
+    const owner = Core.me.isOwner;
+    const mod = Core.canModerate();
+    const R = curRound();
+    const q = [];
+    const ix = [];
     for (const it of ctx.fn.queueItems(S)) {
       if (
         it.t === "request" ||
@@ -518,8 +518,8 @@ export function initInbox(ctx) {
     return { q: q.sort((a, b) => b.ts - a.ts), ix };
   }
   function historyItems(S) {
-    const owner = Core.me.isOwner,
-      q = [];
+    const owner = Core.me.isOwner;
+    const q = [];
     if (owner) {
       for (const f of S.reports || [])
         if (f.status !== "open" || f.asked)
@@ -539,8 +539,8 @@ export function initInbox(ctx) {
   const ixOffOf = (tab) => [].concat(ui.ixOff[tab] || []);
   const histKey = () => "history:" + ixOffOf("history").join();
   function ixFilter(tab, list) {
-    const off = new Set(ixOffOf(tab)),
-      keys = [...new Set(list.map((x) => x.ck))];
+    const off = new Set(ixOffOf(tab));
+    const keys = [...new Set(list.map((x) => x.ck))];
     sync(
       ixChips,
       keys,
@@ -567,9 +567,9 @@ export function initInbox(ctx) {
     return list.filter((x) => !off.has(x.ck));
   }
   function makeIbQ(it) {
-    const li = ctx.fn.makeQItem(it),
-      k = li._k,
-      go = k.qref.onclick;
+    const li = ctx.fn.makeQItem(it);
+    const k = li._k;
+    const go = k.qref.onclick;
     k.qref.onclick = () => {
       ctx.fn.closePop();
       go();
@@ -613,14 +613,14 @@ export function initInbox(ctx) {
   });
 
   function makeNoteRow() {
-    const li = E("li"),
-      b = btn("vf-nitem");
-    const lead = E("span", "vf-nlead"),
-      txt = E("span", "vf-ntxt"),
-      title = E("span", "vf-ntitle"),
-      bodyT = E("span", "vf-nbody"),
-      tm = E("span", "vf-card-time"),
-      dot = E("span", "vf-ndot");
+    const li = E("li");
+    const b = btn("vf-nitem");
+    const lead = E("span", "vf-nlead");
+    const txt = E("span", "vf-ntxt");
+    const title = E("span", "vf-ntitle");
+    const bodyT = E("span", "vf-nbody");
+    const tm = E("span", "vf-card-time");
+    const dot = E("span", "vf-ndot");
     txt.append(title, bodyT);
     b.append(lead, txt, tm, dot);
     li.append(b);
@@ -652,8 +652,8 @@ export function initInbox(ctx) {
 
   function renderBell(S, mod) {
     const { bellBtn, bellBadge } = ctx.dom;
-    const list = notes().slice().reverse(),
-      unread = inboxUnread();
+    const list = notes().slice().reverse();
+    const unread = inboxUnread();
     bellBadge.textContent = unread ? String(unread > 99 ? "99+" : unread) : "";
     if (unread > (ui.lastBell ?? unread)) {
       bellBadge.classList.remove("vf-badge-pop");
@@ -670,11 +670,11 @@ export function initInbox(ctx) {
     bpAll.hidden = !unread;
     ixCount.textContent = unread ? String(unread) : "";
     ixCount.hidden = !unread;
-    const owner = Core.me.isOwner,
-      tab = ixTab[ui.ixTab] ? ui.ixTab : "needs";
+    const owner = Core.me.isOwner;
+    const tab = ixTab[ui.ixTab] ? ui.ixTab : "needs";
     const rows = owner ? ctx.fn.revRows(S) : [];
-    const need = needItems(S),
-      needRev = rows.filter(revNeeds).map((r) => ({ ...r, ck: r.st }));
+    const need = needItems(S);
+    const needRev = rows.filter(revNeeds).map((r) => ({ ...r, ck: r.st }));
     const mineNow = inbox()
       .filter((i) => i.group === "mine" && (i.unread || ["waiting", "running"].includes(i.status)))
       .sort((a, b) => b.changedTs - a.changedTs)
@@ -692,14 +692,14 @@ export function initInbox(ctx) {
     for (const [k, el] of Object.entries(ixTab)) el.hidden = k !== tab;
     if (tab === "needs") {
       const shown = ixFilter("needs", [...needRev, ...need.q, ...need.ix]);
-      const sRev = shown.filter((x) => x.st),
-        sQ = shown.filter((x) => x.t),
-        sIx = shown.filter((x) => x.kind);
+      const sRev = shown.filter((x) => x.st);
+      const sQ = shown.filter((x) => x.t);
+      const sIx = shown.filter((x) => x.kind);
       revBox.hidden = !sRev.length;
       revBox._h.textContent = `Requests to Claude · ${sRev.length}`;
       sync(revList, sRev, (r) => r.key, ctx.fn.makeRev, ctx.fn.fillRev);
-      const pending = sRev.filter((r) => r.r?.status === "pending"),
-        runnable = pending.filter((r) => ui.reqSeen.has(r.r.id)).length;
+      const pending = sRev.filter((r) => r.r?.status === "pending");
+      const runnable = pending.filter((r) => ui.reqSeen.has(r.r.id)).length;
       runAllBtn.lastChild.textContent = `Run all shown (${runnable})`;
       runAllBtn.setAttribute("aria-disabled", String(!runnable));
       runAllBtn.disabled = !runnable;
@@ -732,8 +732,8 @@ export function initInbox(ctx) {
         ? CHIPS_EMPTY
         : "Nothing waiting or new on your requests. Ask Claude on a question and it shows here until you open the answer; opened ones are in History.";
     } else if (tab === "notes") {
-      const u = urgent(),
-        mine = new Set(popKinds().map(([k]) => k));
+      const u = urgent();
+      const mine = new Set(popKinds().map(([k]) => k));
       for (const [k, b] of Object.entries(popRows)) {
         b.hidden = !mine.has(k);
         b.setAttribute("aria-checked", String(u.includes(k)));
@@ -767,9 +767,9 @@ export function initInbox(ctx) {
         : NO_NOTES;
       const muted = new Set(pref("mute", []));
       const kinds = NOTE_KINDS.map(([kk]) => kk).filter(
-          (kk) => mod || !["queue", "ready"].includes(kk),
-        ),
-        on = kinds.filter((kk) => !muted.has(kk)).length;
+        (kk) => mod || !["queue", "ready"].includes(kk),
+      );
+      const on = kinds.filter((kk) => !muted.has(kk)).length;
       muteBtn.textContent =
         on < kinds.length
           ? `Pop-ups and notifications · ${on} of ${kinds.length} kinds notify you`
@@ -781,20 +781,20 @@ export function initInbox(ctx) {
         b.setAttribute("aria-checked", String(!muted.has(kk)));
       }
     } else {
-      const h = historyItems(S),
-        all = [
-          ...rows.filter((r) => !revNeeds(r)).map((r) => ({ ...r, ck: r.st })),
-          ...h.q,
-          ...h.ix,
-        ];
+      const h = historyItems(S);
+      const all = [
+        ...rows.filter((r) => !revNeeds(r)).map((r) => ({ ...r, ck: r.st })),
+        ...h.q,
+        ...h.ix,
+      ];
       const shown = histMore.page(
         ixFilter("history", all).sort((a, b) => (b.changedTs ?? b.ts) - (a.changedTs ?? a.ts)),
         histRev,
         histKey(),
       );
-      const sRev = shown.filter((x) => x.st),
-        sQ = shown.filter((x) => x.t),
-        sIx = shown.filter((x) => x.group === "mine");
+      const sRev = shown.filter((x) => x.st);
+      const sQ = shown.filter((x) => x.t);
+      const sIx = shown.filter((x) => x.group === "mine");
       histRevBox.hidden = !sRev.length;
       histRevBox._h.textContent = "Requests to Claude";
       sync(histRev, sRev, (r) => r.key, ctx.fn.makeRev, ctx.fn.fillRev);

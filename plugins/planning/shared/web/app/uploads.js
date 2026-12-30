@@ -37,8 +37,8 @@ export function initUploads(ctx) {
   const fileOf = (a) => {
     if (!a?.upload) return null;
     const has = (u) => u.id === a.upload;
-    const f = Core.state.files?.[a.upload],
-      own = (Core.state.myUploads || []).find(has) || (Core.state.uploads || []).find(has);
+    const f = Core.state.files?.[a.upload];
+    const own = (Core.state.myUploads || []).find(has) || (Core.state.uploads || []).find(has);
     return f ? (own?.image ? { ...f, image: true } : f) : own || null;
   };
   const attAsset = (a) =>
@@ -47,8 +47,8 @@ export function initUploads(ctx) {
       : a?.kind === "diagram"
         ? a.asset || ""
         : "";
-  const upPics = new Map(),
-    UP_PICS = 24;
+  const upPics = new Map();
+  const UP_PICS = 24;
   const upPic = (id) => {
     const p =
       upPics.get(id) ||
@@ -151,8 +151,8 @@ export function initUploads(ctx) {
       open().then(
         (db) =>
           new Promise((res, rej) => {
-            const t = db.transaction("files", mode),
-              req = fn(t.objectStore("files"));
+            const t = db.transaction("files", mode);
+            const req = fn(t.objectStore("files"));
             t.oncomplete = () => res(req?.result);
             t.onerror = () => rej(t.error);
             t.onabort = () => rej(t.error);
@@ -165,7 +165,7 @@ export function initUploads(ctx) {
       keys: () => tx("readonly", (s) => s.getAllKeys()),
     };
   })();
-  (async () => {
+  void (async () => {
     try {
       for (const k of await idb.keys()) {
         const f = await idb.get(k);
@@ -179,9 +179,9 @@ export function initUploads(ctx) {
   })();
 
   async function offerFile(file, qid, avatar = false) {
-    const ext = (file.name.split(".").pop() || "").toLowerCase(),
-      owner = Core.me.isOwner,
-      trusted = owner || Core.me.isTrusted;
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    const owner = Core.me.isOwner;
+    const trusted = owner || Core.me.isTrusted;
     if (!trusted && !GUEST_EXT.has(ext))
       throw failObj(
         "Guests can send pictures, PDF, text, CSV and Office files. Ask the host to trust you for other kinds.",
@@ -242,13 +242,13 @@ export function initUploads(ctx) {
         !up.running.has(u.id) &&
         Date.now() >= (up.retryAt[u.id] || 0)
       )
-        runUpload(u, f);
+        void runUpload(u, f);
     }
   }
   async function runUpload(u, file) {
     up.running.add(u.id);
-    const hasher = u.total > 1 ? sha256() : null,
-      CHUNK = u.chunkSize || CHUNK_MAX;
+    const hasher = u.total > 1 ? sha256() : null;
+    const CHUNK = u.chunkSize || CHUNK_MAX;
     try {
       for (let i = 0; i < u.total; i++) {
         const buf = new Uint8Array(
@@ -256,9 +256,9 @@ export function initUploads(ctx) {
         );
         hasher?.update(buf);
         if (i < u.received) continue;
-        const sha = await pieceSha(buf),
-          last = i === u.total - 1,
-          whole = !last ? "" : hasher ? hasher.hex() : sha;
+        const sha = await pieceSha(buf);
+        const last = i === u.total - 1;
+        const whole = last ? (hasher ? hasher.hex() : sha) : "";
         for (let attempt = 0; ; attempt++) {
           try {
             await Core.uploadChunk(u.id, i, u.total, buf, sha, whole);
@@ -300,8 +300,8 @@ export function initUploads(ctx) {
     const ico = E("span", "vf-upico");
     ico.append(icon("file"));
     const mid = E("div", "vf-upmid");
-    const name = E("span", "vf-upname"),
-      stat = E("span", "vf-upstat");
+    const name = E("span", "vf-upname");
+    const stat = E("span", "vf-upstat");
     const bar2 = E("div", "vf-upbar");
     bar2.append(E("span"));
     bar2.setAttribute("role", "progressbar");
@@ -309,10 +309,10 @@ export function initUploads(ctx) {
     bar2.setAttribute("aria-valuemax", "100");
     mid.append(name, stat, bar2);
     const acts = E("div", "vf-upacts");
-    const accept = btn("vf-btn vf-btn-primary vf-btn-sm", "Accept"),
-      decline = btn("vf-btn vf-btn-ghost vf-btn-sm", "Decline");
-    const withdraw = btn("vf-btn vf-btn-ghost vf-btn-sm", "Withdraw"),
-      remove = btn("vf-btn vf-btn-ghost vf-btn-sm vf-upremove", "Remove");
+    const accept = btn("vf-btn vf-btn-primary vf-btn-sm", "Accept");
+    const decline = btn("vf-btn vf-btn-ghost vf-btn-sm", "Decline");
+    const withdraw = btn("vf-btn vf-btn-ghost vf-btn-sm", "Withdraw");
+    const remove = btn("vf-btn vf-btn-ghost vf-btn-sm vf-upremove", "Remove");
     const approve = btn("vf-btn vf-btn-primary vf-btn-sm vf-upapprove", "Approve picture");
     acts.append(withdraw, remove, decline, accept, approve);
     li.append(thumb, ico, mid, acts);
@@ -370,12 +370,12 @@ export function initUploads(ctx) {
     return li;
   }
   function fillUpRow(li, u) {
-    const k = li._k,
-      host = k.host,
-      mine = isMe(u.cid);
+    const k = li._k;
+    const host = k.host;
+    const mine = isMe(u.cid);
     li._u = u;
-    const bytes = Math.max(u.bytes || 0, mine ? up.sent[u.id] || 0 : 0),
-      pct = u.size ? Math.floor((bytes / u.size) * 100) : 0;
+    const bytes = Math.max(u.bytes || 0, mine ? up.sent[u.id] || 0 : 0);
+    const pct = u.size ? Math.floor((bytes / u.size) * 100) : 0;
     k.name.textContent = `${u.file} · ${host ? (u.ext ? u.ext.toUpperCase() : "no extension") + " · " : ""}${sizeTxt(u.size)}`;
     const pre = host ? u.thumb : mine ? localPics.get(u.id) : "";
     if ((host || mine) && u.image && !k.thumb._real) {
@@ -397,9 +397,9 @@ export function initUploads(ctx) {
     }
     const q = u.qid && qById(u.qid);
     const where = q ? ` · ${q.id}` : u.avatar ? " · Profile picture" : "";
-    const offered = u.status === "offered",
-      moving = u.status === "uploading" || u.status === "accepted",
-      lost = mine && up.loaded && !up.files.has(u.id);
+    const offered = u.status === "offered";
+    const moving = u.status === "uploading" || u.status === "accepted";
+    const lost = mine && up.loaded && !up.files.has(u.id);
     let s = UPSTAT[u.status] || u.status;
     if (u.status === "uploading" || (u.status === "accepted" && bytes)) s = `Sending, ${pct}%`;
     if (u.status === "failed" && u.reason) s = `Failed: ${u.reason}`;
