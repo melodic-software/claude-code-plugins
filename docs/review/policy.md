@@ -22,7 +22,7 @@ This section narrows only ceremony guarding against the owner's own actors, appl
 ## Architecture
 
 - **Plugin isolation:** Zero sibling-plugin file imports ([`plugin-philosophy.md`](../plugin-philosophy.md#design-boundary)).
-- **Shared helpers (SSOT):** Edit in `lib/` and propagate via `scripts/sync-shared-copies.sh`; never edit a synced copy directly.
+- **Shared helpers (SSOT):** Edit in `lib/`; release assembly via `scripts/plugin-bundles.d/` delivers shared files on `dist` ([ADR 0156](../adr/0156-assemble-plugins-on-dist-branch-via-git-subdir.md)). Never commit duplicated copies on `main`.
 - **Check-script contract:** Preserve `scripts/check-*.sh` exit codes (`0` clean, `1` findings on stderr, `2` env/usage on stderr) per [`scripts/README.md`](../../scripts/README.md#the-check-script-contract).
 - **Caller version:** `standards` sets the version of the callers it manages, by default `ci-workflows@v1` ([ADR 0009](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0009-canary-shared-workflows-here-and-promote-a-v1-tag.md)); keep cross-cutting review rules (findings, code comments, linters, tests) in root [`REVIEW.md`](../../REVIEW.md) and hook-specific rules under [`docs/review/README.md`](README.md).
 

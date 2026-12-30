@@ -61,6 +61,7 @@ eol-renormalize ci-only ci-workflows run-checks
 evals-schema ci-only ci-workflows composite: check-jsonschema
 exec-bit ci-only ci-workflows run-checks, also its pre-commit job through the ci-workflows lefthook remote
 gdscript ci-only ci-workflows run-checks
+gltf ci-only ci-workflows run-checks
 gitleaks ci-only ci-workflows composite
 hadolint ci-only ci-workflows run-checks
 jq ci-only ci-workflows run-checks
