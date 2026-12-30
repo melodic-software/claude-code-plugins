@@ -53,9 +53,9 @@ The `status:` axis is exclusive: applying a `status:` label removes all other `s
 
 - **delegable**: no open decision → autonomous-eligible role (`context/apply-outcome.md` "The role label needs a trusted author"). Work-loop intake sweeps escalate this and `decision-defaulted` with a proposed role-label swap unless opted in ("Work-loop intake sweep: propose, never admit").
 - **decision-defaulted**: single-fork item with a well-grounded RECOMMENDED answer and only a reversible/maintainer-vetoable alternative → autonomous-eligible role + `status: ready` + `Decision defaulted: X — veto before merge` comment. **Well-grounded** means the grounding bar ([`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); [grounding bar](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/recommendation-basis.md#grounding-bar)): affected code and consumers read, plus official docs first for consequential items (cross-repo, shared infra, irreversible, or security). Put `Basis: verified, <file:line, tool output, or URL fetched this session>` or `Basis: judgment` on the line after the prefix line in the comment (never file paths in the brief). `judgment` on a consequential item is not well-grounded; withhold the RECOMMENDED answer and route to human-gated naming the evidence that would settle it.
-- **human-gated**: only when it meets the label test below → human-gated role (default `needs-human`).
+- **human-gated**: only when the item meets the label test below → human-gated role (default `needs-human`).
 
-**Human-gated label test.** Apply only for a reason the repository reserves for a person. The default:
+**Human-gated label test.** Apply only if the item requires at least one of:
 
 1. **An irreversible act** (data deletion, publishing, one-way migration).
 2. **A person's consent** (manual QA/UX sign-off, admitting `provenance: untrusted`, acting on `provenance: signal`, operator-started decomposition/probe, or approving a work-loop sweep's proposed role-label swap).

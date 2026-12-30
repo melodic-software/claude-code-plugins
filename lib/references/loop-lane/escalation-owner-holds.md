@@ -17,9 +17,9 @@ On a pull request, a recorded owner decision lifts a lane's escalation. When a l
 human-gated label on with a trusted escalation marker
 ([`escalation-marker.md`](../../../plugins/work-items/reference/escalation-marker.md)) and each
 reason the escalation names is an intent, vision or primary-design question (a disputed finding
-that turns on what the change is meant to do included), a session removes the label once a recorded
-owner decision covers every one of those reasons. In the same pass it comments on the
-pull request with that decision and the escalation it answers, then takes the
+that turns on what the change is meant to do included), a session removes the label once the
+owner's words quoted verbatim cover every one of those reasons. In the same pass it comments on the
+pull request with the quote and the escalation it answers, then takes the
 resume step the escalation comment names. Where no recorded decision covers a reason, the label
 stays the owner's to remove. The rule reaches no hold the owner keeps: an operator-parked item,
 which carries no marker; a review-lane hold
@@ -30,6 +30,7 @@ cost decision comment that ci-status's cost hold (`costHold` in
 security stop; an item carrying `security: outside-actor`; and the
 trust, credential, injection and merge-gate person holds in [escalation-owner-cost-and-phase.md](escalation-owner-cost-and-phase.md). ci-status cannot tell this removal from the owner's, since a session acts
 under the owner's GitHub login: the comment makes the lift auditable, not provable.
+The owner approved this on 2026-11-19.
 
 `needs-session` is the session-builder queue, not an owner stop: a pull request stop on a change the
 unattended lanes cannot make, such as a change to a protected path or a required check, goes to an
