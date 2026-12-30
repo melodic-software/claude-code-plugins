@@ -10,30 +10,36 @@ export const setIntervalMax = (n: number) => {
   intervalMax = n;
 };
 
+const intervalJson = (lo: number, hi: number): Json =>
+  hi - lo + 1 > intervalMax ? { lo, hi } : Array.from({ length: hi - lo + 1 }, (_, k) => lo + k);
+
+const functionJson = (keys: Value[], values: Value[]): Json => {
+  const fields: [string, Json][] = [];
+  for (const [i, key] of keys.entries()) {
+    const k = json(key);
+    fields.push([typeof k === "object" ? JSON.stringify(k) : String(k), json(values[i])]);
+  }
+  return Object.fromEntries(fields);
+};
+
+const project = (v: Exclude<Value, boolean | number | string>): Json => {
+  switch (v.kind) {
+    case "model":
+      return v.name;
+    case "interval":
+      return intervalJson(v.lo, v.hi);
+    case "set":
+      return v.members.map(json);
+    case "function":
+      return functionJson(v.keys, v.values);
+  }
+};
+
 export const json = (v: Value): Json => {
   if (typeof v !== "object") return v;
-  if (v.kind === "model") return v.name;
   let j = projected.get(v);
   if (j === undefined) {
-    if (v.kind === "interval") {
-      if (v.hi - v.lo + 1 > intervalMax) j = { lo: v.lo, hi: v.hi };
-      else {
-        const members: Json[] = [];
-        for (let k = v.lo; k <= v.hi; k++) members.push(k);
-        j = members;
-      }
-    } else if (v.kind === "set") {
-      const members: Json[] = [];
-      for (const m of v.members) members.push(json(m));
-      j = members;
-    } else {
-      const fields: [string, Json][] = [];
-      for (let i = 0; i < v.keys.length; i++) {
-        const k = json(v.keys[i]);
-        fields.push([typeof k === "object" ? JSON.stringify(k) : String(k), json(v.values[i])]);
-      }
-      j = Object.fromEntries(fields);
-    }
+    j = project(v);
     projected.set(v, j);
   }
   return j;
@@ -68,6 +74,38 @@ const VIEW_EXPORTS = ["state", "step", "group", "colors", "title"];
 
 type Inspect = (value: unknown, options: { breakLength: number }) => string;
 
+const readColors = (
+  exported: { [name: string]: unknown } | undefined,
+  literal: (v: unknown) => string,
+) => {
+  const colors: { [group: string]: string } = Object.create(null);
+  const bad: string[] = [];
+  for (const [name, color] of Object.entries(exported ?? {})) {
+    if (typeof color === "string" && THEME_COLORS.includes(color)) colors[name] = color;
+    else bad.push(`${JSON.stringify(name)} the color ${literal(color)}`);
+  }
+  if (bad.length)
+    throw new Error(
+      `The view's colors give ${list(bad)}. Give each group ${list(THEME_COLORS, "or")}.`,
+    );
+  return colors;
+};
+
+const checkGroup =
+  (
+    group: (vars: unknown) => unknown,
+    colors: { [group: string]: string },
+    literal: (v: unknown) => string,
+  ) =>
+  (vars: Vars) => {
+    const g = group(jsonVars(vars));
+    if (g !== undefined && !Object.hasOwn(colors, typeof g === "symbol" ? g : String(g)))
+      throw new Error(
+        `The view's group() returned ${literal(g)}, which colors does not name. Give each group a color in colors.`,
+      );
+    return g;
+  };
+
 export function checkView(
   view: { readonly [name: string]: unknown },
   inspect: Inspect,
@@ -97,32 +135,13 @@ export function checkView(
   if (wrong.length) throw new Error(`The view's ${list(wrong)}.`);
   if (group !== undefined && exported === undefined)
     throw new Error("The view exports group() but no colors. Give each group a color in colors.");
-  const colors: { [group: string]: string } = Object.create(null);
-  const bad: string[] = [];
-  for (const [name, color] of Object.entries(exported ?? {})) {
-    if (typeof color === "string" && THEME_COLORS.includes(color)) colors[name] = color;
-    else bad.push(`${JSON.stringify(name)} the color ${literal(color)}`);
-  }
-  if (bad.length)
-    throw new Error(
-      `The view's colors give ${list(bad)}. Give each group ${list(THEME_COLORS, "or")}.`,
-    );
-  const named =
-    group &&
-    ((vars: Vars) => {
-      const g = group(jsonVars(vars));
-      if (g !== undefined && !Object.hasOwn(colors, typeof g === "symbol" ? g : String(g)))
-        throw new Error(
-          `The view's group() returned ${literal(g)}, which colors does not name. Give each group a color in colors.`,
-        );
-      return g;
-    });
+  const colors = readColors(exported, literal);
   return {
     state: state && ((vars: Vars) => state(jsonVars(vars))),
     step:
       step &&
       ((action: string, from: Vars, to: Vars) => step(action, jsonVars(from), jsonVars(to))),
-    group: named,
+    group: group && checkGroup(group, colors, literal),
     colors,
     title,
     [checked]: true,

@@ -59,7 +59,86 @@ const shown = (c: string) => {
 
 type Token = { image: string; line: number };
 
-function tokenizeConfig(text: string, cannot: (line: number, words: string) => Error) {
+type Fail = (words: string) => Error;
+type Report = (line: number, words: string) => Error;
+
+const commentEnd = (text: string, i: number, fail: Fail) => {
+  const marks = /\(\*|\*\)/g;
+  marks.lastIndex = i;
+  let depth = 0;
+  do {
+    const m = marks.exec(text);
+    if (!m) throw fail("A comment starts here and does not end.");
+    depth += m[0] === "(*" ? 1 : -1;
+  } while (depth);
+  return marks.lastIndex;
+};
+
+const blankEnd = (text: string, i: number, fail: Fail) => {
+  if (" \t\n\r".includes(text[i])) return i + 1;
+  if (text.startsWith("(*", i)) return commentEnd(text, i, fail);
+  if (!text.startsWith("\\*", i)) return i;
+  const length = text.slice(i).search(/[\n\r]/);
+  return length < 0 ? text.length : i + length;
+};
+
+const checkInString = (ch: string | undefined, after: string | undefined, fail: Fail) => {
+  if (ch === undefined) throw fail("A string starts here and does not end.");
+  if (ch === "\n" || ch === "\r")
+    throw fail(
+      "A string starts here and does not end on its line. Write \\n for a line break in a string.",
+    );
+  if (ch === "\0") throw fail("A string has the character U+0000.");
+  if (ch === "\\" && after !== undefined && !'"\\ntrf'.includes(after))
+    throw fail(
+      `A string has a backslash before ${shown(after)}. A string can use only the escapes \\" \\\\ \\n \\t \\r \\f.`,
+    );
+};
+
+const stringEnd = (text: string, i: number, fail: Fail) => {
+  let j = i + 1;
+  while (text[j] !== '"') {
+    checkInString(text[j], text[j + 1], fail);
+    j += text[j] === "\\" ? 2 : 1;
+  }
+  return j + 1;
+};
+
+const checkWord = (word: string, fail: Fail) => {
+  if (/^[WS]F_/.test(word))
+    throw fail(
+      `TLC reads ${word.slice(0, 3)} at the start of a word as a TLA+ keyword, so it cannot read ${word} as a name.`,
+    );
+  if (/[A-Za-z]/.test(word) || word === "_") return;
+  if (/\D/.test(word))
+    throw fail(
+      `TLC splits ${word} into ${word.match(/\d+|_/g)?.join(" ")}, because a name needs a letter.`,
+    );
+  if (Number(word) > 2147483647)
+    throw fail(`TLC cannot read a number above 2147483647, such as ${word}.`);
+};
+
+const symbolEnd = (text: string, i: number, fail: Fail) => {
+  const two = text.slice(i, i + 2);
+  if (two === "<-") return i + 2;
+  if (["[]", "]_", "==", "=<", "!!"].includes(two))
+    throw fail(`TLC reads ${two} as one TLA+ symbol, and a config cannot hold it.`);
+  if ("{}()[],=!".includes(text[i])) return i + 1;
+  const ch = String.fromCodePoint(text.codePointAt(i) ?? 0);
+  const where = ch > "\x7f" ? " outside a string" : "";
+  throw fail(`It cannot read the character ${shown(ch)}${where}. ${CONFIG_HOLDS}`);
+};
+
+const tokenEnd = (text: string, i: number, fail: Fail) => {
+  if (text[i] === '"') return stringEnd(text, i, fail);
+  WORD.lastIndex = i;
+  const word = WORD.exec(text)?.[0];
+  if (word === undefined) return symbolEnd(text, i, fail);
+  checkWord(word, fail);
+  return i + word.length;
+};
+
+function tokenizeConfig(text: string, cannot: Report) {
   if (text.startsWith("\uFEFF"))
     throw cannot(1, "The file starts with a byte order mark. Save it as UTF-8 without one.");
   const tokens: Token[] = [];
@@ -72,77 +151,168 @@ function tokenizeConfig(text: string, cannot: (line: number, words: string) => E
       if (text[i] === "\n" || (text[i] === "\r" && text[i + 1] !== "\n")) line++;
     }
   };
-  const push = (image: string) => {
-    tokens.push({ image, line });
-    skip(i + image.length);
-  };
   while (i < text.length) {
-    const c = text[i];
-    const two = text.slice(i, i + 2);
     const start = line;
-    if (c === " " || c === "\t" || c === "\n" || c === "\r") skip(i + 1);
-    else if (two === "\\*") {
-      const end = text.slice(i).search(/[\n\r]/);
-      skip(end < 0 ? text.length : i + end);
-    } else if (two === "(*") {
-      const marks = /\(\*|\*\)/g;
-      let depth = 0;
-      do {
-        marks.lastIndex = i;
-        const m = marks.exec(text);
-        if (!m) throw cannot(start, "A comment starts here and does not end.");
-        depth += m[0] === "(*" ? 1 : -1;
-        skip(m.index + 2);
-      } while (depth);
-    } else if (c === '"') {
-      let j = i + 1;
-      while (text[j] !== '"') {
-        const ch = text[j];
-        if (ch === undefined) throw cannot(start, "A string starts here and does not end.");
-        if (ch === "\n" || ch === "\r")
-          throw cannot(
-            start,
-            "A string starts here and does not end on its line. Write \\n for a line break in a string.",
-          );
-        if (ch === "\0") throw cannot(start, "A string has the character U+0000.");
-        if (ch === "\\" && text[j + 1] !== undefined && !'"\\ntrf'.includes(text[j + 1]))
-          throw cannot(
-            start,
-            `A string has a backslash before ${shown(text[j + 1])}. A string can use only the escapes \\" \\\\ \\n \\t \\r \\f.`,
-          );
-        j += ch === "\\" ? 2 : 1;
-      }
-      push(text.slice(i, j + 1));
-    } else if (/\w/.test(c)) {
-      WORD.lastIndex = i;
-      const word = WORD.exec(text)?.[0] ?? c;
-      if (/^[WS]F_/.test(word))
-        throw cannot(
-          start,
-          `TLC reads ${word.slice(0, 3)} at the start of a word as a TLA+ keyword, so it cannot read ${word} as a name.`,
-        );
-      if (!/[A-Za-z]/.test(word) && word !== "_") {
-        if (/\D/.test(word))
-          throw cannot(
-            start,
-            `TLC splits ${word} into ${word.match(/\d+|_/g)?.join(" ")}, because a name needs a letter.`,
-          );
-        if (Number(word) > 2147483647)
-          throw cannot(start, `TLC cannot read a number above 2147483647, such as ${word}.`);
-      }
-      push(word);
-    } else if (two === "<-") push(two);
-    else if (["[]", "]_", "==", "=<", "!!"].includes(two))
-      throw cannot(start, `TLC reads ${two} as one TLA+ symbol, and a config cannot hold it.`);
-    else if ("{}()[],=!".includes(c)) push(c);
-    else {
-      const ch = String.fromCodePoint(text.codePointAt(i) ?? 0);
-      const where = ch > "\x7f" ? " outside a string" : "";
-      throw cannot(start, `It cannot read the character ${shown(ch)}${where}. ${CONFIG_HOLDS}`);
-    }
+    const fail = (words: string) => cannot(start, words);
+    const blank = blankEnd(text, i, fail);
+    const end = blank > i ? blank : tokenEnd(text, i, fail);
+    if (end !== blank) tokens.push({ image: text.slice(i, end), line });
+    skip(end);
   }
   return { tokens, end: last };
 }
+
+type Reader = {
+  eof: Token;
+  next: () => Token;
+  refuse: Report;
+  cannot: Report;
+  defer: (error: Error) => void;
+};
+
+const readName = (t: Token, what: string, { cannot, defer }: Reader) => {
+  if (SECTIONS.has(t.image))
+    defer(cannot(t.line, `TLC would read the keyword ${t.image} as ${what}.`));
+  else if (!NAME.test(t.image))
+    defer(cannot(t.line, `TLC would read ${t.image} as ${what}, and it is not a name.`));
+};
+
+const readValues = (first: Token, reader: Reader) => {
+  readValue(first, reader);
+  let t = reader.next();
+  while (t.image === ",") {
+    readValue(reader.next(), reader);
+    t = reader.next();
+  }
+  return t;
+};
+
+const readSet = (reader: Reader) => {
+  const first = reader.next();
+  if (first.image === "}") return;
+  const t = readValues(first, reader);
+  if (t.image !== "}") throw reader.refuse(t.line, "It was expecting }, but did not find it.");
+};
+
+function readValue(t: Token, reader: Reader): void {
+  const { eof, refuse, cannot, defer } = reader;
+  if (t === eof) throw refuse(t.line, "It was expecting a value, but did not find it.");
+  if (t.image === "{") readSet(reader);
+  else if (SECTIONS.has(t.image))
+    defer(cannot(t.line, `TLC would read the keyword ${t.image} as a value.`));
+  else if (!NAME.test(t.image) && !/^(\d+|".*")$/.test(t.image))
+    defer(
+      cannot(
+        t.line,
+        `TLC would read ${t.image} as a value. A value is a name, a number, a string, or a set in braces.`,
+      ),
+    );
+}
+
+const readModule = (operator: string, reader: Reader) => {
+  const { eof, next, refuse } = reader;
+  const module = next();
+  if (module === eof) throw refuse(module.line, `Expected an identifier after ${operator}[.`);
+  readName(module, "a module name", reader);
+  const close = next();
+  if (close.image !== "]") throw refuse(close.line, "It was expecting ], but did not find it.");
+  return next();
+};
+
+const readReplacement = (reader: Reader) => {
+  const first = reader.next();
+  const inModule = first.image === "[";
+  const t = inModule ? readModule("<-", reader) : first;
+  if (t === reader.eof)
+    throw reader.refuse(t.line, `Expected an identifier after <-${inModule ? "[mod]" : ""}.`);
+  readName(t, "the name after <-", reader);
+};
+
+const readAssignment = (first: Token, line: number, reader: Reader) => {
+  const { next, refuse } = reader;
+  let t = first;
+  if (t.image === "(") {
+    if (readValues(next(), reader).image !== ")")
+      throw refuse(
+        line,
+        "TLC gives no reason here. An operator's arguments are one or more values in ( ), with commas between them.",
+      );
+    t = next();
+  }
+  if (t.image !== "=") throw refuse(t.line, "It was expecting = or <-, but did not find it.");
+  t = next();
+  readValue(t.image === "[" ? readModule("=", reader) : t, reader);
+};
+
+const readConstant = (first: Token, line: number, reader: Reader) => {
+  readName(first, "a constant name", reader);
+  let t = reader.next();
+  while (t.image === "!") {
+    readName(reader.next(), "a constant name", reader);
+    t = reader.next();
+  }
+  if (t.image === "<-") readReplacement(reader);
+  else readAssignment(t, line, reader);
+};
+
+const eachInSection = ({ eof, next }: Reader, read: (t: Token) => void) => {
+  let t = next();
+  while (t !== eof && !SECTIONS.has(t.image)) {
+    read(t);
+    t = next();
+  }
+  return t;
+};
+
+const checkDefined = (t: Token, undefinedNoun: string | undefined, { refuse, defer }: Reader) => {
+  if (NAME.test(t.image)) return;
+  defer(
+    refuse(
+      t.line,
+      `The ${undefinedNoun} ${t.image} specified in the configuration file is not defined in the specification.`,
+    ),
+  );
+};
+
+type SingleField = Exclude<Section["field"], ListField | undefined>;
+
+const readSingle = (
+  { key, undefinedNoun }: Section,
+  field: SingleField,
+  keyword: Token,
+  config: Config,
+  reader: Reader,
+) => {
+  const { eof, next, refuse, cannot, defer } = reader;
+  const t = next();
+  if (t === eof)
+    throw refuse(keyword.line, `The keyword ${keyword.image} was not followed by an identifier.`);
+  if (field === "checkDeadlock" && t.image !== "TRUE" && t.image !== "FALSE")
+    throw refuse(t.line, "It was expecting TRUE or FALSE, but did not find it.");
+  if (config[field] !== undefined)
+    throw refuse(keyword.line, `The keyword ${keyword.image} appeared twice.`);
+  if (field === "checkDeadlock") {
+    config[field] = t.image === "TRUE";
+    return;
+  }
+  config[field] = t.image;
+  if (SECTIONS.has(t.image))
+    defer(cannot(t.line, `TLC would read the keyword ${t.image} as the name after ${key}.`));
+  else if (undefinedNoun) checkDefined(t, undefinedNoun, reader);
+};
+
+const readSection = (section: Section, keyword: Token, config: Config, reader: Reader) => {
+  const { field, undefinedNoun } = section;
+  if (field === undefined)
+    return eachInSection(reader, (t) => readConstant(t, keyword.line, reader));
+  if (isListField(field))
+    return eachInSection(reader, (t) => {
+      config[field].push(t.image);
+      checkDefined(t, undefinedNoun, reader);
+    });
+  readSingle(section, field, keyword, config, reader);
+  return reader.next();
+};
 
 export function readConfig({ file, text }: { file: string; text: string }): Config {
   const refuse = (line: number, words: string) =>
@@ -152,76 +322,15 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
   const { tokens, end } = tokenizeConfig(text, cannot);
   const eof: Token = { image: "", line: end };
   let at = 0;
-  const next = () => tokens[at++] ?? eof;
   let deferred: Error | undefined;
-  const defer = (error: Error) => (deferred ??= error);
-  const defined = (t: Token, undefinedNoun: string | undefined) => {
-    if (!NAME.test(t.image))
-      defer(
-        refuse(
-          t.line,
-          `The ${undefinedNoun} ${t.image} specified in the configuration file is not defined in the specification.`,
-        ),
-      );
-  };
-  const name = (t: Token, what: string) => {
-    if (SECTIONS.has(t.image))
-      defer(cannot(t.line, `TLC would read the keyword ${t.image} as ${what}.`));
-    else if (!NAME.test(t.image))
-      defer(cannot(t.line, `TLC would read ${t.image} as ${what}, and it is not a name.`));
-  };
-  const value = (t: Token): void => {
-    if (t === eof) throw refuse(t.line, "It was expecting a value, but did not find it.");
-    if (t.image === "{") {
-      t = next();
-      if (t.image === "}") return;
-      value(t);
-      for (t = next(); t.image === ","; t = next()) value(next());
-      if (t.image !== "}") throw refuse(t.line, "It was expecting }, but did not find it.");
-    } else if (SECTIONS.has(t.image))
-      defer(cannot(t.line, `TLC would read the keyword ${t.image} as a value.`));
-    else if (!NAME.test(t.image) && !/^(\d+|".*")$/.test(t.image))
-      defer(
-        cannot(
-          t.line,
-          `TLC would read ${t.image} as a value. A value is a name, a number, a string, or a set in braces.`,
-        ),
-      );
-  };
-  const afterModule = (operator: string) => {
-    let t = next();
-    if (t === eof) throw refuse(t.line, `Expected an identifier after ${operator}[.`);
-    name(t, "a module name");
-    t = next();
-    if (t.image !== "]") throw refuse(t.line, "It was expecting ], but did not find it.");
-    return next();
-  };
-  const constant = (t: Token, loc: number) => {
-    name(t, "a constant name");
-    for (t = next(); t.image === "!"; t = next()) name(next(), "a constant name");
-    if (t.image === "<-") {
-      t = next();
-      if (t.image === "[") {
-        t = afterModule("<-");
-        if (t === eof) throw refuse(t.line, "Expected an identifier after <-[mod].");
-      } else if (t === eof) throw refuse(t.line, "Expected an identifier after <-.");
-      name(t, "the name after <-");
-      return;
-    }
-    if (t.image === "(") {
-      value(next());
-      for (t = next(); t.image === ","; t = next()) value(next());
-      if (t.image !== ")")
-        throw refuse(
-          loc,
-          "TLC gives no reason here. An operator's arguments are one or more values in ( ), with commas between them.",
-        );
-      t = next();
-    }
-    if (t.image !== "=") throw refuse(t.line, "It was expecting = or <-, but did not find it.");
-    t = next();
-    if (t.image === "[") t = afterModule("=");
-    value(t);
+  const reader: Reader = {
+    eof,
+    next: () => tokens[at++] ?? eof,
+    refuse,
+    cannot,
+    defer: (error) => {
+      deferred ??= error;
+    },
   };
   const config: Config = {
     sections: [],
@@ -230,42 +339,15 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
     constraints: [],
     actionConstraints: [],
   };
-  for (let t = next(); t !== eof; ) {
+  let t = reader.next();
+  while (t !== eof) {
     const keyword = t;
     const section = SECTIONS.get(keyword.image);
     if (!section) throw refuse(t.line, "It was expecting a keyword, but did not find it.");
-    const { key, field, undefinedNoun } = section;
     const begin = at;
-    if (field === undefined) {
-      for (t = next(); t !== eof && !SECTIONS.has(t.image); t = next()) constant(t, keyword.line);
-    } else if (isListField(field)) {
-      for (t = next(); t !== eof && !SECTIONS.has(t.image); t = next()) {
-        config[field].push(t.image);
-        defined(t, undefinedNoun);
-      }
-    } else {
-      t = next();
-      if (t === eof)
-        throw refuse(
-          keyword.line,
-          `The keyword ${keyword.image} was not followed by an identifier.`,
-        );
-      if (field === "checkDeadlock" && t.image !== "TRUE" && t.image !== "FALSE")
-        throw refuse(t.line, "It was expecting TRUE or FALSE, but did not find it.");
-      if (config[field] !== undefined)
-        throw refuse(keyword.line, `The keyword ${keyword.image} appeared twice.`);
-      if (field === "checkDeadlock") config[field] = t.image === "TRUE";
-      else {
-        config[field] = t.image;
-        if (SECTIONS.has(t.image))
-          defer(cannot(t.line, `TLC would read the keyword ${t.image} as the name after ${key}.`));
-        else if (undefinedNoun) defined(t, undefinedNoun);
-      }
-      t = next();
-    }
-    const images: string[] = [];
-    for (let k = begin; k < (t === eof ? tokens.length : at - 1); k++) images.push(tokens[k].image);
-    config.sections.push({ key, line: keyword.line, tokens: images });
+    t = readSection(section, keyword, config, reader);
+    const images = tokens.slice(begin, t === eof ? tokens.length : at - 1).map((u) => u.image);
+    config.sections.push({ key: section.key, line: keyword.line, tokens: images });
   }
   if (deferred) throw deferred;
   return config;

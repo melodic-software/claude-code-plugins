@@ -20,27 +20,30 @@ const isWord = (c: number) =>
   isDigit(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
 const isLineEnd = (c: number) => c === 10 || c === 13 || c === 0x2028 || c === 0x2029;
 
+const stringEnd = (s: string, i: number) => {
+  for (let j = i + 1; j < s.length; j++) {
+    const d = s.charCodeAt(j);
+    if (d === 34) return j + 1;
+    if (d === 92 && (++j >= s.length || isLineEnd(s.charCodeAt(j)))) return -1;
+  }
+  return -1;
+};
+
+const runEnd = (s: string, from: number, holds: (c: number) => boolean) => {
+  let j = from;
+  while (holds(s.charCodeAt(j))) j++;
+  return j;
+};
+
 export const tokenEnd = (s: string, i: number) => {
   const c = s.charCodeAt(i);
-  if (c === 34) {
-    for (let j = i + 1; j < s.length; j++) {
-      const d = s.charCodeAt(j);
-      if (d === 34) return j + 1;
-      if (d === 92 && (++j >= s.length || isLineEnd(s.charCodeAt(j)))) return -1;
-    }
-    return -1;
-  }
+  if (c === 34) return stringEnd(s, i);
   const punct = PUNCT.get(c);
   if (punct) return s.startsWith(punct, i) ? i + punct.length : -1;
   if (BRACKET[c] || c === 44) return i + 1;
-  let j = i + 1;
-  if (c === 45 || isDigit(c)) {
-    while (isDigit(s.charCodeAt(j))) j++;
-    return c === 45 && j === i + 1 ? -1 : j;
-  }
-  if (!isWord(c)) return -1;
-  while (isWord(s.charCodeAt(j))) j++;
-  return j;
+  if (isDigit(c)) return runEnd(s, i, isDigit);
+  if (c === 45) return isDigit(s.charCodeAt(i + 1)) ? runEnd(s, i + 1, isDigit) : -1;
+  return isWord(c) ? runEnd(s, i, isWord) : -1;
 };
 
 export const unreadable = (text: string, pos: number) =>
