@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-import { spawnAsync } from "@melodic/video-digestion/shared/process";
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { spawnAsync } from "@melodic-software/video-digestion/shared/process";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { classifyErrorDetail, UnsupportedSourceError } from "../adapters/adapter-contract.js";
 import { resolveSourceAdapter } from "../adapters/registry.js";

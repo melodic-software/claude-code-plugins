@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readFrameTimes } from "@melodic/video-digestion/frames/scene-detect";
-import { createLogger } from "@melodic/video-digestion/shared/logger";
+import { readFrameTimes } from "@melodic-software/video-digestion/frames/scene-detect";
+import { createLogger } from "@melodic-software/video-digestion/shared/logger";
 
 import {
   formatLessonLabel,

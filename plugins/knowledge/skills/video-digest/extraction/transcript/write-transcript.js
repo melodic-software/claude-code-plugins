@@ -1,12 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { cleanAutoCaptions } from "@melodic/video-digestion/transcript/auto-caption-clean";
+import { cleanAutoCaptions } from "@melodic-software/video-digestion/transcript/auto-caption-clean";
 import {
   cleanManualCaptions,
   stripCaptionHtmlEntities,
-} from "@melodic/video-digestion/transcript/manual-caption-clean";
-import { formatTimestamp, formatTranscript } from "@melodic/video-digestion/transcript/vtt-parser";
+} from "@melodic-software/video-digestion/transcript/manual-caption-clean";
+import {
+  formatTimestamp,
+  formatTranscript,
+} from "@melodic-software/video-digestion/transcript/vtt-parser";
 
 import { primaryEntry } from "../adapters/adapter-contract.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";

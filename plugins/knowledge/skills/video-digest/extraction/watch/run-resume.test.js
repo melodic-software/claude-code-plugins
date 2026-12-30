@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const stdout = [];
 const stderr = [];
 
-vi.mock("@melodic/video-digestion/shared/terminal", () => ({
+vi.mock("@melodic-software/video-digestion/shared/terminal", () => ({
   writeStdout: (...args) => stdout.push(args.join(" ")),
   writeStderr: (...args) => stderr.push(args.join(" ")),
 }));

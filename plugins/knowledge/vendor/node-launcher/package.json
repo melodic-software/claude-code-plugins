@@ -1,5 +1,5 @@
 {
-  "name": "@melodic/node-launcher",
+  "name": "@melodic-software/node-launcher",
   "version": "0.1.0",
   "private": true,
   "type": "module",
