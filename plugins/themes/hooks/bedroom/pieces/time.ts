@@ -8,17 +8,21 @@ const ALIASES: Record<string, (typeof PHASES)[number]> = {
   afternoon: "noon",
 };
 
-export function rowStarts(sunrise: number, sunset: number): number[] {
+type RowStarts = [number, number, number, number, number, number, number, number];
+
+const onClock = (minute: number): number => (minute + DAY) % DAY;
+
+export function rowStarts(sunrise: number, sunset: number): RowStarts {
   return [
-    sunset,
-    sunset + 75,
-    sunset + 150,
-    sunrise - 75,
-    sunrise - 20,
-    sunrise + 40,
+    onClock(sunset),
+    onClock(sunset + 75),
+    onClock(sunset + 150),
+    onClock(sunrise - 75),
+    onClock(sunrise - 20),
+    onClock(sunrise + 40),
     11 * 60,
-    sunset - 90,
-  ].map((start) => (start + DAY) % DAY);
+    onClock(sunset - 90),
+  ];
 }
 
 export function rowAt(minute: number, sunrise: number, sunset: number): number {

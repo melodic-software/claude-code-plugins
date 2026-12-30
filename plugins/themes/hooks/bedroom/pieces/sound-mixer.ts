@@ -67,29 +67,32 @@ const voiceOf = (word: string): MixerVoice | undefined => {
   };
 };
 
+function numberedLine(word: string, more: readonly string[]): MixerLine | undefined {
+  if (!/^\d+$/.test(more[0] ?? "")) return undefined;
+  const number = Number(more[0]);
+  if (word === "ok" || word === "sounding") return { kind: word, seq: number };
+  if (word === "pid") return { kind: "pid", pid: number };
+  if (word !== "voices") return undefined;
+  return {
+    kind: "voices",
+    seq: number,
+    voices: more.slice(1).flatMap((each) => voiceOf(each) ?? []),
+  };
+}
+
+function mixerLineOf(part: string): MixerLine | undefined {
+  const [word = "", ...more] = part.replace(/^\.+/, "").trim().split(" ");
+  if (word === "ready") return { kind: "ready" };
+  if (word === "error") return { kind: "error", text: more.join(" ") };
+  if (word !== "failed") return numberedLine(word, more);
+  const [name, ...text] = more;
+  return name === undefined ? undefined : { kind: "failed", name, text: text.join(" ") };
+}
+
 export function linesOf(text: string): { lines: MixerLine[]; rest: string } {
   const parts = text.split(/\r?\n/);
   const rest = (parts.pop() ?? "").replace(/^\.+/, "");
-  const lines: MixerLine[] = [];
-  for (const part of parts) {
-    const [word = "", ...more] = part.replace(/^\.+/, "").trim().split(" ");
-    if (word === "ready") lines.push({ kind: "ready" });
-    else if ((word === "ok" || word === "sounding") && /^\d+$/.test(more[0] ?? ""))
-      lines.push({ kind: word, seq: Number(more[0]) });
-    else if (word === "pid" && /^\d+$/.test(more[0] ?? ""))
-      lines.push({ kind: "pid", pid: Number(more[0]) });
-    else if (word === "error") lines.push({ kind: "error", text: more.join(" ") });
-    else if (word === "failed" && more.length > 0)
-      lines.push({ kind: "failed", name: more[0]!, text: more.slice(1).join(" ") });
-    else if (word === "voices" && /^\d+$/.test(more[0] ?? "")) {
-      lines.push({
-        kind: "voices",
-        seq: Number(more[0]),
-        voices: more.slice(1).flatMap((each) => voiceOf(each) ?? []),
-      });
-    }
-  }
-  return { lines, rest };
+  return { lines: parts.flatMap((part) => mixerLineOf(part) ?? []), rest };
 }
 
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
