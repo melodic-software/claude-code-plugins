@@ -331,7 +331,10 @@ async function playThrough($: EngineInterface, o: Out, opts: { file: string; gai
 
 function outBed($: EngineInterface, o: Out, opts: { file: string | undefined; gain: number; fadeMs: number; from?: number }): void {
   const { file, gain, fadeMs, from } = opts
-  if (o.mixer !== undefined) return mixerSend($, o, { verb: 'bed', name: file, gain, fadeMs, from })
+  if (o.mixer !== undefined) {
+    mixerSend($, o, { verb: 'bed', name: file, gain, fadeMs, from })
+    return
+  }
   if (o.bedPlay !== undefined) stopPlay(o.bedPlay)
   o.bedPlay = undefined
   if (file === undefined) return
@@ -341,15 +344,23 @@ function outBed($: EngineInterface, o: Out, opts: { file: string | undefined; ga
 }
 
 function outLevel($: EngineInterface, o: Out, file: string | undefined, gain: number, fadeMs: number): void {
-  if (o.mixer !== undefined) return mixerSend($, o, { verb: 'level', gain, fadeMs })
+  if (o.mixer !== undefined) {
+    mixerSend($, o, { verb: 'level', gain, fadeMs })
+    return
+  }
   outBed($, o, { file, gain, fadeMs: 0 })
 }
 
 let lastShot: { file: string; at: number } | undefined
 
 function outShot($: EngineInterface, o: Out, file: string, gain: number): void {
-  void $.clock.now().then(at => void (lastShot = { file, at }))
-  if (o.mixer !== undefined) return mixerSend($, o, { verb: 'shot', name: file, gain })
+  void $.clock.now().then(at => {
+    lastShot = { file, at }
+  })
+  if (o.mixer !== undefined) {
+    mixerSend($, o, { verb: 'shot', name: file, gain })
+    return
+  }
   const play: Play = { stopped: false }
   o.shots.add(play)
   void playThrough($, o, { file, gain, play, loop: false })
@@ -433,7 +444,7 @@ export function afternoonOf(ctx: Ctx, now: number): { share: number; leftMs: num
 }
 
 export function shownOf(move: ReturnType<typeof worldMove>, fields: Sky, was: Sky | undefined, now: number): { sky: Sky; at: number; fadeMs: number } | undefined {
-  if (move.at === -Infinity) return { sky: { sun: fields.sun, weather: fields.weather }, at: now, fadeMs: START_FADE_MS }
+  if (move.at === Number.NEGATIVE_INFINITY) return { sky: { sun: fields.sun, weather: fields.weather }, at: now, fadeMs: START_FADE_MS }
   if (move.code > WORLD.top) return undefined
   const sky = { sun: move.code % WORLD.sun, weather: Math.floor(move.code / WORLD.sun) % WORLD.weather }
   const hurried = move.hurryWaits || move.hurryAt >= move.at || move.at - move.hurryAt < HURRY.seconds * 1000
@@ -482,7 +493,7 @@ async function stepBeds($: EngineInterface): Promise<void> {
   }
   const gain = gainOf(volumeOf(ctx.saved))
   const move = worldMove()
-  const shown = shownOf(move, move.at === -Infinity ? ctx.fields() : UNREAD_SKY, bed?.sky, now)
+  const shown = shownOf(move, move.at === Number.NEGATIVE_INFINITY ? ctx.fields() : UNREAD_SKY, bed?.sky, now)
   if (shown === undefined) return
   const dry = shown.sky.weather < 2
   const mixer = out.mixer !== undefined
@@ -501,10 +512,10 @@ async function stepBeds($: EngineInterface): Promise<void> {
     const turn = (Math.min(1, evening.share + ease / EVENING_FADE_MS) * Math.PI) / 2
     const rest = Math.max(0, evening.leftMs - ease)
     for (const gone of new Set([bed?.file, bed?.evening])) {
-      if (gone !== undefined && gone !== cicadas && gone !== file) mixerSend($, out, { verb: 'to', name: gone, gain: 0, fadeMs: ease, then: 0, thenMs: 0 })
+      if (gone !== undefined && gone !== cicadas && gone !== file) mixerSend($, out, { verb: 'to', name: gone, gain: 0, fadeMs: ease, nextGain: 0, nextMs: 0 })
     }
-    mixerSend($, out, { verb: 'to', name: cicadas, gain: gain * Math.cos(turn), fadeMs: ease, then: 0, thenMs: rest })
-    mixerSend($, out, { verb: 'to', name: file, gain: loud * Math.sin(turn), fadeMs: ease, then: loud, thenMs: rest })
+    mixerSend($, out, { verb: 'to', name: cicadas, gain: gain * Math.cos(turn), fadeMs: ease, nextGain: 0, nextMs: rest })
+    mixerSend($, out, { verb: 'to', name: file, gain: loud * Math.sin(turn), fadeMs: ease, nextGain: loud, nextMs: rest })
     hold(now + ease, cicadas)
   }
   if (bed === undefined) {
@@ -529,10 +540,10 @@ async function stepBeds($: EngineInterface): Promise<void> {
   }
   if (bed.evening && out.mixer !== undefined) {
     for (const gone of new Set([bed.evening, bed.file])) {
-      if (gone !== undefined && gone !== file) mixerSend($, out, { verb: 'to', name: gone, gain: 0, fadeMs: ease, then: 0, thenMs: 0 })
+      if (gone !== undefined && gone !== file) mixerSend($, out, { verb: 'to', name: gone, gain: 0, fadeMs: ease, nextGain: 0, nextMs: 0 })
     }
-    if (file !== undefined) mixerSend($, out, { verb: 'to', name: file, gain: loud, fadeMs: ease, then: loud, thenMs: 0 })
-    else outBed($, out, { file: undefined, gain: 0, fadeMs: ease })
+    if (file === undefined) outBed($, out, { file: undefined, gain: 0, fadeMs: ease })
+    else mixerSend($, out, { verb: 'to', name: file, gain: loud, fadeMs: ease, nextGain: loud, nextMs: 0 })
     hold(now + ease)
     return
   }
@@ -614,8 +625,8 @@ function shoot($: EngineInterface, file: string, factor: number, delayMs = 0, st
       outShot($, out, file, Math.min(1, gainOf(volumeOf(ctxOf($).saved)) * factor))
     })
   }
-  if (delayMs <= 0) return fire()
-  $.clock.after(delayMs, fire)
+  if (delayMs <= 0) fire()
+  else $.clock.after(delayMs, fire)
 }
 
 export const COMMAND_LAG_MS = { direction: APP_EASE_MS, screen: SCREEN_TAKEN_MS } as const
@@ -625,7 +636,8 @@ export function engineSwitched($: EngineInterface, ctx: Ctx, name: Switch, isOn:
   const lag = by === 'click' ? 0 : isDirection(name) ? COMMAND_LAG_MS.direction : COMMAND_LAG_MS.screen
   if (name === 'tv') {
     const tv = chosen(ctx.saved, 'tv')
-    return shoot($, isOn ? tv.on : tv.off, 1, lag)
+    shoot($, isOn ? tv.on : tv.off, 1, lag)
+    return
   }
   if (name === 'lava' || !objectsOn(ctx.saved)) return
   const [on, off] = OBJECTS[name]
@@ -862,7 +874,7 @@ export async function engineCommand($: EngineInterface, ctx: Ctx, word: string, 
     const last = lastShot === undefined ? 'none yet' : `${lastShot.file.replace(/\.wav$/, '')} ${Math.round(((await $.clock.now()) - lastShot.at) / 1000)} s ago`
     const now = await $.clock.now()
     const silent = await silentWhy($, now)
-    const state = !ctx.setting('sound') ? 'off' : silent === undefined ? 'on' : `on but nothing plays: ${silent}`
+    const state = ctx.setting('sound') ? silent === undefined ? 'on' : `on but nothing plays: ${silent}` : 'off'
     return `sound is ${state}, volume ${volumeOf(ctx.saved)}, objects ${objectsOn(ctx.saved) ? 'on' : 'off'}. bank: ${bankWords(ctx.saved)}. player: ${player}${out?.mixer?.pid === undefined ? '' : ` (powershell.exe process ${out.mixer.pid})`}${failure === undefined ? '' : `, stopped: ${failure}`}. last one-shot sent: ${last}. Say on, off, test, volume N, pick KIND NAME or objects on|off${await mixerWords($)}`
   } catch (error) {
     return `sound could not answer: ${messageOf(error)}`

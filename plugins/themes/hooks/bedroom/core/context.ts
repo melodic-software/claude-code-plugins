@@ -35,8 +35,7 @@ export function ctxOf($: EngineInterface): Ctx {
       return current();
     },
     save: (patch) => save($, patch),
-    fields: () =>
-      pieces.reduce<Fields>((all, piece) => ({ ...all, ...fieldsOf(piece, ctx) }), { ...QUIET }),
+    fields: () => Object.assign({ ...QUIET }, ...pieces.map((piece) => fieldsOf(piece, ctx))),
     send: (why, options) => send($, why, ctx.fields(), options),
     cue: (id, why) => sendCue($, id, why),
     note,

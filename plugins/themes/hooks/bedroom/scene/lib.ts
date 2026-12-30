@@ -72,7 +72,7 @@ export const path = (d: string, fill: string, extra = ""): string =>
 
 type Rgb = readonly [number, number, number];
 export function hexToRgb(c: string): Rgb {
-  const byte = (i: number): number => parseInt(c.slice(i, i + 2), 16);
+  const byte = (i: number): number => Number.parseInt(c.slice(i, i + 2), 16);
   return [byte(1), byte(3), byte(5)];
 }
 export const rgbToHex = (v: Rgb): string =>

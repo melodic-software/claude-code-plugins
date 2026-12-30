@@ -106,6 +106,7 @@ export async function startRoom(
       ProcessSpawnChunk,
       { value: ProcessSpawnResult }
     > {
+      yield* [];
       return { value: { code: 0, signal: null } };
     });
     on("process.open", () => ({ value: {} }));

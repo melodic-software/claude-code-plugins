@@ -169,7 +169,10 @@ test(
     const after = room.themes.slice(before);
     expect(after.length).toBe(3);
     expect(after[0]).toBe("clear");
-    expect([...after.slice(1)].sort()).toEqual(["set bedroom", "set rival"]);
+    expect([...after.slice(1)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
+      "set bedroom",
+      "set rival",
+    ]);
     await room.unmount();
   },
 );

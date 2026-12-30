@@ -264,13 +264,13 @@ if (BUILT.includes("sound")) {
         .filter((line) => !line.startsWith("level "))
         .slice(-3)
         .map((line) => line.split(" ").slice(0, 2).join(" "))
-        .sort(),
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     ).toEqual(
       [
         `bed ${BANK.rain.entries.roof.storm}`,
         `shot ${BANK.thunder.entries.storm.near[0]}`,
         `shot ${OBJECTS.light[0]}`,
-      ].sort(),
+      ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     );
 
     await engineCommand(s.$, await s.ctx(), "sound", ["objects", "off"]);

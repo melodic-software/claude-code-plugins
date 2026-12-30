@@ -105,7 +105,12 @@ test("S4: the sky the bed follows is the world code sent, and a code that is not
   const code = (sun: number, weather: number): number => sun + WORLD.sun * weather;
   expect(
     shownOf(
-      { code: 0, at: -Infinity, hurryAt: -Infinity, hurryWaits: false },
+      {
+        code: 0,
+        at: Number.NEGATIVE_INFINITY,
+        hurryAt: Number.NEGATIVE_INFINITY,
+        hurryWaits: false,
+      },
       { sun: 2, weather: 3 },
       undefined,
       5,
@@ -121,7 +126,7 @@ test("S4: the sky the bed follows is the world code sent, and a code that is not
   ).toEqual({ sky: { sun: 1, weather: 4 }, at: 1000 + PICTURE_LAG_MS, fadeMs: HURRIED_MS });
   expect(
     shownOf(
-      { code: code(3, 0), at: 1000, hurryAt: -Infinity, hurryWaits: false },
+      { code: code(3, 0), at: 1000, hurryAt: Number.NEGATIVE_INFINITY, hurryWaits: false },
       { sun: 0, weather: 0 },
       { sun: 2, weather: 0 },
       2000,
@@ -129,7 +134,7 @@ test("S4: the sky the bed follows is the world code sent, and a code that is not
   ).toBe(30_000);
   expect(
     shownOf(
-      { code: WORLD.top + 3, at: 1000, hurryAt: -Infinity, hurryWaits: false },
+      { code: WORLD.top + 3, at: 1000, hurryAt: Number.NEGATIVE_INFINITY, hurryWaits: false },
       { sun: 0, weather: 0 },
       undefined,
       2000,
@@ -154,9 +159,11 @@ if (BUILT.includes("sound")) {
     expect(
       Math.abs(thunderOf(saved, { at: 10_000, delayS: 6 }).factor - THUNDER_LIFT / 2),
     ).toBeLessThan(1e-9);
-    expect([10_000, 11_000].map((at) => thunderOf(saved, { at, delayS: 5 }).file).sort()).toEqual(
-      [...set.far].sort(),
-    );
+    expect(
+      [10_000, 11_000]
+        .map((at) => thunderOf(saved, { at, delayS: 5 }).file)
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual([...set.far].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
     expect(thunderOf(saved, { at: 0, delayS: 0.2 }).at).toBe(1000);
     expect(thunderOf(savedOf({ bank: { thunder: "distant" } }), { at: 0, delayS: 1.5 }).file).toBe(
       BANK.thunder.entries.distant.near[0],
@@ -228,10 +235,10 @@ if (BUILT.includes("sound")) {
         50,
       ).getTime();
     const first = tickAt(strikes[0] ?? 0);
-    expect(scheduledEventShows(first, -Infinity)).toBe(false);
+    expect(scheduledEventShows(first, Number.NEGATIVE_INFINITY)).toBe(false);
     noteShaderStart(first - 20_000);
-    expect(scheduledEventShows(first, -Infinity)).toBe(false);
-    expect(scheduledEventShows(first + 10_000, -Infinity)).toBe(true);
+    expect(scheduledEventShows(first, Number.NEGATIVE_INFINITY)).toBe(false);
+    expect(scheduledEventShows(first + 10_000, Number.NEGATIVE_INFINITY)).toBe(true);
     expect(scheduledEventShows(first + 10_000, first - 15_000)).toBe(false);
     noteShaderStart(first - 120_000);
     const s = await stand(first - 1000);

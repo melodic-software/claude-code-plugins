@@ -137,13 +137,13 @@ if (BUILT.includes("time")) {
       [8, 22, 12 * 60 + 9],
     ] as const) {
       const { sunrise, sunset } = seasonOf(new Date(2026, month, day, 12).getTime());
-      const expected = !southern
-        ? length
-        : month === 5
+      const expected = southern
+        ? month === 5
           ? 9 * 60 + 20
           : month === 11
             ? 15 * 60 + 1
-            : length;
+            : length
+        : length;
       expect([month, Math.abs(sunset - sunrise - expected) <= 4]).toEqual([month, true]);
       expect([
         month,

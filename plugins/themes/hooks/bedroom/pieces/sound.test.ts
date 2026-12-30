@@ -245,14 +245,15 @@ if (BUILT.includes("sound")) {
 
     engineSwitched(s.$, await s.ctx(), "tv", true, "click");
     await s.advance(250);
-    expect(live(s).sort()).toEqual([roof.rain, BANK.tv.entries.tube.on].sort());
+    const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    expect(live(s).sort(byText)).toEqual([roof.rain, BANK.tv.entries.tube.on].sort(byText));
     const at = s.now();
     await engineCommand(s.$, await s.ctx(), "sound", ["off"]);
     await s.advance(250);
     expect(live(s)).toEqual([]);
-    expect(Math.max(...s.plays.map((play) => play.endedAt ?? Infinity))).toBeLessThanOrEqual(
-      at + 250,
-    );
+    expect(
+      Math.max(...s.plays.map((play) => play.endedAt ?? Number.POSITIVE_INFINITY)),
+    ).toBeLessThanOrEqual(at + 250);
 
     await engineCommand(s.$, await s.ctx(), "sound", ["on"]);
     await s.advance(250);

@@ -225,7 +225,7 @@ export function settingsCard(
   const ctx = ctxOf($);
   const saved = ctx.saved;
   const themeLabel =
-    coveringPlugin() !== undefined ? "theme: covered" : isThemeOn() ? "theme: on" : "theme: off";
+    coveringPlugin() === undefined ? (isThemeOn() ? "theme: on" : "theme: off") : "theme: covered";
   const titlesLabel = now.titles ? "titles: hide" : "titles: show";
   const soundLabel = `sound: ${ctx.setting("sound") ? "on" : "off"}`;
   const soundsLabel = now.sounds ? "sounds: hide" : "sounds: show";

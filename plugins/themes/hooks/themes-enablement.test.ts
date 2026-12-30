@@ -143,6 +143,7 @@ const setupSilentWorld = (on: On) => {
     ProcessSpawnChunk,
     { value: ProcessSpawnResult }
   > {
+    yield* [];
     processes.push(e.argv.join(" "));
     return { value: { code: 0, signal: null } };
   });

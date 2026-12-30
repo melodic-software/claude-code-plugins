@@ -35,6 +35,8 @@ function tableOf(source, name) {
   return JSON.parse(line.slice(`const ${name} = table(`.length, -1));
 }
 
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 test("the shader takes clicks over the same rectangles as HITS", () => {
   const hits = hitsOf(read("scene/lib.ts"));
   const lights = read("lights.ts");
@@ -43,8 +45,8 @@ test("the shader takes clicks over the same rectangles as HITS", () => {
   assert.deepEqual(
     Object.keys(hits)
       .filter((name) => name !== "cat")
-      .sort(),
-    Object.keys(SHADER_ROWS).sort(),
+      .sort(byText),
+    Object.keys(SHADER_ROWS).sort(byText),
     "every switch rectangle has a shader row",
   );
   for (const [name, [table, row]] of Object.entries(SHADER_ROWS)) {
