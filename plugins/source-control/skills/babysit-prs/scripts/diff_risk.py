@@ -1700,14 +1700,11 @@ def _build_cost_reasons(inp: RiskInput, buckets: _CostBuckets) -> list[Reason]:
     reasons: list[Reason] = []
     if buckets.charges and not inp.cost_decision:
         hint = _decision_record_hint()
-        row_clause = (
-            f"link its row in the owner-decisions record ({hint}) and " if hint else ""
-        )
+        row_clause = f", with its owner-decisions row ({hint})" if hint else ""
         detail = "; ".join(buckets.charges) + (
             "; cite the owner's `**Decision recorded.** Cost:` comment on the "
-            "closing issue or this pull request in the body to clear it; the "
-            f"comment must {row_clause}"
-            'quote the owner as `verbatim: "<his words>"`'
+            "closing issue or this pull request in the body to clear it"
+            f"{row_clause}"
         )
         reasons.append(Reason(COST_CODE, Risk.HIGH, detail))
     if buckets.spends:

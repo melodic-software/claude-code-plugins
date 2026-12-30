@@ -30,15 +30,13 @@ runs:
   - name: Set up Node
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
   - name: Restore the npm cache
     id: npm_cache
     if: inputs.run-tests == 'true'
     uses: actions/cache/restore@v6
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Install Claude Code
     if: inputs.run-tests == 'true'

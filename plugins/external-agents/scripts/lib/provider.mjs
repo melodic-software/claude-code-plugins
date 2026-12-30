@@ -203,9 +203,7 @@ export function validateProvider(record) {
   }
 
   if (record.harness !== undefined) {
-    if (!isMap(record.harness)) {
-      problems.push("harness: expected a mapping");
-    } else {
+    if (isMap(record.harness)) {
       known(record.harness, ["tools", "read_only_tools", "image"], "harness");
       optional(record.harness.tools, isStrings, "harness.tools", "expected a list of tool names");
       optional(
@@ -223,13 +221,13 @@ export function validateProvider(record) {
         "harness.image",
         "expected a boolean",
       );
+    } else {
+      problems.push("harness: expected a mapping");
     }
   }
 
   if (record.usage !== undefined) {
-    if (!isMap(record.usage)) {
-      problems.push("usage: expected a mapping");
-    } else {
+    if (isMap(record.usage)) {
       const kind = record.usage.kind;
       need(USAGE_KINDS.includes(kind), "usage.kind", `expected one of ${USAGE_KINDS.join(", ")}`);
       known(
@@ -252,6 +250,8 @@ export function validateProvider(record) {
         "usage.timeout_ms",
         "expected a positive integer",
       );
+    } else {
+      problems.push("usage: expected a mapping");
     }
   }
 
@@ -315,9 +315,7 @@ export function validateProvider(record) {
   );
 
   const shape = OUTPUT[record.output?.kind];
-  if (!shape) {
-    problems.push(`output.kind: expected one of ${Object.keys(OUTPUT).join(", ")}`);
-  } else {
+  if (shape) {
     known(record.output, ["kind", ...shape.text, ...shape.lists, ...shape.optionalLists], "output");
     for (const key of shape.text)
       need(isText(record.output[key]), `output.${key}`, "required for this kind");
@@ -325,6 +323,8 @@ export function validateProvider(record) {
       need(isStrings(record.output[key]), `output.${key}`, "expected a list");
     for (const key of shape.optionalLists)
       optional(record.output[key], isStrings, `output.${key}`, "expected a list");
+  } else {
+    problems.push(`output.kind: expected one of ${Object.keys(OUTPUT).join(", ")}`);
   }
 
   for (const command of ["run", "resume"]) {

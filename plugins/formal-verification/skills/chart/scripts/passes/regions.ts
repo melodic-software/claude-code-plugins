@@ -1,6 +1,5 @@
 import {
   type Arrow,
-  append,
   type Bug,
   byText,
   type Chart,
@@ -11,10 +10,11 @@ import {
   holds,
   type Labels,
   loopOf,
-  must,
+  memo,
   type Region,
   type Rule,
   ruleKey,
+  type State,
   seqOf,
   tupleKey,
   unkey,
@@ -32,219 +32,310 @@ type RegionMove = {
   other: RegionMove | undefined;
 };
 
-export function drawRegions(
-  { states: tla, index, from, to }: Walk,
-  { names, shapes, drawnLabels, group, keys, kinds, sizes, sorted, pathSteps, notes }: Labels,
+type Flags = { clean: Uint8Array; lead: Uint8Array; looped: Uint8Array };
+
+type Drawn = {
+  states: ChartState[];
+  objectOf: ChartState[];
+  keyOf: string[];
+  position: Int32Array;
+};
+
+type Others = {
+  count: number;
+  tuple: (i: number) => string[];
+  is: (j: number, values: Set<string>) => string;
+  isNot: (j: number, values: string[]) => string;
+};
+
+type Seen = { t: string[]; k: string }[];
+
+type Drawing = { condition: Condition; when?: string };
+
+const isLoop = ({ names, pathSteps }: Labels, j: number) =>
+  names.length === 1 && pathSteps[j] === 1;
+
+const countInside = (labels: Labels, { from, to }: Walk) => {
+  const stays = (j: number) => labels.kinds.every((kind) => kind[from[j]] === kind[to[j]]);
+  let inside = 0;
+  for (const j of labels.sorted) if (!isLoop(labels, j) && stays(j)) inside++;
+  return inside;
+};
+
+const comboReader = (kinds: Int32Array[]): ((i: number) => number | string) => {
+  if (kinds.length === 1) return (i) => kinds[0][i];
+  return (i) => {
+    let c = "";
+    for (let r = 0; r < kinds.length; r++) c += (r ? "," : "") + kinds[r][i];
+    return c;
+  };
+};
+
+const firstBroken = (
+  { states: tla }: Walk,
   order: Int32Array,
-  found: Bug[],
-  view: View,
-): Chart {
-  const n = shapes.length;
-  const m = drawnLabels.length;
-  const R = names.length;
-  const lead = new Uint8Array(n);
-  const looped = new Uint8Array(n);
+  comboOf: (i: number) => number | string,
+) => {
+  const dirty = new Map<number | string, number>();
+  for (const i of order) {
+    if (!tla[i].breaks.length) continue;
+    const c = comboOf(i);
+    if (!dirty.has(c)) dirty.set(c, i);
+  }
+  return dirty;
+};
+
+const pathFlags = (found: Bug[], { states: tla, index }: Walk) => {
+  const lead = new Uint8Array(tla.length);
+  const looped = new Uint8Array(tla.length);
   for (const b of found) {
     for (const i of seqOf(b, index).slice(0, b.loop)) lead[i] = 1;
     for (const i of loopOf(b, index)) looped[i] = 1;
   }
-  const loop = (j: number) => R === 1 && pathSteps[j] === 1;
-  const stays = (j: number) => {
-    for (let r = 0; r < R; r++) if (kinds[r][from[j]] !== kinds[r][to[j]]) return false;
-    return true;
+  return { lead, looped };
+};
+
+const drawStates = (
+  tla: State[],
+  { names, shapes, keys, kinds, sizes }: Labels,
+  order: Int32Array,
+  { clean, lead, looped }: Flags,
+  r: number,
+): Drawn => {
+  const kind = kinds[r];
+  const states: ChartState[] = [];
+  const objectOf = new Array<ChartState>(sizes[r]);
+  const keyOf = new Array<string>(sizes[r]);
+  const position = new Int32Array(sizes[r]);
+  for (const i of order) {
+    let o = objectOf[kind[i]];
+    if (!o) {
+      o = {
+        path: shapes[i][names[r]],
+        start: false,
+        members: [],
+        works: false,
+        lead: false,
+        repeats: false,
+        breaks: [],
+        group: undefined,
+      };
+      objectOf[kind[i]] = o;
+      keyOf[kind[i]] = keys[r][i];
+      position[kind[i]] = states.length;
+      states.push(o);
+    }
+    o.start ||= tla[i].start;
+    o.works ||= clean[i] === 1;
+    o.lead ||= lead[i] === 1;
+    o.repeats ||= looped[i] === 1;
+    o.members.push(i);
+  }
+  return { states, objectOf, keyOf, position };
+};
+
+const checkParents = (states: ChartState[], name: string) => {
+  const parents = new Set<string>();
+  for (const { path } of states)
+    for (let i = 1; i < path.length; i++) parents.add(tupleKey(path.slice(0, i)));
+  if (!parents.size) return;
+  for (const { path } of states)
+    if (parents.has(tupleKey(path)))
+      throw new Error(
+        `The view's state() returned ${path.join(" / ")} both as a state and as a parent state${name ? ` in ${name}` : ""}. Give that state a child name of its own.`,
+      );
+};
+
+const breaksOf = (members: number[], tla: State[]) => {
+  const rules = new Map<string, Rule>();
+  for (const i of members) for (const rule of tla[i].breaks) rules.set(ruleKey(rule), rule);
+  return [...rules.values()]
+    .sort((a, b) => byText(a.name, b.name) || byText(a.kind, b.kind))
+    .map((rule) => ({ rule, always: members.every((i) => hasRule(tla[i].breaks, rule)) }));
+};
+
+const groupOf = (members: number[], group: Labels["group"]) => {
+  const groups = new Set<unknown>();
+  for (const i of members) groups.add(group(i));
+  return groups.size === 1 ? [...groups][0] : undefined;
+};
+
+const movesOf = ({ from, to }: Walk, labels: Labels, position: Int32Array, r: number) => {
+  const { drawnLabels, kinds, sizes, sorted } = labels;
+  const kind = kinds[r];
+  const moves: RegionMove[] = [];
+  const pairs = new Map<number, RegionMove>();
+  for (const j of sorted) {
+    const f = kind[from[j]];
+    const t = kind[to[j]];
+    if (f === t && !isLoop(labels, j)) continue;
+    const text = drawnLabels[j];
+    const pair = position[f] * sizes[r] + position[t];
+    let move = pairs.get(pair);
+    while (move && move.text !== text) move = move.other;
+    if (!move) {
+      move = { f, t, text, group: [], other: pairs.get(pair) };
+      pairs.set(pair, move);
+      moves.push(move);
+    }
+    if (kinds.length > 1) move.group.push(j);
+  }
+  return moves;
+};
+
+const othersOf = ({ names, keys }: Labels, r: number): Others => {
+  const others: number[] = [];
+  for (let o = 0; o < names.length; o++) if (o !== r) others.push(o);
+  const two = others.length === 1;
+  const words = (vs: Iterable<string>) => {
+    const texts: string[] = [];
+    for (const v of vs) texts.push(unkey(v).join(" / "));
+    return texts.sort(byText).join(two ? " or " : ", ");
   };
-  let inside = 0;
-  for (const j of sorted) if (stays(j) && !loop(j)) inside++;
-  const comboOf =
-    R === 1
-      ? (i: number) => kinds[0][i]
-      : (i: number) => {
-          let c = "";
-          for (let r = 0; r < R; r++) c += (r ? "," : "") + kinds[r][i];
-          return c;
-        };
-  const dirty = new Map<number | string, number>();
-  for (const i of order)
-    if (tla[i].breaks.length) {
-      const c = comboOf(i);
-      if (!dirty.has(c)) dirty.set(c, i);
-    }
-  const clean = new Uint8Array(n);
-  if (dirty.size) for (let i = 0; i < n; i++) clean[i] = dirty.has(comboOf(i)) ? 0 : 1;
-  else clean.fill(1);
-  const regions: Region[] = [];
-  const objects: ChartState[][] = [];
-  for (const [r, name] of names.entries()) {
-    const key = keys[r];
-    const kind = kinds[r];
-    const states = new Map<string, ChartState>();
-    const objectOf = new Array<ChartState>(sizes[r]);
-    const keyOf = new Array<string>(sizes[r]);
-    const position = new Int32Array(sizes[r]);
-    for (const i of order) {
-      const s = tla[i];
-      let o = objectOf[kind[i]];
-      if (!o) {
-        o = {
-          path: shapes[i][name],
-          start: false,
-          members: [],
-          works: false,
-          lead: false,
-          repeats: false,
-          breaks: [],
-          group: undefined,
-        };
-        objectOf[kind[i]] = o;
-        keyOf[kind[i]] = key[i];
-        position[kind[i]] = states.size;
-        states.set(key[i], o);
-      }
-      o.start ||= s.start;
-      o.works ||= clean[i] === 1;
-      o.lead ||= lead[i] === 1;
-      o.repeats ||= looped[i] === 1;
-      o.members.push(i);
-    }
-    const parents = new Set<string>();
-    for (const s of states.values())
-      for (let i = 1; i < s.path.length; i++) parents.add(tupleKey(s.path.slice(0, i)));
-    for (const s of states.values()) {
-      if (parents.size && parents.has(tupleKey(s.path)))
-        throw new Error(
-          `The view's state() returned ${s.path.join(" / ")} both as a state and as a parent state${name ? ` in ${name}` : ""}. Give that state a child name of its own.`,
-        );
-      const rules = new Map<string, Rule>();
-      for (const i of s.members) for (const rule of tla[i].breaks) rules.set(ruleKey(rule), rule);
-      for (const rule of [...rules.values()].sort(
-        (a, b) => byText(a.name, b.name) || byText(a.kind, b.kind),
-      )) {
-        let always = true;
-        for (const i of s.members) always &&= hasRule(tla[i].breaks, rule);
-        s.breaks.push({ rule, always });
-      }
-      const groups = new Set<unknown>();
-      for (const i of s.members) groups.add(group(i));
-      s.group = groups.size === 1 ? [...groups][0] : undefined;
-    }
-    const others: number[] = [];
-    for (let o = 0; o < R; o++) if (o !== r) others.push(o);
-    const tuple = (i: number) => {
+  const says = (j: number, relation: string, vs: Iterable<string>) =>
+    `${names[others[j]]} is ${relation}${words(vs)}`;
+  return {
+    count: others.length,
+    tuple: (i) => {
       const t: string[] = [];
       for (const o of others) t.push(keys[o][i]);
       return t;
-    };
-    const two = others.length === 1;
-    const words = (vs: Iterable<string>) => {
-      const texts: string[] = [];
-      for (const v of vs) texts.push(unkey(v).join(" / "));
-      return texts.sort(byText).join(two ? " or " : ", ");
-    };
-    const is = (o: number, vs: Set<string>) =>
-      two ? `when ${words(vs)}` : `${names[o]} is ${vs.size > 1 ? "one of " : ""}${words(vs)}`;
-    const isNot = (o: number, vs: string[]) =>
-      two
-        ? `unless ${words(vs)}`
-        : `${names[o]} is ${vs.length > 1 ? "none of" : "not"} ${words(vs)}`;
-    const moves: RegionMove[] = [];
-    const pairs = new Map<number, RegionMove>();
-    const size = sizes[r];
-    for (const j of sorted) {
-      const f = kind[from[j]];
-      const t = kind[to[j]];
-      if (f === t && !loop(j)) continue;
-      const text = drawnLabels[j];
-      const pair = position[f] * size + position[t];
-      let move = pairs.get(pair);
-      while (move && move.text !== text) move = move.other;
-      if (!move) {
-        move = { f, t, text, group: [], other: pairs.get(pair) };
-        pairs.set(pair, move);
-        moves.push(move);
-      }
-      if (R > 1) move.group.push(j);
-    }
-    const tuplesAt = new Map<number, number[]>();
-    const seenAt = new Map<number, { t: string[]; k: string }[]>();
-    if (R > 1) for (const i of order) append(tuplesAt, kind[i], i);
-    const arrows: Arrow[] = [];
-    const steps: ChartStep[] = [];
-    const add = ({ f, t, text }: RegionMove, condition: Condition, when?: string) => {
-      arrows.push({ from: keyOf[f], to: keyOf[t], label: text, condition, when });
-      steps.push({ from: objectOf[f].path, to: objectOf[t].path, label: text, when });
-    };
-    for (const move of moves) {
-      if (R === 1) {
-        add(move, anyRest);
-        continue;
-      }
-      const ok = new Set<string>();
-      for (const j of move.group) ok.add(tupleKey(tuple(from[j])));
-      let seen = seenAt.get(move.f);
-      if (!seen) {
-        seen = [];
-        const seenKeys = new Set<string>();
-        for (const i of must(tuplesAt, move.f)) {
-          const t = tuple(i);
-          const k = tupleKey(t);
-          if (seenKeys.has(k)) continue;
-          seenKeys.add(k);
-          seen.push({ t, k });
-        }
-        seenAt.set(move.f, seen);
-      }
-      const all: Set<string>[] = [];
-      const and: Set<string>[] = [];
-      const or: Set<string>[] = [];
-      for (let j = 0; j < others.length; j++) {
-        const values = new Set<string>();
-        const taken = new Set<string>();
-        const untaken = new Set<string>();
-        for (const { t, k } of seen) {
-          values.add(t[j]);
-          if (ok.has(k)) taken.add(t[j]);
-          else untaken.add(t[j]);
-        }
-        const only = new Set<string>();
-        for (const v of values) if (!untaken.has(v)) only.add(v);
-        all.push(values);
-        and.push(taken);
-        or.push(only);
-      }
-      const fits = (condition: Condition) => {
-        for (const { t, k } of seen) if (holds(condition, t) !== ok.has(k)) return false;
-        return true;
-      };
-      const andHolds: Condition = { kind: "and", otherKeys: and };
-      const orHolds: Condition = { kind: "or", otherKeys: or };
-      if (fits(andHolds)) {
-        const parts: string[] = [];
-        for (let j = 0; j < others.length; j++) {
-          const no: string[] = [];
-          for (const v of all[j]) if (!and[j].has(v)) no.push(v);
-          if (no.length)
-            parts.push(and[j].size <= no.length ? is(others[j], and[j]) : isNot(others[j], no));
-        }
-        const when = two ? parts[0] : `when ${parts.join(" and ")}`;
-        add(move, andHolds, parts.length ? when : undefined);
-      } else if (fits(orHolds)) {
-        const parts: string[] = [];
-        for (let j = 0; j < others.length; j++) if (or[j].size) parts.push(is(others[j], or[j]));
-        add(move, orHolds, `when ${parts.join(" or ")}`);
-      } else add(move, { kind: "tuples", otherTuples: ok });
-    }
-    regions.push({ name, states: [...states.values()], steps, arrows });
-    objects.push(objectOf);
+    },
+    is: (j, vs) => (two ? `when ${words(vs)}` : says(j, vs.size > 1 ? "one of " : "", vs)),
+    isNot: (j, vs) =>
+      two ? `unless ${words(vs)}` : says(j, vs.length > 1 ? "none of " : "not ", vs),
+  };
+};
+
+const seenTuples = (members: number[], tuple: Others["tuple"]): Seen => {
+  const seen: Seen = [];
+  const seenKeys = new Set<string>();
+  for (const i of members) {
+    const t = tuple(i);
+    const k = tupleKey(t);
+    if (seenKeys.has(k)) continue;
+    seenKeys.add(k);
+    seen.push({ t, k });
   }
+  return seen;
+};
+
+const sidesOf = (seen: Seen, ok: Set<string>, count: number) => {
+  const all: Set<string>[] = [];
+  const and: Set<string>[] = [];
+  const or: Set<string>[] = [];
+  for (let j = 0; j < count; j++) {
+    const values = new Set<string>();
+    const taken = new Set<string>();
+    const untaken = new Set<string>();
+    for (const { t, k } of seen) {
+      values.add(t[j]);
+      (ok.has(k) ? taken : untaken).add(t[j]);
+    }
+    const only = new Set<string>();
+    for (const v of values) if (!untaken.has(v)) only.add(v);
+    all.push(values);
+    and.push(taken);
+    or.push(only);
+  }
+  return { all, and, or };
+};
+
+const andText = (all: Set<string>[], and: Set<string>[], { count, is, isNot }: Others) => {
+  const parts: string[] = [];
+  for (const [j, taken] of and.entries()) {
+    const no: string[] = [];
+    for (const v of all[j]) if (!taken.has(v)) no.push(v);
+    if (no.length) parts.push(taken.size <= no.length ? is(j, taken) : isNot(j, no));
+  }
+  if (!parts.length) return undefined;
+  return count === 1 ? parts[0] : `when ${parts.join(" and ")}`;
+};
+
+const orText = (or: Set<string>[], { is }: Others) => {
+  const parts: string[] = [];
+  for (const [j, only] of or.entries()) if (only.size) parts.push(is(j, only));
+  return `when ${parts.join(" or ")}`;
+};
+
+const drawingOf = (seen: Seen, ok: Set<string>, others: Others): Drawing => {
+  const { all, and, or } = sidesOf(seen, ok, others.count);
+  const fits = (condition: Condition) => {
+    for (const { t, k } of seen) if (holds(condition, t) !== ok.has(k)) return false;
+    return true;
+  };
+  const andHolds: Condition = { kind: "and", otherKeys: and };
+  if (fits(andHolds)) return { condition: andHolds, when: andText(all, and, others) };
+  const orHolds: Condition = { kind: "or", otherKeys: or };
+  if (fits(orHolds)) return { condition: orHolds, when: orText(or, others) };
+  return { condition: { kind: "tuples", otherTuples: ok } };
+};
+
+const drawMoves = (
+  moves: RegionMove[],
+  { objectOf, keyOf }: Drawn,
+  { from }: Walk,
+  others: Others,
+) => {
+  const seenAt = memo((f: number) => seenTuples(objectOf[f].members, others.tuple));
+  const drawing = ({ f, group }: RegionMove): Drawing => {
+    if (!others.count) return { condition: anyRest };
+    const ok = new Set<string>();
+    for (const j of group) ok.add(tupleKey(others.tuple(from[j])));
+    return drawingOf(seenAt(f), ok, others);
+  };
+  const arrows: Arrow[] = [];
+  const steps: ChartStep[] = [];
+  for (const move of moves) {
+    const { f, t, text: label } = move;
+    const { condition, when } = drawing(move);
+    arrows.push({ from: keyOf[f], to: keyOf[t], label, condition, when });
+    steps.push({ from: objectOf[f].path, to: objectOf[t].path, label, when });
+  }
+  return { steps, arrows };
+};
+
+const hideBroken = (dirty: Iterable<number>, drawn: Drawn[], kinds: Int32Array[]) => {
   const hidden: ChartState[][] = [];
-  for (const i of dirty.values()) {
-    const ps: ChartState[] = [];
-    for (let r = 0; r < R; r++) ps.push(objects[r][kinds[r][i]]);
-    let works = true;
-    for (const s of ps) works &&= s.works;
-    if (works) hidden.push(ps);
+  for (const i of dirty) {
+    const parts = drawn.map(({ objectOf }, r) => objectOf[kinds[r][i]]);
+    if (parts.every((s) => s.works)) hidden.push(parts);
   }
-  for (const ps of hidden) for (const s of ps) s.works = false;
+  for (const s of hidden.flat()) s.works = false;
+};
+
+export function drawRegions(
+  walk: Walk,
+  labels: Labels,
+  order: Int32Array,
+  found: Bug[],
+  view: View,
+): Chart {
+  const { states: tla } = walk;
+  const { names, drawnLabels, kinds, sorted, notes } = labels;
+  const comboOf = comboReader(kinds);
+  const dirty = firstBroken(walk, order, comboOf);
+  const clean = new Uint8Array(tla.length).fill(1);
+  if (dirty.size) for (let i = 0; i < clean.length; i++) clean[i] = dirty.has(comboOf(i)) ? 0 : 1;
+  const flags: Flags = { clean, ...pathFlags(found, walk) };
+  const regions: Region[] = [];
+  const objects: Drawn[] = [];
+  for (const [r, name] of names.entries()) {
+    const drawn = drawStates(tla, labels, order, flags, r);
+    checkParents(drawn.states, name);
+    for (const s of drawn.states) {
+      s.breaks = breaksOf(s.members, tla);
+      s.group = groupOf(s.members, labels.group);
+    }
+    const moves = movesOf(walk, labels, drawn.position, r);
+    regions.push({
+      name,
+      states: drawn.states,
+      ...drawMoves(moves, drawn, walk, othersOf(labels, r)),
+    });
+    objects.push(drawn);
+  }
+  hideBroken(dirty.values(), objects, kinds);
   const paths: string[] = [];
   const loops: string[] = [];
   for (const b of found) {
@@ -255,8 +346,8 @@ export function drawRegions(
     title: view.title,
     regions,
     notes,
-    inside,
-    quiet: m - sorted.length,
+    inside: countInside(labels, walk),
+    quiet: drawnLabels.length - sorted.length,
     colors: view.colors ?? {},
     paths,
     loops,

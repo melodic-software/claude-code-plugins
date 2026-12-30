@@ -154,7 +154,12 @@ export function formatTranscript(cues) {
     const previousText = previousCueText;
     previousCueText = cue.text;
 
-    if (!currentParagraphText) {
+    if (currentParagraphText) {
+      currentParagraphText = cue.carriedLineDropped
+        ? `${currentParagraphText} ${cue.text}`
+        : mergeAdjacentCueText(currentParagraphText, cue.text);
+      cuesInParagraph++;
+    } else {
       const openingText = cue.carriedLineDropped
         ? cue.text
         : dropLeadingWords(cue.text, overlapWordCount(previousText, cue.text));
@@ -162,11 +167,6 @@ export function formatTranscript(cues) {
       paragraphStart = cue.startSec;
       currentParagraphText = openingText;
       cuesInParagraph = 1;
-    } else {
-      currentParagraphText = cue.carriedLineDropped
-        ? `${currentParagraphText} ${cue.text}`
-        : mergeAdjacentCueText(currentParagraphText, cue.text);
-      cuesInParagraph++;
     }
 
     if (SENTENCE_ENDING.test(cue.text) && cuesInParagraph >= 2) {

@@ -63,8 +63,6 @@ jobs:
 
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
 
       - name: Download the staged plan
         uses: actions/download-artifact@v8

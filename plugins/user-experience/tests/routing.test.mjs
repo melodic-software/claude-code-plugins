@@ -37,7 +37,8 @@ function validate(s, value, at = "$") {
   if (Array.isArray(value)) {
     if (value.length < (s.minItems ?? 0)) fail(`needs at least ${s.minItems} items`);
     if (s.uniqueItems && new Set(value).size !== value.length) fail("items must be unique");
-    if (s.items) value.forEach((v, i) => errors.push(...validate(s.items, v, `${at}[${i}]`)));
+    if (s.items)
+      for (const [i, v] of value.entries()) errors.push(...validate(s.items, v, `${at}[${i}]`));
   }
   if (typeof value === "string") {
     if (value.length < (s.minLength ?? 0)) fail("too short");
@@ -78,17 +79,17 @@ const CITED = {
 };
 
 test("the validator handles allOf, if/then/else and not", () => {
-  const s = {
-    type: "object",
-    allOf: [
+  const s = JSON.parse(`{
+    "type": "object",
+    "allOf": [
       {
-        if: { required: ["k"], properties: { k: { const: "a" } } },
-        then: { required: ["x"] },
-        else: { not: { required: ["x"] } },
+        "if": { "required": ["k"], "properties": { "k": { "const": "a" } } },
+        "then": { "required": ["x"] },
+        "else": { "not": { "required": ["x"] } }
       },
-      { properties: { y: { pattern: "^z", minLength: 2 } } },
-    ],
-  };
+      { "properties": { "y": { "pattern": "^z", "minLength": 2 } } }
+    ]
+  }`);
   assert.deepEqual(validate(s, { k: "a", x: 1 }), []);
   assert.deepEqual(validate(s, { k: "a" }), ["$: missing x"]);
   assert.deepEqual(validate(s, { k: "b" }), []);

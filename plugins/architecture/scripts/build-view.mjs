@@ -201,7 +201,7 @@ try {
       ? `${stem}.html`
       : `${kind}.html`;
   const out = writeViewArtifact({ dir, filename, content: page });
-  console.log(out);
+  process.stdout.write(`${out}\n`);
 } catch (err) {
   console.error(err instanceof RecordError ? `build-view: ${err.message}` : err.message);
   process.exit(

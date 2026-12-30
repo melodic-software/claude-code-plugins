@@ -86,21 +86,23 @@ const refusal = (kind, value) => {
   return null;
 };
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const kind = process.argv[2];
 if (kind !== "options" && kind !== "config") {
-  console.log("usage: markdownlint-config-data.mjs options|config < file");
+  print("usage: markdownlint-config-data.mjs options|config < file");
   process.exit(2);
 }
 let value;
 try {
   value = JSON.parse(stripJsonc(readFileSync(0, "utf8").replace(/^\ufeff/, "")));
 } catch (err) {
-  console.log(`it does not parse as JSONC: ${err.message}`);
+  print(`it does not parse as JSONC: ${err.message}`);
   process.exit(1);
 }
 const why = refusal(kind, value);
 if (why) {
-  console.log(why);
+  print(why);
   process.exit(1);
 }
-console.log(JSON.stringify(value));
+print(JSON.stringify(value));

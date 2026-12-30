@@ -65,10 +65,10 @@ function lines(n) {
   return `${Array.from({ length: n }, (_, i) => `line ${i + 1}`).join("\n")}\n`;
 }
 
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function readerFinding(dir, line, words) {
-  return new RegExp(`^${escape(join(dir, "README.md"))}:${line}: reader: .*${words.source}`);
+  return new RegExp(`^${escapeRegExp(join(dir, "README.md"))}:${line}: reader: .*${words.source}`);
 }
 
 function assertNoUsableIndex(dir, words) {
@@ -330,7 +330,10 @@ test("an empty or malformed standards-contract version is a reader finding, as t
       ...f,
       "README.md": INDEX.replace("standards-contract: 1.2.0", `standards-contract: ${version}`),
     }));
-    assertNoUsableIndex(dir, new RegExp(`standards-contract ${escape(version)} is not a version`));
+    assertNoUsableIndex(
+      dir,
+      new RegExp(`standards-contract ${escapeRegExp(version)} is not a version`),
+    );
   }
 });
 

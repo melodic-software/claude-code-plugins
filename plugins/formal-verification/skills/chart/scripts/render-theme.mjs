@@ -100,20 +100,25 @@ export function buildChartStyle(
   return { css: `${parts.join("\n")}\n`, branding };
 }
 
-export function main(argv) {
-  let userConfig = null;
-  let projectRoot = null;
-  let teamRef = null;
+function parseArguments(argv) {
+  const options = { userConfig: null, projectRoot: null, teamRef: null };
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i];
     const value = argv[i + 1];
-    if (value === undefined) return 2;
+    if (value === undefined) return null;
     if (flag === "--option" || flag === "--branding-option") {
-      if (isConfiguredOption(value)) userConfig = value;
-    } else if (flag === "--project-root") projectRoot = value;
-    else if (flag === "--team-ref") teamRef = value;
-    else return 2;
+      if (isConfiguredOption(value)) options.userConfig = value;
+    } else if (flag === "--project-root") options.projectRoot = value;
+    else if (flag === "--team-ref") options.teamRef = value;
+    else return null;
   }
+  return options;
+}
+
+export function main(argv) {
+  const options = parseArguments(argv);
+  if (options === null) return 2;
+  let { userConfig } = options;
   const configNotices = [];
   if (userConfig === null) {
     const configured = readConfiguredBranding();
@@ -122,8 +127,8 @@ export function main(argv) {
   }
   const { css, branding } = buildChartStyle({
     userConfig,
-    projectRoot: projectRoot ?? findRoot(),
-    teamRef,
+    projectRoot: options.projectRoot ?? findRoot(),
+    teamRef: options.teamRef,
   });
   for (const notice of [...configNotices, ...branding.notices]) {
     process.stderr.write(`notice: ${notice.text}\n`);

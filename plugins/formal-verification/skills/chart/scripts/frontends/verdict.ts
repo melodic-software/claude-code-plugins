@@ -1,4 +1,4 @@
-import { EC, type Part } from "../ir.ts";
+import { EC, type Message, type Part } from "../ir.ts";
 import { textOf } from "./messages.ts";
 
 export type Break =
@@ -17,6 +17,14 @@ const DISTINCT = new Map<number, RegExp>([
   [EC.TLC_STATS, /(\d+) distinct states found/],
 ]);
 
+const breakOf = (m: Message): Break | undefined => {
+  if (m.code === EC.TLC_DEADLOCK_REACHED) return { kind: "deadlock" };
+  if (m.code === EC.TLC_TEMPORAL_PROPERTY_VIOLATED) return { kind: "temporal" };
+  const named = NAMED.get(m.code);
+  const name = named?.[1].exec(textOf(m))?.[1];
+  return named && name ? { kind: named[0], name } : undefined;
+};
+
 export function readVerdict(messages: Iterable<Part>) {
   let broke: Break | undefined;
   let distinct = 0;
@@ -24,17 +32,12 @@ export function readVerdict(messages: Iterable<Part>) {
   let symmetry = false;
   for (const m of messages) {
     if (typeof m === "string") continue;
-    if (m.code === EC.TLC_FEATURE_UNSUPPORTED_LIVENESS_SYMMETRY) symmetry = true;
+    symmetry ||= m.code === EC.TLC_FEATURE_UNSUPPORTED_LIVENESS_SYMMETRY;
     const count = DISTINCT.get(m.code)?.exec(textOf(m));
     if (count) distinct = Math.max(distinct, Number(count[1]));
     if (m.code === EC.TLC_INIT_GENERATED1 || m.code === EC.TLC_INIT_GENERATED2)
       initial = Number(/(\d+) (?:distinct )?states? generated/.exec(textOf(m))?.[1] ?? 0);
-    if (broke) continue;
-    if (m.code === EC.TLC_DEADLOCK_REACHED) broke = { kind: "deadlock" };
-    else if (m.code === EC.TLC_TEMPORAL_PROPERTY_VIOLATED) broke = { kind: "temporal" };
-    const named = NAMED.get(m.code);
-    const name = named?.[1].exec(textOf(m))?.[1];
-    if (named && name) broke = { kind: named[0], name };
+    broke ??= breakOf(m);
   }
   return { broke, distinct, initial, symmetry };
 }

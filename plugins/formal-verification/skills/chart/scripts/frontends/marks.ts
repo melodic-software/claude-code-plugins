@@ -2,6 +2,8 @@ import { isStrings, type Mark, memo, type Part, type TraceState, type Value } fr
 import { traceStateOf } from "./messages.ts";
 import { BRACKET, isSpace, parseValue, tokenEnd, unreadable } from "./value.ts";
 
+const COMMA = 44;
+
 const markTexts = (chunk: string, top: number[], inner: number[]) => {
   if (top.length !== 2) return undefined;
   const [a, b] = top;
@@ -22,47 +24,51 @@ const markTexts = (chunk: string, top: number[], inner: number[]) => {
 const ruleNames = (v: Value) =>
   typeof v === "object" && v.kind === "set" && isStrings(v.members) ? v.members : undefined;
 
+type Commas = { depth: number; top: number[]; inner: number[] };
+
+const scanLine = (line: string, base: number, commas: Commas) => {
+  let last = 0;
+  for (let i = 0; i < line.length; ) {
+    const c = line.charCodeAt(i);
+    if (isSpace(c)) {
+      i++;
+      continue;
+    }
+    const j = tokenEnd(line, i);
+    if (j === -1) throw unreadable(line + "\n", last);
+    if (c === COMMA && commas.depth === 1) commas.top.push(base + i);
+    else if (c === COMMA && commas.depth === 2) commas.inner.push(base + i);
+    commas.depth += BRACKET[c];
+    i = last = j;
+  }
+};
+
+const readMark = (chunk: string, { top, inner }: Commas, read: (text: string) => Value): Mark => {
+  const texts = markTexts(chunk, top, inner);
+  const values = texts?.values.map(read) ?? [];
+  const broken = texts && ruleNames(read(texts.rules));
+  if (!broken)
+    throw new Error(`TLC printed a mark that the command cannot read:\n${chunk.slice(0, 2000)}`);
+  return { values, broken };
+};
+
 export function* readMarks(messages: Iterable<Part>, tag: string): Generator<Mark> {
   const read = memo(parseValue);
   const start = `"${tag}",`;
+  const starts = (line: string) =>
+    line.startsWith("<<") && line.slice(2).trimStart().startsWith(start);
   let chunk = "";
-  let depth = 0;
-  let top: number[] = [];
-  let inner: number[] = [];
+  let commas: Commas = { depth: 0, top: [], inner: [] };
   for (const line of messages) {
-    if (typeof line !== "string") continue;
-    if (!chunk) {
-      if (!line.startsWith("<<") || !line.slice(2).trimStart().startsWith(start)) continue;
-      depth = 0;
-      top = [];
-      inner = [];
-    }
+    if (typeof line !== "string" || !(chunk || starts(line))) continue;
     const base = chunk.length;
     chunk += line + "\n";
-    let i = 0;
-    let last = 0;
-    while (i < line.length) {
-      const c = line.charCodeAt(i);
-      if (isSpace(c)) {
-        i++;
-        continue;
-      }
-      const j = tokenEnd(line, i);
-      if (j === -1) throw unreadable(line + "\n", last);
-      if (c === 44 && depth === 1) top.push(base + i);
-      else if (c === 44 && depth === 2) inner.push(base + i);
-      depth += BRACKET[c];
-      i = last = j;
-    }
-    if (depth > 0) continue;
-    const texts = markTexts(chunk, top, inner);
-    const values: Value[] = [];
-    if (texts) for (const v of texts.values) values.push(read(v));
-    const broken = texts && ruleNames(read(texts.rules));
-    if (!broken)
-      throw new Error(`TLC printed a mark that the command cannot read:\n${chunk.slice(0, 2000)}`);
+    scanLine(line, base, commas);
+    if (commas.depth > 0) continue;
+    const mark = readMark(chunk, commas, read);
     chunk = "";
-    yield { values, broken };
+    commas = { depth: 0, top: [], inner: [] };
+    yield mark;
   }
   if (chunk)
     throw new Error(

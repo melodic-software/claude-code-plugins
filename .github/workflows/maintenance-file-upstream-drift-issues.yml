@@ -39,8 +39,6 @@ jobs:
           persist-credentials: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
       - name: Report vendored skill drift
         run: node .github/capabilities/upstream-drift/run-drift-report.ts vendored
       - name: Upload the reports
@@ -77,8 +75,6 @@ jobs:
           persist-credentials: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
       - name: Download the reports
         uses: actions/download-artifact@v8
         with:

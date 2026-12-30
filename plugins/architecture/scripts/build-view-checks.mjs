@@ -11,13 +11,15 @@ import {
 } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const [dir, work, chrome] = process.argv.slice(2);
 const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
 
 let failed = 0;
 const check = (name, cond, detail) => {
   if (cond) {
-    console.log(`ok: ${name}`);
+    print(`ok: ${name}`);
   } else {
     console.error(`FAIL: ${name}${detail ? ` - ${detail}` : ""}`);
     failed += 1;
@@ -194,7 +196,7 @@ if (chrome) {
       shownBad.includes("&lt;img src=x"),
   );
 } else {
-  console.log("SKIP: browser check, no Chrome or Chromium found (set CHROME to run it)");
+  print("SKIP: browser check, no Chrome or Chromium found (set CHROME to run it)");
 }
 
 check("an unknown kind exits 2", build("deck", good).status === 2);

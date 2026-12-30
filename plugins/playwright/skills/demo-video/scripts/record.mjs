@@ -70,11 +70,12 @@ if (!replayPath || !outArg) {
   process.exit(1);
 }
 
-const W = Number(process.env.DEMO_WIDTH || 1920),
-  H = Number(process.env.DEMO_HEIGHT || 1080);
+const W = Number(process.env.DEMO_WIDTH || 1920);
+const H = Number(process.env.DEMO_HEIGHT || 1080);
 const DSF = Number(process.env.DEMO_DSF || 2);
 const SLOW = Number(process.env.DEMO_SLOW || 3);
-let cfg, animSlow;
+let cfg;
+let animSlow;
 try {
   cfg = loadConfig(configPath);
   animSlow = animationSlow(cfg);
@@ -220,7 +221,7 @@ async function stopCapture() {
 }
 
 async function openSpan(step) {
-  span = { step, t: now(), stepping: null, live: true };
+  span = { step, t: now(), stepping: Promise.resolve(), live: true };
   await setPlaybackRate(1 / animSlow);
   if (!clocked) return;
   await holdClock(page);
@@ -287,8 +288,8 @@ const boxOf = async (target) => {
 };
 const centerOf = (b) => ({ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2 });
 const union = (a, b) => {
-  const x0 = Math.min(a[0], b[0]),
-    y0 = Math.min(a[1], b[1]);
+  const x0 = Math.min(a[0], b[0]);
+  const y0 = Math.min(a[1], b[1]);
   return [x0, y0, Math.max(a[0] + a[2], b[0] + b[2]) - x0, Math.max(a[1] + a[3], b[1] + b[3]) - y0];
 };
 let mouse = { x: W * 0.62, y: H * 0.55 };
@@ -365,9 +366,9 @@ const demo = {
       Array.isArray(target) || typeof target !== "object" || target.x === undefined
         ? centerOf(await boxOf(target))
         : target;
-    const from = { ...mouse },
-      t0 = now(),
-      steps = Math.max(1, Math.round(ms / 25));
+    const from = { ...mouse };
+    const t0 = now();
+    const steps = Math.max(1, Math.round(ms / 25));
     const bow = bowInside(from, p, [cfg.cursor.bow_start, cfg.cursor.bow_end], W, H);
     for (let i = 1; i <= steps; i++) {
       const at = cursorPoint(from, p, bow, i / steps);
@@ -402,8 +403,8 @@ const demo = {
     await setPlaybackRate(0);
     await holdClock(page);
     await page.evaluate(installSeek);
-    const t = now(),
-      count = Math.round((ms * FPS) / 1000) + 1;
+    const t = now();
+    const count = Math.round((ms * FPS) / 1000) + 1;
     events.push({ name: "click", t, step, ...at, ...seen });
     await press();
     await page.waitForTimeout(60);
@@ -484,6 +485,6 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.renameSync(stage, out);
 committed = true;
 const seconds = frames.at(-1).t - frames[0].t;
-console.log(
-  `frames=${frames.length} (${(frames.length / Math.max(seconds, 1e-9)).toFixed(1)} fps) events=${events.length} span=${seconds.toFixed(2)}s -> ${out}`,
+process.stdout.write(
+  `frames=${frames.length} (${(frames.length / Math.max(seconds, 1e-9)).toFixed(1)} fps) events=${events.length} span=${seconds.toFixed(2)}s -> ${out}\n`,
 );

@@ -20,7 +20,9 @@ const LOOP = readFileSync(join(PLUGIN, "reference", "html-loop-closure.html"), "
 const CLI = join(PLUGIN, "lib", "html-branding.mjs");
 
 const dirs = [];
-process.on("exit", () => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+process.on("exit", () => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
 const makeTemp = (prefix) => {
   const d = mkdtempSync(join(tmpdir(), prefix));
   dirs.push(d);

@@ -550,7 +550,10 @@ for (const [name, info, setup] of [
   [
     "a transcript read error",
     { value: { platform: "wsl", transcriptPath: TRANSCRIPT } },
-    (w: World) => ((w.files[TRANSCRIPT] = ORG_A), (w.readError = TRANSCRIPT)),
+    (w: World) => {
+      w.files[TRANSCRIPT] = ORG_A;
+      w.readError = TRANSCRIPT;
+    },
   ],
 ] as const) {
   test(

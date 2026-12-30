@@ -550,6 +550,7 @@ write_fixture() {
   write_file config/thirteen.toml 'key_%d = "item-%d"' ''
   write_file src/fourteen.gd 'var value_%d := "item-%d"' $'extends Node\n'
   write_file src/fifteen.sql "INSERT INTO items (id, name) VALUES (%d, 'item-%d');" ''
+  write_file src/sixteen.service 'Environment=ITEM_%d=item-%d' $'[Unit]\nDescription=Fixture\n[Service]\nType=oneshot\nExecStart=/bin/true'
 }
 no_match="GIT HOOK TIME BUDGET: no fixture file matches this entry's glob"
 

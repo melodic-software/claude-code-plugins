@@ -42,10 +42,14 @@ const runCli = (args, env = cliEnv) =>
   spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8", env });
 
 let n = 0;
+const freshPath = (name) => {
+  n += 1;
+  return join(scratch, `${name}-${n}`);
+};
 function deck(
   slides,
   index = { v: 4, title: "Talk", order: Object.keys(slides) },
-  root = join(scratch, `deck-${(n += 1)}`),
+  root = freshPath("deck"),
 ) {
   mkdirSync(join(root, "project/slides"), { recursive: true });
   writeFileSync(join(root, "project/deck.json"), JSON.stringify(index));
@@ -65,7 +69,7 @@ const FAKE_KEY = `${"sk-"}ant-${"x".repeat(24)}`;
 const credentialDeck = () => deck(plain, { v: 4, title: FAKE_KEY, order: ["cover"] });
 
 function repo(files, ignore = []) {
-  const dir = join(scratch, `repo-${(n += 1)}`);
+  const dir = freshPath("repo");
   mkdirSync(join(dir, ".claude"), { recursive: true });
   const git = (...args) => execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
   git("init", "-q");
@@ -277,10 +281,10 @@ describe("check-deck", () => {
     assert.match(result.reason, /inside the working tree/);
   });
   test("project/ linked into a working tree is refused, not followed", () => {
-    const tree = join(scratch, `tree-${(n += 1)}`);
+    const tree = freshPath("tree");
     mkdirSync(join(tree, ".git"), { recursive: true });
     deck(plain, undefined, tree);
-    const root = join(scratch, `deck-${(n += 1)}`);
+    const root = freshPath("deck");
     mkdirSync(root);
     symlinkSync(join(tree, "project"), join(root, "project"), "dir");
     const { exit, result } = checkDeck({ root, visibility: "PUBLIC", cls: "K0" });
@@ -298,10 +302,10 @@ describe("check-deck", () => {
       /^project\/slides\/more\.html is a symlink/,
     );
     const real = deck(plain);
-    const alias = join(scratch, `alias-${(n += 1)}`);
+    const alias = freshPath("alias");
     symlinkSync(real, alias, "dir");
     assert.equal(checkDeck({ root: alias, visibility: "PUBLIC", cls: "K0" }).exit, 2);
-    const folder = join(scratch, `folder-${(n += 1)}`);
+    const folder = freshPath("folder");
     symlinkSync(scratch, folder, "dir");
     const { exit, result } = checkDeck({
       root: join(folder, real.slice(scratch.length + 1)),
@@ -494,7 +498,7 @@ describe("visualize keeps a page local unless the medium publishes", () => {
   test("auto writes a warranted page as a local HTML file and publishes nothing", () => {
     assert.match(
       skill,
-      /3\. \*\*Auto\*\*\.[^]*?Auto never publishes: a page it warrants is a local HTML file, whether or not the Artifact surface is available/,
+      /3\. \*\*Auto\*\*\.[\s\S]*?Auto never publishes: a page it warrants is a local HTML file, whether or not the Artifact surface is available/,
     );
   });
   test("the surface gate publishes only when the resolver returned publishes true", () => {

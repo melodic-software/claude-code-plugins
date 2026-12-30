@@ -571,10 +571,7 @@ if (isMainModule(import.meta.url)) {
   } else if (command === "close" && sliceDir) {
     run = () => runClose(sliceDir);
   }
-  if (!run) {
-    writeStderr(USAGE);
-    process.exitCode = 2;
-  } else {
+  if (run) {
     run()
       .then((code) => {
         process.exitCode = code;
@@ -583,5 +580,8 @@ if (isMainModule(import.meta.url)) {
         writeStderr(`${error instanceof Error ? error.message : String(error)}\n`);
         process.exitCode = 1;
       });
+  } else {
+    writeStderr(USAGE);
+    process.exitCode = 2;
   }
 }

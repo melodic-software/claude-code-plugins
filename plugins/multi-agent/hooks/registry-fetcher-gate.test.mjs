@@ -109,8 +109,11 @@ test("registry-fetcher gate allows docs-raw.sh only once per agent run", () => {
     tool_name: "Bash",
     tool_input: { command: `bash "${GATE_ROOT}/scripts/docs-raw.sh" '${benchmarks.rows[0].link}'` },
   });
-  let seen = false;
-  const claim = () => (seen ? false : ((seen = true), true));
+  let runs = 0;
+  const claim = () => {
+    runs += 1;
+    return runs === 1;
+  };
   assert.equal(judge(payload, { ...gate, claim }), null);
   assert.match(judge(payload, { ...gate, claim }), /already run docs-raw\.sh once/);
 });

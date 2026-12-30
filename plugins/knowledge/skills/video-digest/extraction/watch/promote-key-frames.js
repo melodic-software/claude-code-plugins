@@ -72,7 +72,7 @@ export async function promoteKeyFrames(sliceDir, promotions, { copyFile = fs.cop
 export function parsePromotionPair(pair) {
   const pipeSeparator = pair.indexOf("|");
   const separator =
-    pipeSeparator !== -1 ? pipeSeparator : pair.indexOf(":", /^[A-Za-z]:/.test(pair) ? 2 : 0);
+    pipeSeparator === -1 ? pair.indexOf(":", /^[A-Za-z]:/.test(pair) ? 2 : 0) : pipeSeparator;
   if (separator === -1) {
     throw new Error(`Invalid promotion pair (expected source:dest or source|dest): ${pair}`);
   }

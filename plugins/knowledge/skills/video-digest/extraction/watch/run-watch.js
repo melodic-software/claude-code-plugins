@@ -158,7 +158,7 @@ export async function runWatchCli(argv) {
         Promise.resolve(running).catch(() => {}),
         new Promise((resolve) => setTimeout(resolve, INTERRUPT_SETTLE_MS).unref()),
       ]);
-      settled.then(cleanUpOnce).finally(() => process.exit(code));
+      void settled.then(cleanUpOnce).finally(() => process.exit(code));
     };
     process.on(signal, handler);
     return /** @type {const} */ ([signal, handler]);

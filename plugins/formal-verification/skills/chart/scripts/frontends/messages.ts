@@ -11,28 +11,35 @@ function cutMessage(open: Message[]) {
   return open[0]?.body.length ? open[0] : undefined;
 }
 
+function* withoutCutLine(lines: Iterable<string>): Generator<string> {
+  let held: string | undefined;
+  for (const line of lines) {
+    if (held !== undefined) yield held;
+    held = line;
+  }
+  if (held && !isCutMarker(held)) yield held;
+}
+
+const startOf = (line: string) => {
+  const start = START.exec(line);
+  if (!start) return undefined;
+  const message: Message = { code: Number(start[1]), level: Number(start[2]), body: [] };
+  if (start.index) message.beforeMarker = line.slice(0, start.index);
+  return message;
+};
+
 export function* readMessages(tlcOut: string | Iterable<string>): Generator<Part> {
-  const lines = linesOf(tlcOut)[Symbol.iterator]();
   const open: Message[] = [];
-  try {
-    for (let next = lines.next(); !next.done; ) {
-      const line = next.value;
-      next = lines.next();
-      if (next.done && (!line || isCutMarker(line))) break;
-      const start = START.exec(line);
-      if (start) {
-        const message: Message = { code: Number(start[1]), level: Number(start[2]), body: [] };
-        if (start.index) message.beforeMarker = line.slice(0, start.index);
-        open.at(-1)?.body.push(message);
-        open.push(message);
-      } else if (END.test(line)) {
-        const done = open.pop();
-        if (done && !open.length) yield done;
-      } else if (open.length) open[open.length - 1].body.push(line);
-      else yield line;
-    }
-  } finally {
-    lines.return?.();
+  for (const line of withoutCutLine(linesOf(tlcOut))) {
+    const message = startOf(line);
+    if (message) {
+      open.at(-1)?.body.push(message);
+      open.push(message);
+    } else if (END.test(line)) {
+      const done = open.pop();
+      if (done && !open.length) yield done;
+    } else if (open.length) open[open.length - 1].body.push(line);
+    else yield line;
   }
   const cut = cutMessage(open);
   if (cut) yield cut;

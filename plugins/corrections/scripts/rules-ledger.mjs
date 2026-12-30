@@ -102,9 +102,7 @@ for (const row of ledger.rows) {
   const body = lines(file);
   if (!body) {
     problems.push(`${source}: cannot read ${file}`);
-  } else if (!filled(row.rule)) {
-    problems.push(`${source}: row has no rule text`);
-  } else {
+  } else if (filled(row.rule)) {
     const first = at <= body.length ? collapse(body[at - 1]) : "";
     const start = collapse(body.slice(at - 1, at - 1 + WINDOW).join(" ")).indexOf(
       collapse(row.rule),
@@ -116,6 +114,8 @@ for (const row of ledger.rows) {
       if (seen.has(occurrence)) problems.push(`${source}: listed twice`);
       seen.add(occurrence);
     }
+  } else {
+    problems.push(`${source}: row has no rule text`);
   }
 
   const disposition = row.disposition;

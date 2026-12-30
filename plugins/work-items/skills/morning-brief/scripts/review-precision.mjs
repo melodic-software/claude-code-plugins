@@ -54,7 +54,7 @@ function tables(text) {
         .split("|")
         .map((cell) => cell.trim());
       if (cells.every((cell) => /^:?-+:?$/.test(cell))) continue;
-      (rows ??= []).push(cells);
+      rows = [...(rows ?? []), cells];
     } else if (rows) {
       out.push(rows);
       rows = null;
@@ -785,7 +785,5 @@ export async function main(argv) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  main(process.argv.slice(2)).then((code) => {
-    process.exitCode = code;
-  });
+  process.exitCode = await main(process.argv.slice(2));
 }

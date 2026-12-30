@@ -66,6 +66,14 @@ const tokens = (pattern) => {
   return out;
 };
 
+const STEPS = {
+  dirs: (_, c) => (c === "/" ? "stay" : "inside"),
+  lit: (tok, c) => (tok.c === c ? "advance" : null),
+  one: (_, c) => (c === "/" ? null : "advance"),
+  seg: (_, c) => (c === "/" ? null : "stay"),
+  all: () => "stay",
+};
+
 const compileGlob = (pattern) => {
   const toks = tokens(pattern);
   const m = toks.length;
@@ -81,21 +89,17 @@ const compileGlob = (pattern) => {
     }
     return set;
   };
+  const after = (state, c) => {
+    const i = state >= mid ? state - mid : state;
+    const next = i === m ? null : STEPS[toks[i].t](toks[i], c);
+    if (next === "stay") return i;
+    if (next === "advance") return i + 1;
+    return next === "inside" ? mid + i : null;
+  };
   return (path) => {
     let states = close(new Set([0]));
     for (const c of path) {
-      const next = new Set();
-      for (const s of states) {
-        const i = s >= mid ? s - mid : s;
-        if (i === m) continue;
-        const tok = toks[i];
-        if (tok.t === "dirs") {
-          if (c === "/") next.add(i);
-          else next.add(mid + i);
-        } else if (tok.t === "lit" ? tok.c === c : tok.t === "one" && c !== "/") next.add(i + 1);
-        else if (tok.t === "seg" && c !== "/") next.add(i);
-        else if (tok.t === "all") next.add(i);
-      }
+      const next = new Set([...states].map((state) => after(state, c)).filter((i) => i !== null));
       if (next.size === 0) return false;
       states = close(next);
     }
@@ -162,58 +166,71 @@ const repoRelative = (p) =>
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
+const isSha = (v) => typeof v === "string" && SHA.test(v);
+const isGiven = (v) => v !== undefined && v !== null;
+const isPathList = (v) => Array.isArray(v) && v.length > 0 && v.every(text);
+
+const outsideModelProblems = (paths) => {
+  if (paths === undefined) return [];
+  if (!Array.isArray(paths)) return ["outside_model: must be a list of paths"];
+  return paths
+    .filter((p) => !repoRelative(p))
+    .map((p) => `outside_model: ${q(p)} must be a repository-relative path with no .. segment`);
+};
+
+const FIELD_RULES = [
+  ["covers", isPathList, "must be a list of at least one path"],
+  ["commit", isSha, "must be a full commit id"],
+  ["command", text, "must be a non-empty string"],
+];
+const BREAK_RULES = [
+  ["change", text, "must be a non-empty string"],
+  ["caught", (v) => typeof v === "boolean", "must be true or false"],
+  ["commit", isSha, "must be a full commit id"],
+];
+
+const idProblems = (id, ids) => {
+  if (!isGiven(id)) return [];
+  if (!text(id)) return ["id: must be a non-empty string"];
+  const repeated = ids.has(id);
+  ids.add(id);
+  return repeated ? [`id: ${q(id)} is not unique`] : [];
+};
+
+const seededBreakProblems = (seeded) => {
+  if (!isGiven(seeded)) return [];
+  if (!isMapping(seeded)) return ["seeded_break: expected a mapping"];
+  return BREAK_RULES.filter(([key, holds]) => !holds(seeded[key])).map(
+    ([key, , rule]) => `seeded_break.${key}: ${rule}`,
+  );
+};
+
+const entryProblems = (entry, ids) => {
+  if (!isMapping(entry)) return ["expected a mapping"];
+  return [
+    ...CHECK_KEYS.filter((key) => !isGiven(entry[key])).map((key) => `${key}: missing`),
+    ...idProblems(entry.id, ids),
+    ...FIELD_RULES.filter(([key, holds]) => isGiven(entry[key]) && !holds(entry[key])).map(
+      ([key, , rule]) => `${key}: ${rule}`,
+    ),
+    ...(entry.on_stale === undefined || STALE.includes(entry.on_stale)
+      ? []
+      : ["on_stale: must be warn or fail"]),
+    ...seededBreakProblems(entry.seeded_break),
+  ];
+};
+
 const syncProblems = (data) => {
-  const problems = [];
   if (!isMapping(data)) return ["sync.yaml: expected a mapping with a checks: list"];
   if (!Array.isArray(data.checks) || data.checks.length === 0)
     return ["sync.yaml: checks: must be a list of at least one check"];
-  if (data.outside_model !== undefined) {
-    if (Array.isArray(data.outside_model)) {
-      for (const p of data.outside_model)
-        if (!repoRelative(p))
-          problems.push(
-            `sync.yaml: outside_model: ${q(p)} must be a repository-relative path with no .. segment`,
-          );
-    } else problems.push("sync.yaml: outside_model: must be a list of paths");
-  }
   const ids = new Set();
-  for (const [i, entry] of data.checks.entries()) {
-    const at = `sync.yaml: checks[${i}]`;
-    if (!isMapping(entry)) {
-      problems.push(`${at}: expected a mapping`);
-      continue;
-    }
-    const given = (key) => entry[key] !== undefined && entry[key] !== null;
-    for (const key of CHECK_KEYS) if (!given(key)) problems.push(`${at}: ${key}: missing`);
-    if (given("id") && !text(entry.id)) problems.push(`${at}: id: must be a non-empty string`);
-    else if (text(entry.id)) {
-      if (ids.has(entry.id)) problems.push(`${at}: id: ${q(entry.id)} is not unique`);
-      ids.add(entry.id);
-    }
-    if (
-      given("covers") &&
-      !(Array.isArray(entry.covers) && entry.covers.length > 0 && entry.covers.every(text))
-    )
-      problems.push(`${at}: covers: must be a list of at least one path`);
-    if (given("commit") && !(typeof entry.commit === "string" && SHA.test(entry.commit)))
-      problems.push(`${at}: commit: must be a full commit id`);
-    if (given("command") && !text(entry.command))
-      problems.push(`${at}: command: must be a non-empty string`);
-    if (entry.on_stale !== undefined && !STALE.includes(entry.on_stale))
-      problems.push(`${at}: on_stale: must be warn or fail`);
-    const sb = entry.seeded_break;
-    if (given("seeded_break")) {
-      if (isMapping(sb)) {
-        if (!text(sb.change))
-          problems.push(`${at}: seeded_break.change: must be a non-empty string`);
-        if (typeof sb.caught !== "boolean")
-          problems.push(`${at}: seeded_break.caught: must be true or false`);
-        if (!(typeof sb.commit === "string" && SHA.test(sb.commit)))
-          problems.push(`${at}: seeded_break.commit: must be a full commit id`);
-      } else problems.push(`${at}: seeded_break: expected a mapping`);
-    }
-  }
-  return problems;
+  return [
+    ...outsideModelProblems(data.outside_model),
+    ...data.checks.flatMap((entry, i) =>
+      entryProblems(entry, ids).map((problem) => `checks[${i}]: ${problem}`),
+    ),
+  ].map((problem) => `sync.yaml: ${problem}`);
 };
 
 const readGuarded = (path, label, fail) => {
@@ -225,100 +242,168 @@ const readGuarded = (path, label, fail) => {
   return state.ok ? readFileSync(path, "utf8") : null;
 };
 
-const checkSkill = (projectDir, dir, ctx, report) => {
-  const name = basename(dir);
-  const fail = (msg) => report("FAIL", name, msg);
-  const warn = (msg) => report("WARN", name, msg);
-  if (kind(dir) !== "dir")
-    return fail("folder: is a symlink or not a folder; the check reads only real folders");
-  const body = readGuarded(join(dir, "SKILL.md"), "SKILL.md", fail);
-  if (body === null) fail("SKILL.md: missing");
-  else if (body !== undefined) {
-    const fm = frontmatter(body);
-    if (fm) {
-      if (fm.name !== name) fail(`frontmatter: name must be ${q(name)}, the folder's name`);
-      if (!text(fm.description)) fail("frontmatter: description: missing");
-    } else fail("frontmatter: missing; SKILL.md must open with a --- block");
-    if (!name.startsWith("formal-"))
-      fail("folder: a formal-area skill's folder is named formal-<area>");
-  }
-  const hasBody = typeof body === "string";
-  const found = hasBody ? sections(body) : new Map();
-  if (hasBody) {
-    for (const s of SECTIONS) if (!found.has(s)) fail(`section: ## ${s} missing`);
-    const order = [...found.keys()].filter((s) => SECTIONS.includes(s));
-    const expected = SECTIONS.filter((s) => found.has(s));
-    if (order.join("\n") !== expected.join("\n"))
-      fail(
-        `section: out of order; the contract's order is ${expected.map((s) => `## ${s}`).join(", ")}`,
-      );
-  }
+const checkBody = (name, body, fail) => {
+  const fm = frontmatter(body);
+  if (fm) {
+    if (fm.name !== name) fail(`frontmatter: name must be ${q(name)}, the folder's name`);
+    if (!text(fm.description)) fail("frontmatter: description: missing");
+  } else fail("frontmatter: missing; SKILL.md must open with a --- block");
+  if (!name.startsWith("formal-"))
+    fail("folder: a formal-area skill's folder is named formal-<area>");
+  const found = sections(body);
+  for (const s of SECTIONS) if (!found.has(s)) fail(`section: ## ${s} missing`);
+  const order = [...found.keys()].filter((s) => SECTIONS.includes(s));
+  const expected = SECTIONS.filter((s) => found.has(s));
+  if (order.join("\n") !== expected.join("\n"))
+    fail(
+      `section: out of order; the contract's order is ${expected.map((s) => `## ${s}`).join(", ")}`,
+    );
+  return found;
+};
+
+const readSync = (dir, fail) => {
   const raw = readGuarded(join(dir, "sync.yaml"), "sync.yaml", fail);
-  if (raw === undefined) return;
-  if (raw === null) return fail("sync.yaml: missing");
+  if (raw === undefined) return null;
+  if (raw === null) {
+    fail("sync.yaml: missing");
+    return null;
+  }
   let data;
   try {
     data = parse(raw);
   } catch (error) {
-    return fail(`sync.yaml: not valid: line ${error.line ?? "?"}: ${error.message}`);
+    fail(`sync.yaml: not valid: line ${error.line ?? "?"}: ${error.message}`);
+    return null;
   }
   const problems = syncProblems(data);
   for (const p of problems) fail(p);
-  if (problems.length) return;
-  const run = found.get("Run") ?? "";
+  return problems.length ? null : data;
+};
+
+const ancestry = (projectDir) => {
   const known = new Map();
   const exists = (commit) => {
     if (!known.has(commit))
       known.set(commit, git(projectDir, ["cat-file", "-e", `${commit}^{commit}`]).ok);
     return known.get(commit);
   };
-  const isAncestor = (commit, ref) =>
+  return (commit, ref) =>
     exists(commit) && git(projectDir, ["merge-base", "--is-ancestor", commit, ref]).ok;
+};
+
+const checkDefaultBranch = (entry, ctx, isAncestor, fail) => {
+  for (const [label, commit] of [
+    ["sync commit", entry.commit],
+    ["seeded-break commit", entry.seeded_break.commit],
+  ])
+    if (!isAncestor(commit, ctx.defaultRef))
+      fail(
+        `${label} ${commit} is not on the default branch ${q(ctx.defaultLabel)}; a squash or rebase merge will discard it`,
+      );
+};
+
+const checkDrift = (projectDir, entry, tests, onStale, { fail, warn }) => {
+  const diff = git(projectDir, [
+    "diff",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--name-only",
+    "-z",
+    entry.commit,
+    "HEAD",
+  ]);
+  if (!diff.ok) {
+    fail(
+      `git could not compare sync commit ${entry.commit} with HEAD, so a change to covered code cannot be ruled out; fetch the repository's full history`,
+    );
+    return;
+  }
+  const stale = lines(diff.out)
+    .filter((f) => tests.some((t) => t(f)))
+    .sort();
+  if (stale.length === 0) return;
+  const report = (entry.on_stale ?? onStale) === "fail" ? fail : warn;
+  report(
+    `covered code changed since sync commit ${entry.commit.slice(0, 12)}: ${stale.map(q).join(", ")}; run /formal-verification:specify refresh`,
+  );
+};
+
+const checkEntry = (projectDir, entry, run, ctx, { isAncestor, fail, warn }) => {
+  if (run !== null && !givesCommand(run, entry.command))
+    fail("no run command: ## Run does not give its command on a line of its own");
+  const ancestor = isAncestor(entry.commit, "HEAD");
+  if (!ancestor) fail(`sync commit ${entry.commit} is not an ancestor of HEAD`);
+  if (ctx.defaultRef) checkDefaultBranch(entry, ctx, isAncestor, fail);
+  const tests = entry.covers.map(matcher);
+  for (const [i, pattern] of entry.covers.entries())
+    if (!ctx.headFiles.some(tests[i])) fail(`covered path ${q(pattern)} is missing at HEAD`);
+  if (ancestor) checkDrift(projectDir, entry, tests, ctx.onStale, { fail, warn });
+};
+
+const checkSkill = (projectDir, dir, ctx, report) => {
+  const name = basename(dir);
+  const fail = (msg) => report("FAIL", name, msg);
+  if (kind(dir) !== "dir") {
+    fail("folder: is a symlink or not a folder; the check reads only real folders");
+    return;
+  }
+  const body = readGuarded(join(dir, "SKILL.md"), "SKILL.md", fail);
+  if (body === null) fail("SKILL.md: missing");
+  const run = typeof body === "string" ? (checkBody(name, body, fail).get("Run") ?? "") : null;
+  const data = readSync(dir, fail);
+  if (!data) return;
+  const isAncestor = ancestry(projectDir);
   for (const entry of data.checks) {
     const at = `check ${q(entry.id)}`;
-    if (hasBody && !givesCommand(run, entry.command))
-      fail(`${at}: no run command: ## Run does not give its command on a line of its own`);
-    const ancestor = isAncestor(entry.commit, "HEAD");
-    if (!ancestor) fail(`${at}: sync commit ${entry.commit} is not an ancestor of HEAD`);
-    if (ctx.defaultRef)
-      for (const [label, commit] of [
-        ["sync commit", entry.commit],
-        ["seeded-break commit", entry.seeded_break.commit],
-      ]) {
-        if (!isAncestor(commit, ctx.defaultRef))
-          fail(
-            `${at}: ${label} ${commit} is not on the default branch ${q(ctx.defaultLabel)}; a squash or rebase merge will discard it`,
-          );
-      }
-    const tests = entry.covers.map(matcher);
-    for (const [i, pattern] of entry.covers.entries())
-      if (!ctx.headFiles.some(tests[i]))
-        fail(`${at}: covered path ${q(pattern)} is missing at HEAD`);
-    if (!ancestor) continue;
-    const diff = git(projectDir, [
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--no-renames",
-      "--name-only",
-      "-z",
-      entry.commit,
-      "HEAD",
-    ]);
-    if (!diff.ok) {
-      fail(
-        `${at}: git could not compare sync commit ${entry.commit} with HEAD, so a change to covered code cannot be ruled out; fetch the repository's full history`,
-      );
-      continue;
-    }
-    const stale = lines(diff.out)
-      .filter((f) => tests.some((t) => t(f)))
-      .sort();
-    if (stale.length === 0) continue;
-    const mode = entry.on_stale ?? ctx.onStale;
-    const msg = `${at}: covered code changed since sync commit ${entry.commit.slice(0, 12)}: ${stale.map(q).join(", ")}; run /formal-verification:specify refresh`;
-    (mode === "fail" ? fail : warn)(msg);
+    checkEntry(projectDir, entry, run, ctx, {
+      isAncestor,
+      fail: (msg) => fail(`${at}: ${msg}`),
+      warn: (msg) => report("WARN", name, `${at}: ${msg}`),
+    });
   }
+};
+
+const defaultCommit = (projectDir, ref, report) => {
+  if (ref === undefined) return null;
+  const resolved =
+    !ref.startsWith("-") &&
+    git(projectDir, ["rev-parse", "--verify", "-q", "--end-of-options", `${ref}^{commit}`]);
+  if (resolved && resolved.ok) return resolved.out.trim();
+  report(
+    "WARN",
+    "default-ref",
+    `${q(ref)} does not resolve to a commit here; the default-branch check is skipped`,
+  );
+  return null;
+};
+
+const isOutside = (path, projectDir) => {
+  let at = path;
+  while (kind(at) === null && dirname(at) !== at) at = dirname(at);
+  return escapes(at, projectDir);
+};
+
+const skillFolders = (projectDir, skillsDir, targets, report) => {
+  const entries = ["dir", "link"].includes(kind(skillsDir)) ? readdirSync(skillsDir).sort() : [];
+  const dirs = [];
+  for (const t of targets) {
+    const d = resolvePath(projectDir, t);
+    if (isOutside(d, projectDir)) report("FAIL", t, "is outside the repository");
+    else dirs.push(d);
+  }
+  for (const e of entries) {
+    const d = join(skillsDir, e);
+    if (e.startsWith("formal-") || kind(d) !== "dir") continue;
+    if (kind(join(d, "sync.yaml")) !== null || kind(join(d, "model")) === "dir")
+      report(
+        "WARN",
+        e,
+        "verification skill outside the contract: it holds a sync.yaml or model/ but is not named formal-<area>",
+      );
+  }
+  if (targets.length > 0) return dirs;
+  return entries.filter((e) => e.startsWith("formal-")).map((e) => join(skillsDir, e));
 };
 
 export const check = (
@@ -337,56 +422,14 @@ export const check = (
   const ctx = {
     onStale: settings.values.check.on_stale,
     headFiles: [],
-    defaultRef: null,
+    defaultRef: defaultCommit(projectDir, defaultRef, report),
     defaultLabel: defaultRef,
   };
-  if (defaultRef !== undefined) {
-    const resolved =
-      !defaultRef.startsWith("-") &&
-      git(projectDir, [
-        "rev-parse",
-        "--verify",
-        "-q",
-        "--end-of-options",
-        `${defaultRef}^{commit}`,
-      ]);
-    if (resolved && resolved.ok) ctx.defaultRef = resolved.out.trim();
-    else
-      report(
-        "WARN",
-        "default-ref",
-        `${q(defaultRef)} does not resolve to a commit here; the default-branch check is skipped`,
-      );
-  }
-  const outside = (p) => {
-    let at = p;
-    while (kind(at) === null && dirname(at) !== at) at = dirname(at);
-    return escapes(at, projectDir);
-  };
   let dirs = [];
-  let entries = [];
-  if (outside(skillsDir)) {
+  if (isOutside(skillsDir, projectDir)) {
     out.push(`FAIL settings: the skills folder ${q(skillsRel)} is outside the repository`);
   } else {
-    entries =
-      kind(skillsDir) === "dir" || kind(skillsDir) === "link" ? readdirSync(skillsDir).sort() : [];
-    for (const t of targets) {
-      const d = resolvePath(projectDir, t);
-      if (outside(d)) report("FAIL", t, "is outside the repository");
-      else dirs.push(d);
-    }
-    if (targets.length === 0)
-      dirs = entries.filter((e) => e.startsWith("formal-")).map((e) => join(skillsDir, e));
-    for (const e of entries) {
-      const d = join(skillsDir, e);
-      if (e.startsWith("formal-") || kind(d) !== "dir") continue;
-      if (kind(join(d, "sync.yaml")) !== null || kind(join(d, "model")) === "dir")
-        report(
-          "WARN",
-          e,
-          "verification skill outside the contract: it holds a sync.yaml or model/ but is not named formal-<area>",
-        );
-    }
+    dirs = skillFolders(projectDir, skillsDir, targets, report);
     if (dirs.length)
       ctx.headFiles = lines(
         git(projectDir, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).out,

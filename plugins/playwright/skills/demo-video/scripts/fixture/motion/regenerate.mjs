@@ -51,4 +51,4 @@ function oneItemPerLine(document) {
 const files = shareRepeatedFrames(timeline);
 dropLocalDirectory(timeline);
 fs.writeFileSync(file, oneItemPerLine(timeline));
-console.log(`${timeline.frames.length} frames in ${files} files`);
+process.stdout.write(`${timeline.frames.length} frames in ${files} files\n`);

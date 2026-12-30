@@ -38,7 +38,7 @@ function parseArgs(argv) {
     else if (flag === "--home") opts.home = value();
     else if (flag === "--no-config") opts.config = false;
     else if (flag === "--path") opts.paths.push(value());
-    else if (flag === "--exclude-author") (authors ??= []).push(value());
+    else if (flag === "--exclude-author") authors = [...(authors ?? []), value()];
     else if (flag === "--all-authors") authors = [];
     else if (Object.hasOwn(NUMERIC_FLAGS, flag)) {
       const key = NUMERIC_FLAGS[flag];
@@ -151,7 +151,7 @@ function unquote(line) {
     if (body[i] !== "\\") {
       bytes.push(...Buffer.from(body[i], "utf8"));
     } else if (/^[0-7]{3}$/.test(body.slice(i + 1, i + 4))) {
-      bytes.push(parseInt(body.slice(i + 1, i + 4), 8));
+      bytes.push(Number.parseInt(body.slice(i + 1, i + 4), 8));
       i += 3;
     } else {
       bytes.push(ESCAPES[body[i + 1]] ?? body.charCodeAt(i + 1));

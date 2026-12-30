@@ -52,32 +52,34 @@ export function colonsBeforeHash(s: string) {
   return hits.reverse();
 }
 
+function blockComment(tla: string, start: number) {
+  const marks = /\(\*|\*\)|\n/g;
+  marks.lastIndex = start;
+  let depth = 0;
+  let text = " ";
+  for (let m = marks.exec(tla); m; m = marks.exec(tla)) {
+    if (m[0] === "\n") text += "\n";
+    else depth += m[0] === "(*" ? 1 : -1;
+    if (!depth) return { text, end: marks.lastIndex };
+  }
+  return { text, end: tla.length };
+}
+
 export function stripComments(text: string) {
   const tla = text.slice(Math.max(0, text.search(/-{4,}[ \t]*MODULE\b/)));
+  const special = /"(?:\\.|[^"\\\n])*"?|\(\*|\\\*[^\n]*/g;
   let out = "";
-  let depth = 0;
-  const literal = /"(?:\\.|[^"\\\n])*"?/y;
-  for (let i = 0; i < tla.length; i++) {
-    if (!depth && tla[i] === '"') {
-      literal.lastIndex = i;
-      const text = literal.exec(tla)![0];
-      out += text;
-      i += text.length - 1;
-    } else if (tla.startsWith("(*", i)) {
-      if (!depth) out += " ";
-      depth++;
-      i++;
-    } else if (depth && tla.startsWith("*)", i)) {
-      depth--;
-      i++;
-    } else if (!depth && tla.startsWith("\\*", i)) {
-      const end = tla.indexOf("\n", i);
-      if (end === -1) break;
-      i = end - 1;
-    } else if (!depth) out += tla[i];
-    else if (tla[i] === "\n") out += "\n";
+  let from = 0;
+  for (let m = special.exec(tla); m; m = special.exec(tla)) {
+    out += tla.slice(from, m.index);
+    if (m[0] === "(*") {
+      const comment = blockComment(tla, m.index);
+      out += comment.text;
+      special.lastIndex = comment.end;
+    } else if (m[0].startsWith('"')) out += m[0];
+    from = special.lastIndex;
   }
-  return out;
+  return out + tla.slice(from);
 }
 
 export function moduleName(tla: string) {

@@ -5,15 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const here = fileURLToPath(new URL(".", import.meta.url));
 const require = createRequire(import.meta.url);
 const ci = process.env.CI === "true";
 const skip = (why) => {
   if (ci) {
-    console.log(`FAIL: ${why}`);
+    print(`FAIL: ${why}`);
     process.exit(1);
   }
-  console.log(`SKIP: ${why}`);
+  print(`SKIP: ${why}`);
   process.exit(0);
 };
 
@@ -44,7 +46,7 @@ const built = spawnSync(
 );
 if (built.status !== 0) {
   rmSync(work, { recursive: true, force: true });
-  console.log(`FAIL: the fixture did not build: ${built.stderr}`);
+  print(`FAIL: the fixture did not build: ${built.stderr}`);
   process.exit(1);
 }
 const url = pathToFileURL(built.stdout.trim()).href;
@@ -68,7 +70,7 @@ try {
 
 let failed = 0;
 const check = (name, pass, detail) => {
-  console.log(
+  print(
     `${pass ? "PASS" : "FAIL"}: ${name}${pass || detail === undefined ? "" : `  [${JSON.stringify(detail)}]`}`,
   );
   if (!pass) failed += 1;
@@ -128,9 +130,7 @@ try {
       await svgs("c-s1"),
     );
   } else {
-    console.log(
-      "SKIP: the Mermaid CDN script did not load, so the drawn-diagram check did not run",
-    );
+    print("SKIP: the Mermaid CDN script did not load, so the drawn-diagram check did not run");
   }
 
   await page.click('[data-step="1"] >> nth=0');

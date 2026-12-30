@@ -5,12 +5,16 @@ import {
   type Chart,
   type CheckResult,
   DEFAULT_BOUNDS,
+  type Graph,
   hasSection,
   list,
   must,
+  type Property,
+  type Rule,
   ruleKey,
   type Spec,
   type Story,
+  type Verdict,
 } from "../ir.ts";
 
 const stepsOf = (story: Story) => {
@@ -57,46 +61,59 @@ const pathBlock = (path: { step?: string; state: string }[], full: string) => {
   return fence(lines.join("\n"));
 };
 
-export function report(
-  {
-    spec,
-    graph,
-    paths,
-    rules,
-    properties,
-    stop,
-    drawing,
-    states,
-    bounds = DEFAULT_BOUNDS,
-  }: Omit<CheckResult, "spec" | "exit" | "messages"> & { spec: Spec },
-  found: Bug[],
-  chart: Chart | undefined,
-  stories: Map<Bug, Story>,
-) {
-  const { chartStates: CHART_STATES, rerunStates: RERUN_STATES } = bounds;
+type Reported = Omit<CheckResult, "spec" | "exit" | "messages"> & { spec: Spec };
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+const chartSize = (chart: Chart | undefined) => {
   let size = 0;
   let arrows = 0;
   for (const r of chart?.regions ?? []) {
     size += r.states.length;
     arrows += r.steps.length;
   }
+  return `${size} states and ${arrows} arrows`;
+};
+
+const outsideOf = ({ states, steps }: Graph) => {
   let past = 0;
-  let pastSteps = 0;
   let excluded = 0;
-  for (const s of graph.states.values()) {
+  for (const s of states.values()) {
     if (s.excluded) excluded++;
     else if (s.past) past++;
   }
-  for (const t of graph.steps) if (must(graph.states, t.to).past) pastSteps++;
+  const pastSteps = steps.filter((t) => must(states, t.to).past).length;
+  return { past, excluded, pastSteps };
+};
+
+type Outside = ReturnType<typeof outsideOf>;
+
+const overBudget = ({ states, bounds = DEFAULT_BOUNDS }: Reported, chart: Chart | undefined) => {
+  const known = states.complete && !states.cut && states.distinct > bounds.chartStates;
+  const reached = known
+    ? `${states.distinct.toLocaleString("en-US")} states, more than`
+    : "more states than";
+  const drawn = chart
+    ? `the chart draws only the bug paths: ${chartSize(chart)}`
+    : "the command wrote no chart.mmd";
+  return `TLC reached ${reached} the chart budget of ${bounds.chartStates}, so ${drawn}.`;
+};
+
+const reachLine = (result: Reported, chart: Chart | undefined, outside: Outside) => {
+  if (result.paths) return overBudget(result, chart);
+  const { states, steps } = result.graph;
+  const { past, excluded, pastSteps } = outside;
+  return `TLC reached ${states.size - past - excluded} states and ${steps.length - pastSteps} steps. The chart draws ${chartSize(chart)}.`;
+};
+
+const runLines = (
+  { graph, paths, drawing, states }: Reported,
+  chart: Chart | undefined,
+  { past, excluded }: Outside,
+) => {
+  const out: string[] = [];
   const includes = (n: number) =>
-    chart ? `, and the chart includes ${n === 1 ? "it" : "them"}` : "";
-  const out = [
-    `# ${spec.module}`,
-    "",
-    paths
-      ? `TLC reached ${states.complete && !states.cut && states.distinct > CHART_STATES ? `${states.distinct.toLocaleString("en-US")} states, more than` : "more states than"} the chart budget of ${CHART_STATES}, so ${chart ? `the chart draws only the bug paths: ${size} states and ${arrows} arrows` : "the command wrote no chart.mmd"}.`
-      : `TLC reached ${graph.states.size - past - excluded} states and ${graph.steps.length - pastSteps} steps. The chart draws ${size} states and ${arrows} arrows.`,
-  ];
+    chart ? `, and the chart includes ${plural(n, "it", "them")}` : "";
   if (drawing)
     out.push(
       `TLC stopped the drawing run with exit ${drawing.status}, so the chart draws only the states that it reached before it stopped.`,
@@ -109,100 +126,148 @@ export function report(
     );
   if (past)
     out.push(
-      `${past === 1 ? "1 state outside the constraints ends" : `${past} states outside the constraints each end`} a rule's path${includes(past)}. TLC checks the rules in a state outside the constraints, but it does not explore past it.`,
+      `${plural(past, "1 state outside the constraints ends", `${past} states outside the constraints each end`)} a rule's path${includes(past)}. TLC checks the rules in a state outside the constraints, but it does not explore past it.`,
     );
   if (excluded)
     out.push(
-      `${excluded === 1 ? "1 step that the constraints exclude ends" : `${excluded} steps that the constraints exclude each end`} a rule's path${includes(excluded)}. TLC checks the rules after such a step, but it does not take the step.`,
+      `${plural(excluded, "1 step that the constraints exclude ends", `${excluded} steps that the constraints exclude each end`)} a rule's path${includes(excluded)}. TLC checks the rules after such a step, but it does not take the step.`,
     );
-  if (chart?.inside)
-    out.push(`The chart does not draw ${chart.inside} steps that stay in one chart state.`);
-  if (chart?.quiet)
-    out.push(`The view hides ${chart.quiet} steps, so the chart does not draw them.`);
-  for (const { rule, outcome } of rules)
-    if (
-      !paths &&
-      rule.kind === "deadlock" &&
-      outcome === "broken" &&
-      (drawing || hasSection(spec, "CONSTRAINT", "ACTION_CONSTRAINT"))
-    )
-      out.push(
-        drawing
-          ? "The chart marks only the deadlock that TLC reports, because the drawing run stopped before it reached every state."
-          : "The chart marks only the deadlock that TLC reports. Under a CONSTRAINT or an ACTION_CONSTRAINT, a state with no step in the chart can still have steps that the constraints leave out, and TLC does not count it as a deadlock.",
-      );
-  if (chart?.lie)
-    out.push(`${capLine(chart.lie)} So the chart draws parent states in place of regions.`);
-  for (const note of chart?.notes ?? []) out.push(capLine(note));
-  const merged: string[] = [];
-  for (const k of ["VIEW", "SYMMETRY"]) if (hasSection(spec, k)) merged.push(k);
-  if (chart && merged.length)
+  return out;
+};
+
+const deadlockLines = ({ spec, paths, rules, drawing }: Reported) => {
+  if (paths || !(drawing || hasSection(spec, "CONSTRAINT", "ACTION_CONSTRAINT"))) return [];
+  return rules
+    .filter(({ rule, outcome }) => rule.kind === "deadlock" && outcome === "broken")
+    .map(() =>
+      drawing
+        ? "The chart marks only the deadlock that TLC reports, because the drawing run stopped before it reached every state."
+        : "The chart marks only the deadlock that TLC reports. Under a CONSTRAINT or an ACTION_CONSTRAINT, a state with no step in the chart can still have steps that the constraints leave out, and TLC does not count it as a deadlock.",
+    );
+};
+
+const hiddenLines = ({ inside, quiet }: Chart) => {
+  const out: string[] = [];
+  if (inside) out.push(`The chart does not draw ${inside} steps that stay in one chart state.`);
+  if (quiet) out.push(`The view hides ${quiet} steps, so the chart does not draw them.`);
+  return out;
+};
+
+const chartLines = ({ lie, notes }: Chart, spec: Spec) => {
+  const out: string[] = [];
+  if (lie) out.push(`${capLine(lie)} So the chart draws parent states in place of regions.`);
+  for (const note of notes) out.push(capLine(note));
+  const merged = ["VIEW", "SYMMETRY"].filter((k) => hasSection(spec, k));
+  if (merged.length)
     out.push(
       `With ${list(merged)}, TLC keeps one representative for each group of states that it counts as the same. An arrow can lead to the representative rather than to the state that the step reaches.`,
     );
-  const viewed = hasSection(spec, "VIEW");
-  const viewWarning = (rule: { kind: string }) =>
-    viewed && rule.kind === "property" ? [VIEW_BREAK] : [];
-  for (const bug of found) {
-    const steps = `${bug.path.length} step${bug.path.length === 1 ? "" : "s"}`;
-    out.push("", `## ${bug.rule.name} breaks`, ...viewWarning(bug.rule));
-    out.push(
-      bug.rule.kind === "property"
-        ? `TLC's counterexample is in tlc-${bug.rule.name}.out. It has ${steps}:`
-        : `The shortest path has ${steps}:`,
-    );
-    const path = stepsOf(must(stories, bug));
-    out.push(pathBlock(path, `tlc-${bug.rule.name}.out`));
-    if (bug.loop !== undefined) out.push(forever(path.slice(bug.loop), bug.stutters));
-  }
-  const drawn = new Set<string>();
-  for (const b of found) drawn.add(ruleKey(b.rule));
-  const holds: string[] = [];
-  const unchecked: string[] = [];
-  const caveated = new Map<string, string[]>();
-  for (const v of [...rules, ...properties]) {
-    const { rule, outcome, messages } = v;
-    const why: string[] = [];
-    if (viewed && rule.kind === "property") why.push("VIEW");
-    if ("symmetry" in v && v.symmetry) why.push("SYMMETRY");
-    const key = list(why);
-    if (outcome === "holds" && key) append(caveated, key, rule.name);
-    else if (outcome === "holds") holds.push(rule.name);
-    else if (outcome === "not checked") unchecked.push(rule.name);
-    else if (messages && !drawn.has(ruleKey(rule)))
+  return out;
+};
+
+const viewWarning = (spec: Spec, rule: Rule) =>
+  hasSection(spec, "VIEW") && rule.kind === "property" ? [VIEW_BREAK] : [];
+
+const bugLines = (bug: Bug, spec: Spec, story: Story) => {
+  const { rule, loop, stutters } = bug;
+  const steps = `${bug.path.length} ${plural(bug.path.length, "step", "steps")}`;
+  const path = stepsOf(story);
+  const out = [
+    "",
+    `## ${rule.name} breaks`,
+    ...viewWarning(spec, rule),
+    rule.kind === "property"
+      ? `TLC's counterexample is in tlc-${rule.name}.out. It has ${steps}:`
+      : `The shortest path has ${steps}:`,
+    pathBlock(path, `tlc-${rule.name}.out`),
+  ];
+  if (loop !== undefined) out.push(forever(path.slice(loop), stutters));
+  return out;
+};
+
+const caveatOf = (v: Verdict | Property, spec: Spec) => {
+  const why: string[] = [];
+  if (hasSection(spec, "VIEW") && v.rule.kind === "property") why.push("VIEW");
+  if ("symmetry" in v && v.symmetry) why.push("SYMMETRY");
+  return list(why);
+};
+
+const holdingLines = ({ spec, rules, properties }: Reported) => {
+  const byCaveat = new Map<string, string[]>([["", []]]);
+  for (const v of [...rules, ...properties])
+    if (v.outcome === "holds") append(byCaveat, caveatOf(v, spec), v.rule.name);
+  const out: string[] = [];
+  for (const [why, names] of byCaveat) {
+    if (why)
       out.push(
         "",
-        `## ${rule.name} breaks`,
-        ...viewWarning(rule),
-        `TLC found a counterexample. It is in tlc-${rule.name}.out.`,
+        `## Rules checked under ${why}`,
+        names.join(", "),
+        `TLC found no violation, but ${MISSES[why]}`,
       );
+    else if (names.length) out.push("", "## Rules that hold", names.join(", "));
   }
-  if (holds.length) out.push("", "## Rules that hold", holds.join(", "));
-  for (const [why, names] of caveated)
-    out.push(
+  return out;
+};
+
+const tracedLines = ({ spec, rules, properties }: Reported, found: Bug[]) => {
+  const drawn = new Set(found.map((b) => ruleKey(b.rule)));
+  return [...rules, ...properties]
+    .filter((v) => v.outcome === "broken" && v.messages && !drawn.has(ruleKey(v.rule)))
+    .flatMap(({ rule }) => [
       "",
-      `## Rules checked under ${why}`,
-      names.join(", "),
-      `TLC found no violation, but ${MISSES[why]}`,
-    );
-  if (unchecked.length) out.push("", "## Rules not checked", unchecked.join(", "));
+      `## ${rule.name} breaks`,
+      ...viewWarning(spec, rule),
+      `TLC found a counterexample. It is in tlc-${rule.name}.out.`,
+    ]);
+};
+
+const uncheckedLines = ({ rules, properties, states, stop, bounds = DEFAULT_BOUNDS }: Reported) => {
+  const out: string[] = [];
+  const unchecked = [...rules, ...properties].filter((v) => v.outcome === "not checked");
+  const these = plural(unchecked.length, "this rule", "these rules");
+  if (unchecked.length)
+    out.push("", "## Rules not checked", unchecked.map((v) => v.rule.name).join(", "));
   if (unchecked.length && states.cut)
     out.push(
-      `After the first break, each TLC run stops at ${RERUN_STATES.toLocaleString("en-US")} distinct states. A run reached that bound before it checked ${unchecked.length === 1 ? "this rule" : "these rules"} in every state.`,
+      `After the first break, each TLC run stops at ${bounds.rerunStates.toLocaleString("en-US")} distinct states. A run reached that bound before it checked ${these} in every state.`,
     );
-  if (stop)
-    out.push(
-      ...(unchecked.length
-        ? [
-            `TLC stopped with exit ${stop.status} before it checked ${unchecked.length === 1 ? "this rule" : "these rules"}:`,
-          ]
-        : ["", "## TLC stopped", `TLC stopped with exit ${stop.status}:`]),
-      fence(stop.message),
-    );
-  for (const p of properties)
-    if (p.outcome === "holds" && p.initialOnly)
-      out.push(
+  if (!stop) return out;
+  if (unchecked.length)
+    out.push(`TLC stopped with exit ${stop.status} before it checked ${these}:`);
+  else out.push("", "## TLC stopped", `TLC stopped with exit ${stop.status}:`);
+  out.push(fence(stop.message));
+  return out;
+};
+
+const initialOnlyLines = (properties: Property[]) =>
+  properties
+    .filter((p) => p.outcome === "holds" && p.initialOnly)
+    .map(
+      (p) =>
         `TLC checked ${p.rule.name} only in the initial states, because it has no [], <>, or ~>. List it as an INVARIANT to check every state.`,
-      );
-  return out.join("\n");
+    );
+
+export function report(
+  result: Reported,
+  found: Bug[],
+  chart: Chart | undefined,
+  stories: Map<Bug, Story>,
+) {
+  const { spec, graph, properties } = result;
+  const outside = outsideOf(graph);
+  return [
+    `# ${spec.module}`,
+    "",
+    reachLine(result, chart, outside),
+    ...runLines(result, chart, outside),
+    ...(chart ? hiddenLines(chart) : []),
+    ...deadlockLines(result),
+    ...(chart ? chartLines(chart, spec) : []),
+    ...found.flatMap((bug) => bugLines(bug, spec, must(stories, bug))),
+    ...tracedLines(result, found),
+    ...holdingLines(result),
+    ...uncheckedLines(result),
+    ...initialOnlyLines(properties),
+  ].join("\n");
 }

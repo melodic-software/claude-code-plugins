@@ -142,14 +142,13 @@ for (const { name, values: set } of readLayers(cascade).layers) {
     }
   }
 }
-console.log(
-  JSON.stringify({
-    values,
-    provenance,
-    layers,
-    legacy,
-    home,
-    ...(error && { home_error: error }),
-    ...(skipped && { home_skipped: skipped }),
-  }),
-);
+const report = {
+  values,
+  provenance,
+  layers,
+  legacy,
+  home,
+  ...(error && { home_error: error }),
+  ...(skipped && { home_skipped: skipped }),
+};
+process.stdout.write(`${JSON.stringify(report)}\n`);

@@ -989,13 +989,13 @@ function doctor(opts) {
   const target = installDir(base);
   const lines = [`install base: ${base} (${rule})`, `install dir: ${target}`];
   let status = 0;
-  if (!hasEngine(target)) {
-    lines.push('engine: not installed; launch installs it on first use');
-  } else {
+  if (hasEngine(target)) {
     const probe = loadProbe(target);
     lines.push(`engine: ${probe.ok ? 'loads' : `BROKEN (${probe.why}); repair: ${repairLine(target)}`}`);
     lines.push(`signatures: ${existsSync(join(target, SIGNED)) ? 'verified at install' : 'not yet verified; launch verifies them'}`);
     if (!probe.ok) status = 4;
+  } else {
+    lines.push('engine: not installed; launch installs it on first use');
   }
   const unverified = 'capture proceeds, and a glyph missing from the installed fonts draws as a box';
   const probe = fontProbe();
@@ -1392,7 +1392,7 @@ const VERBS = {
 
 const ARITY = { 'wait-for': 1, type: 1, screenshot: 1, record: 2, log: 1, plugins: Number.POSITIVE_INFINITY };
 
-async function main(argv) {
+async function main(argv, { print = (line) => process.stdout.write(`${line}\n`) } = {}) {
   let parsed;
   try {
     parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, tokens: true });
@@ -1403,7 +1403,7 @@ async function main(argv) {
   const unknown = new UsageError(`verbs: ${Object.keys(HELP).join(', ')}; node driver.mjs --help says what each does`);
   if (parsed.values.help) {
     if (verb !== undefined && !Object.hasOwn(HELP, verb)) throw unknown;
-    console.log(helpText(verb));
+    print(helpText(verb));
     return 0;
   }
   const run = Object.hasOwn(VERBS, verb) ? VERBS[verb] : undefined;
@@ -1420,15 +1420,15 @@ async function main(argv) {
     const req = brokerRequest(verb, parsed.tokens.filter((t) => t.name !== 'dry-run'), rest);
     if (!dryRun) return viaBroker(broker, req, { timeoutMs: brokerDeadline(verb, parsed.values) });
     await run(parsed.values, rest);
-    console.log(`dry run: would send ${JSON.stringify(req)} to the launch broker at ${broker}; sent nothing`);
+    print(`dry run: would send ${JSON.stringify(req)} to the launch broker at ${broker}; sent nothing`);
     return 0;
   }
   const out = await run(parsed.values, rest);
   if (out && typeof out === 'object') {
-    if (out.text) console.log(out.text);
+    if (out.text) print(out.text);
     return out.status;
   }
-  if (out !== undefined) console.log(out);
+  if (out !== undefined) print(out);
   return 0;
 }
 
