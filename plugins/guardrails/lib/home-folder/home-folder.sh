@@ -5,7 +5,7 @@ HOME_FOLDER_NO_GITLEAKS=3
 
 home_folder::may_hold() {
   case "$1" in
-    */home/* | *[Uu]sers[/\\]* | *\\wsl*) return 0 ;;
+    */home/* | *[Uu]sers[/\\]* | *[\\]wsl*) return 0 ;;
     *) return 1 ;;
   esac
 }

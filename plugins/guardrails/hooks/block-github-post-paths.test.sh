@@ -12,7 +12,7 @@ unset CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED CLAUDE_PROJECT_DIR 
   CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_BLOCKED_TERMS GUARDRAILS_PRIVATE_REPO_NAMES
 
 H="/ho""me"
-A="$H/alice/a"
+A="$H/jdoe/a"
 TOK="ghp_$(printf 'x%.0s' {1..36})"
 WD="$TEST_TMPDIR/wd"
 mkdir -p "$WD"
@@ -32,7 +32,7 @@ passes() {
 refused() {
   judge "$1"
   assert_exit "refused: $1" 2 "$RC"
-  assert_contains "refused: $1 -> says why" "$OUT" "${2:-path detected}"
+  assert_contains "refused: $1 -> says why" "$OUT" "${2:-home folder of one person}"
 }
 EDIT='gh pr edit 5 -R o/r --body-file b.md'
 heredoc() { printf "%s <<'E'\n%s\nE\n%s" "$1" "$2" "$3"; }
@@ -392,10 +392,10 @@ CASES
 refused "gh release create v1 --notes 'x $TOK'" "GitHub PAT"
 refused "gh pr close 5 --comment 'x $TOK'" "GitHub PAT"
 refused "gh release create v1 --notes-file - <<'E'"$'\n'"see $A"$'\nE'
-ps_win="C:/Us""ers/alice/log"
+ps_win="C:/Us""ers/jdoe/log"
 ps_out=$(jq -nc --arg c "gh release create v1 './x.zip\" \"--notes=$ps_win'" --arg d "$WD" '{tool_name:"PowerShell",cwd:$d,tool_input:{command:$c}}' | bash "$HOOK_DIR/block-github-post-content.sh" 2>&1) && ps_rc=0 || ps_rc=$?
 assert_exit "refused: PowerShell release asset with embedded path" 2 "$ps_rc"
-assert_contains "refused: PowerShell release asset -> says why" "$ps_out" "path detected"
+assert_contains "refused: PowerShell release asset -> says why" "$ps_out" "home folder of one person"
 while IFS= read -r c; do passes "${c//@/$A}"; done <<'CASES'
 gh release create v1 -R o/r --notes 'fixes a bug'
 gh release create v1 -R o/r --notes-file plain.md
