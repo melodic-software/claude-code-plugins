@@ -605,7 +605,6 @@ plugins/source-control/scripts/worktree-reap.test.sh 7
 plugins/source-control/scripts/worktree-reap-hold.test.sh 8
 plugins/source-control/scripts/worktree-reap-hold-release.test.sh 6
 plugins/source-control/scripts/worktree-reap-windows.test.sh 8
-plugins/source-control/scripts/worktree-reap-native.test.sh 1
 plugins/source-control/scripts/reap-project-plugin-records.test.sh 1
 plugins/source-control/scripts/resolve-version-bump-conflict.test.sh 1
 plugins/source-control/scripts/worktree-claim.test.sh 2
