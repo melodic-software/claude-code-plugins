@@ -11,11 +11,11 @@ import {
 import { autoDismissed, fromRest, liftsOf, pathLifters } from "./approving-reviews.mjs";
 import { diffCovers, needsDiff, sameNetChange } from "./compare.mjs";
 import {
-  decisionGaps,
   extractDecisionLinks,
   isDecisionCommentShape,
   namesPull,
   pickNewestDecision,
+  recordsDecision,
 } from "./cost-decision.mjs";
 import { refsNumbers } from "./issue-links.mjs";
 import { writeLine } from "./line-output.mjs";
@@ -86,7 +86,7 @@ const EVAL_OPS = Object.freeze({
       carryRefuses,
     }),
   "names-pull": ({ text, number }) => namesPull(text, number),
-  "decision-gaps": ({ body }) => decisionGaps(body),
+  "records-decision": ({ body }) => recordsDecision(body),
   "decision-links": ({ body, repo }) => extractDecisionLinks(body, repo),
   "decision-comment-shape": ({ comment, target, number, opened }) =>
     isDecisionCommentShape(comment, { target, number, opened: Date.parse(opened) }),

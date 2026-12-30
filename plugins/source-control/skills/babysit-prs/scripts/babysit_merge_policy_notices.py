@@ -29,8 +29,8 @@ def decision_gaps(body: Any) -> list[str]:
         text = HTML_COMMENT.sub("", str(body or ""))
         if not DECISION_ROW.search(text):
             gaps.append("row")
-    if _cli.merge_holds_eval("decision-gaps", {"body": body}):
-        gaps.append("quote")
+    if not _cli.merge_holds_eval("records-decision", {"body": body}):
+        gaps.append("record")
     return gaps
 
 

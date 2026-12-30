@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import * as holdsModule from "./merge-holds.mjs";
-import { CARRY_REFUSES, COMMENT_EDITED_QUERY, approvalCarry, ungatedSince, HOLD_PATH_CLASSES, HOLD_PATH_FLOOR, PULL_OPENED_QUERY, REVIEW_FLOOR, baseMergeCarry, baseMergesOnly, changeOf, mergedParents, costDecision, costHold, costNotices, decidedHead, decisionGaps, evidenceHold, fromRest, holds, laneChange, laneChangeIn, linkHold, main, passRefusalOf, pathHold, PIN_RE, pinHold, sameNetChange, unranHead, withPinEdit, diffFiles, needsDiff, DIFF, wholeCompare } from "./merge-holds.mjs";
+import { CARRY_REFUSES, COMMENT_EDITED_QUERY, approvalCarry, ungatedSince, HOLD_PATH_CLASSES, HOLD_PATH_FLOOR, PULL_OPENED_QUERY, REVIEW_FLOOR, baseMergeCarry, baseMergesOnly, changeOf, mergedParents, costDecision, costHold, costNotices, decidedHead, evidenceHold, fromRest, holds, laneChange, laneChangeIn, linkHold, main, passRefusalOf, pathHold, PIN_RE, pinHold, sameNetChange, unranHead, withPinEdit, diffFiles, needsDiff, DIFF, wholeCompare } from "./merge-holds.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
 import { chain, DIFF_TEXT, LISTED, modifiedAs, PAGE_TWO } from "./capped-compare.fixture.mjs";
 import { runWithLateNonBlockingStdin } from "./race-stdin.fixture.mjs";
@@ -47,19 +47,18 @@ const history = (sha, answer) => {
   return { ...answer, ...(sha === HEAD ? rangeOf(commitOf(OLD, MAIN), commitOf(HEAD, OLD, MAIN)) : rangeOf(commitOf(sha, MAIN))) };
 };
 
-const PROOF = '\n\nOwner, verbatim: "Approve it."';
 const comment = (changes = {}) => ({
   issue_url: "https://api.github.com/repos/owner/repo/issues/40",
   user: { login: "owner-person", id: 5, type: "User" },
   performed_via_github_app: null,
-  body: `**Decision recorded.** Cost: approve the larger runner for #99.${PROOF}`,
+  body: `**Decision recorded.** Cost: approve the larger runner for #99.`,
   node_id: "IC_7",
   created_at: "2026-10-22T12:00:00Z",
   ...changes,
 });
 
 const OWN_LINK = "https://github.com/owner/repo/pull/99#issuecomment-7";
-const ownRow = (changes = {}) => comment({ issue_url: "https://api.github.com/repos/owner/repo/issues/99", body: `**Decision recorded.** Cost: approve it.${PROOF}`, ...changes });
+const ownRow = (changes = {}) => comment({ issue_url: "https://api.github.com/repos/owner/repo/issues/99", body: `**Decision recorded.** Cost: approve it.`, ...changes });
 
 function worldActivityResponse(ctx, page) {
   const label = page === 1 ? "activity" : `activity ${page}`;
@@ -216,17 +215,17 @@ test("one on the pull request itself clears with no check against the pull reque
 
 test("one on the linked issue clears only when its text names the pull request", async () => {
   for (const text of ["for #99.", "(#99)", "#99", "see #99, then"]) {
-    assert.equal((await decide(undefined, { row: comment({ body: `**Decision recorded.** Cost: approve ${text}${PROOF}` }) })).link, LINK, text);
+    assert.equal((await decide(undefined, { row: comment({ body: `**Decision recorded.** Cost: approve ${text}` }) })).link, LINK, text);
   }
   for (const text of ["for another change.", "for #98.", "for #990.", "for owner/repo#99.", "for x#99.", "for pull 99.", "for &#99;", "for ##99."]) {
-    assert.equal((await decide(undefined, { row: comment({ body: `**Decision recorded.** Cost: approve ${text}${PROOF}` }) })).link, null, text);
+    assert.equal((await decide(undefined, { row: comment({ body: `**Decision recorded.** Cost: approve ${text}` }) })).link, null, text);
   }
 });
 
 test("with no closing issue, one on the issue the Refs line names counts the same way", async () => {
   const refs = `Refs: #40\n\nCost decision: ${LINK}\n`;
   assert.equal((await decide(refs, { closing: [] })).link, LINK);
-  const unnamed = comment({ body: `**Decision recorded.** Cost: approve the larger runner.${PROOF}` });
+  const unnamed = comment({ body: `**Decision recorded.** Cost: approve the larger runner.` });
   assert.equal((await decide(refs, { closing: [], row: unnamed })).link, null);
   for (const body of [`Refs: #41\n\n${LINK}`, `Refs: #40\nRefs: #41\n\n${LINK}`, `Refs: #40, #41\n\n${LINK}`, `\`\`\`\nRefs: #40\n\`\`\`\n\n${LINK}`, `<!-- Refs: #40 -->\n\n${LINK}`]) {
     assert.equal((await decide(body, { closing: [] })).link, null, body);
@@ -272,10 +271,10 @@ test("each failing condition of the gate's rule clears nothing", async () => {
     edited: { node: { lastEditedAt: "2026-10-22T13:00:00Z" } },
     "a null node": { node: null },
     "no lastEditedAt key": { node: {} },
-    "no decision line": { row: comment({ body: `Cost: approve it for #99.${PROOF}` }) },
-    "a quoted decision": { row: comment({ body: `> **Decision recorded.** Cost: approve it for #99.${PROOF}` }) },
-    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2 for #99.${PROOF}` }) },
-    "a cost marker on the next line": { row: comment({ body: `**Decision recorded.**\nCost: approve it for #99.${PROOF}` }) },
+    "no decision line": { row: comment({ body: `Cost: approve it for #99.` }) },
+    "a quoted decision": { row: comment({ body: `> **Decision recorded.** Cost: approve it for #99.` }) },
+    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2 for #99.` }) },
+    "a cost marker on the next line": { row: comment({ body: `**Decision recorded.**\nCost: approve it for #99.` }) },
     "a decision older than the pull request": { row: comment({ created_at: "2026-10-21T09:00:00Z" }) },
     "a decision at the pull request's creation": { row: comment({ created_at: PR_CREATED }) },
     "no comment time": { row: comment({ created_at: null }) },
@@ -290,61 +289,24 @@ test("each failing condition of the gate's rule clears nothing", async () => {
 });
 
 test("a decision line after leading blank lines still counts", async () => {
-  assert.equal((await decide(undefined, { row: comment({ body: `\n  **Decision recorded.**\tCost: yes for #99${PROOF}` }) })).link, LINK);
+  assert.equal((await decide(undefined, { row: comment({ body: `\n  **Decision recorded.**\tCost: yes for #99` }) })).link, LINK);
 });
 
-test("a cost decision clears only with a verbatim owner quote, and says when it lacks one", async () => {
-  const lacks = async (body) => {
-    const missing = [];
-    const { github } = world({ row: comment({ body }) });
-    const link = await costDecision(github, REPO, 99, `Closes #40\n\n${LINK}`, HUMANS, HEAD, github, missing);
-    return { link, missing };
-  };
-  const line = "**Decision recorded.** Cost: approve it for #99.";
-  const quote = 'Owner, verbatim: "Approve it."';
-  assert.deepEqual(await lacks(`${line}\n${quote}`), { link: LINK, missing: [] });
-  for (const text of ['Owner\'s answer, verbatim: "yes go w/ recommendations"', 'Owner, typed in a session, verbatim: "Go with recommendations."']) {
-    assert.equal((await lacks(`${line}\n${text}`)).link, LINK, text);
-  }
-  const noQuote = await lacks(line);
-  assert.equal(noQuote.link, null);
-  assert.equal(noQuote.missing.length, 1);
-  assert.match(noQuote.missing[0], /verbatim/);
-  for (const text of ['verbatim: ""', 'verbatim: "  "', "verbatim: yes", 'verbatim:\n"yes"', `<!-- ${quote} -->`, 'Owner, quoted: "yes"', 'The owner, verbatim as typed: "yes"']) {
-    assert.equal((await lacks(`${line}\n${text}`)).link, null, text);
-  }
-  const missing = [];
-  const { github } = world({ row: comment({ body: line, performed_via_github_app: { slug: "x" } }) });
-  assert.equal(await costDecision(github, REPO, 99, `Closes #40\n\n${LINK}`, HUMANS, HEAD, github, missing), null);
-  assert.deepEqual(missing, []);
-});
-
-test("the quote only tightens: with it present, every older failing condition still holds", async () => {
+test("a cost decision clears only from a listed human's own unedited comment that opens with the cost line", async () => {
   for (const [name, options] of Object.entries({
     "posted through an App": { row: comment({ performed_via_github_app: { slug: "cursor" } }) },
     edited: { node: { lastEditedAt: "2026-10-22T13:00:00Z" } },
     "a bot": { row: comment({ user: { login: "owner-person", id: 5, type: "Bot" } }) },
     "someone not listed": { row: comment({ user: { login: "someone", id: 6, type: "User" } }) },
-    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2 for #99.${PROOF}` }) },
+    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2 for #99.` }) },
   })) {
-    assert.match(comment(options.row ?? {}).body, /verbatim: "/, name);
     assert.equal((await decide(undefined, options)).link, null, name);
   }
   assert.equal((await decide()).link, LINK);
-  assert.equal((await decide(undefined, { row: comment({ body: "**Decision recorded.** Cost: approve the larger runner for #99." }) })).link, null);
 });
 
-test("decisionGaps reads outside HTML comments and names each gap once", () => {
-  assert.deepEqual(decisionGaps('x\nverbatim: "y"'), []);
-  assert.equal(decisionGaps('<!-- verbatim: "y" -->').length, 1);
-  assert.equal(decisionGaps(null).length, 1);
-});
-
-test("the cost hold's reason names what the linked decision comment lacks", () => {
-  const [reason] = holds(["infra/main.tf"], [], [], null, true, ["a verbatim quote"]);
-  assert.match(reason, /the owner's words quoted verbatim/);
-  assert.match(reason, /the linked decision comment lacks a verbatim quote$/);
-  assert.doesNotMatch(holds(["infra/main.tf"], [], [], null)[0], /lacks/);
+test("a cost hold names the comment that lifts it", () => {
+  assert.match(holds(["infra/main.tf"], [], [], null)[0], /'\*\*Decision recorded\.\*\* Cost:'/);
   assert.deepEqual(holds(["infra/main.tf"], [], [], LINK), []);
 });
 
@@ -534,7 +496,7 @@ test("ci-status lifts a cost hold for the head the decision decided, and re-hold
   const later = await ci(["infra/main.tf"], { body, options: { row, runs: [laneRun(OLD)], compares: { [OLD]: net(TF), [HEAD]: net(TF, { filename: "infra/b.tf", status: "added", patch: "@@ -0,0 +1 @@\n+c" }) } } });
   assert.equal(later.code, 1, later.out);
   assert.match(later.out, /a cost path/);
-  const unnamed = await ci(["infra/main.tf"], { body: `Closes #40\n\n${LINK}`, options: { row: comment({ body: `**Decision recorded.** Cost: approve it.${PROOF}`}) } });
+  const unnamed = await ci(["infra/main.tf"], { body: `Closes #40\n\n${LINK}`, options: { row: comment({ body: `**Decision recorded.** Cost: approve it.`}) } });
   assert.equal(unnamed.code, 1);
   assert.match(unnamed.out, /on its linked issue naming this pull request/);
 });
@@ -660,12 +622,6 @@ test("the decision is the newest on the pull request, else the newest on its lin
   const all = `Closes #40\n${LINK}\n${onPull(8)}\n${onPull(9)}`;
   assert.equal(await pick(all, [laneRun(HEAD, "2026-10-22T11:15:00Z")]), onPull(9));
   assert.equal(await pick(all, [laneRun(HEAD, "2026-10-22T10:00:00Z", { created: "2026-10-22T09:50:00Z" }), laneRun(OLD, "2026-10-22T11:15:00Z")]), null);
-  assert.equal(await pick(`Closes #40\n${LINK}`, [laneRun(HEAD)]), LINK);
-  rows[9] = { ...rows[9], body: "**Decision recorded.** Cost: approve it." };
-  const missing = [];
-  const github = withRows(world({ runs: [laneRun(HEAD, "2026-10-22T11:15:00Z")] }).github);
-  assert.equal(await costDecision(github, REPO, 99, `Closes #40\n${LINK}\n${onPull(9)}`, HUMANS, HEAD, github, missing), null);
-  assert.equal(missing.length, 1);
   assert.equal(await pick(`Closes #40\n${LINK}`, [laneRun(HEAD)]), LINK);
 });
 
