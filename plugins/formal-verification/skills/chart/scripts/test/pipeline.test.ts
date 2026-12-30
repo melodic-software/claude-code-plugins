@@ -311,7 +311,7 @@ test("a rule named NoDeadlock leaves the deadlock rule a name of its own", () =>
   const holds = (result: CheckResult) => {
     result.spec.deadlock = true;
     result.rules = holding(result.spec);
-    return compile(result, noView).report.match(/^## Rules that hold\n(.*)$/m)?.[1];
+    return /^## Rules that hold\n(.*)$/m.exec(compile(result, noView).report)?.[1];
   };
   const invariant = twoStates([]);
   invariant.spec.invariants = ["NoDeadlock"];

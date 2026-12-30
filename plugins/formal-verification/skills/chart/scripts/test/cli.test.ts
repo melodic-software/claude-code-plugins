@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { byText } from "../ir.ts";
 import { copyCase, corpus, expectedExit, here, named, read, run, tempDir } from "./cli-helpers.ts";
 
 for (const name of fs.readdirSync(corpus)) {
@@ -16,7 +17,10 @@ for (const name of fs.readdirSync(corpus)) {
     assert.equal(r.status, expectedExit(dir));
     assert.equal(r.report, read(path.join(dir, "report.md")));
     assert.equal(read(path.join(r.out, "chart.mmd")), read(path.join(dir, "chart.mmd")));
-    assert.deepEqual(r.files, ["chart.mmd", "report.md", "tlc.out", ...named(r.report)].sort());
+    assert.deepEqual(
+      r.files,
+      ["chart.mmd", "report.md", "tlc.out", ...named(r.report)].sort(byText),
+    );
     for (const f of r.files) assert.doesNotMatch(read(path.join(r.out, f)), /@!@!@/, f);
     assert.match(r.configs.ChartRun, /^INVARIANT ChartMark$/m);
     assert.match(r.configs.ChartRun, /^CONSTRAINT ChartBudget$/m);
@@ -217,7 +221,10 @@ test(`a --timeout-seconds of ${timerMax} is accepted`, () => {
 
 test("the order of TLC's dump and its state IDs do not change the chart or the report", () => {
   let seed = 7;
-  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const random = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
   for (const name of ["DieHard", "LoginParallel", "TwoPhase"]) {
     const dir = copyCase(name, (d) => {
       const file = path.join(d, "graph.dot");

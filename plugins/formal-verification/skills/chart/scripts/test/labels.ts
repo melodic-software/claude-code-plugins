@@ -2,7 +2,15 @@ import { inspect } from "node:util";
 
 import { mermaid as chartText, drawnEdges } from "../backends/mermaid.ts";
 import { checkView } from "../frontends/view.ts";
-import { append, type Chart, type ChartState, type State, type Step, type View } from "../ir.ts";
+import {
+  append,
+  byText,
+  type Chart,
+  type ChartState,
+  type State,
+  type Step,
+  type View,
+} from "../ir.ts";
 import { walk } from "../passes/reach.ts";
 import { project } from "../pipeline.ts";
 
@@ -17,16 +25,18 @@ type MermaidNode = {
   dir?: string;
 };
 
+type MermaidData = {
+  nodes: MermaidNode[];
+  edges: { start: string; end: string; label?: string }[];
+  direction?: string;
+};
+
 export type Mermaid = {
   parse: (text: string) => Promise<unknown>;
   mermaidAPI: {
     getDiagramFromText: (text: string) => Promise<{
       db: {
-        getData: () => {
-          nodes: MermaidNode[];
-          edges: { start: string; end: string; label?: string }[];
-          direction?: string;
-        };
+        getData: () => MermaidData;
       };
     }>;
   };
@@ -364,7 +374,7 @@ const fromSvg = (s: string) =>
   s
     .replace(/<\/tspan>\s*<tspan[^>]*>/g, " ")
     .replace(/<[^>]*>/g, "")
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => fromRef(parseInt(h, 16)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => fromRef(Number.parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => fromRef(Number(d)))
     .replace(/&(quot|lt|gt|apos|nbsp);/g, (_, n) => NAMED[n])
     .replace(/&amp;/g, "&");
@@ -437,11 +447,11 @@ const edgeKeys = (edges: string[][], withLabels: boolean) => {
   const keys: string[] = [];
   for (const [from, to, text] of edges)
     keys.push(withLabels ? `${from} ${to} ${visible(text)}` : `${from} ${to}`);
-  return keys.sort().join("\n");
+  return keys.sort(byText).join("\n");
 };
 
 async function readMermaid(text: string, want: Want, { mermaid, html }: Tools, problems: string[]) {
-  let data;
+  let data: MermaidData;
   try {
     data = (await mermaid.mermaidAPI.getDiagramFromText(text)).db.getData();
   } catch (e) {
@@ -476,7 +486,7 @@ async function readMermaid(text: string, want: Want, { mermaid, html }: Tools, p
     problems.push(`mermaid-nodes: ${count} nodes for ${want.nodes.size}`);
   if ((data.direction ?? "TB") !== want.direction)
     problems.push(`mermaid-direction: the chart runs ${data.direction}`);
-  const head = text.match(/^---\ntitle: (.*)\n---\n/);
+  const head = /^---\ntitle: (.*)\n---\n/.exec(text);
   const raw = head ? String(JSON.parse(head[1])) : undefined;
   const title = raw === undefined ? undefined : fromMermaid(raw);
   if ((title !== undefined) !== titled(want))

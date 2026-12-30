@@ -26,7 +26,8 @@ export const parseState = (label: string, parsed = new Map<string, [string, Valu
     if (!pair) {
       const [, name, value] = /^(\w+)\s*=\s*([\s\S]*)$/.exec(part) ?? [];
       if (!name) throw new Error(`cannot read the TLC state line "${part}"`);
-      parsed.set(part, (pair = [name, parseValue(value)]));
+      pair = [name, parseValue(value)];
+      parsed.set(part, pair);
     }
     pairs.push(pair);
   }
@@ -47,7 +48,10 @@ export function parseDot(input: Lines): Graph {
   const owned = new Map<string, string>();
   const own = (s: string) => {
     let copy = owned.get(s);
-    if (copy === undefined) owned.set((copy = String(JSON.parse(JSON.stringify(s)))), copy);
+    if (copy === undefined) {
+      copy = String(JSON.parse(JSON.stringify(s)));
+      owned.set(copy, copy);
+    }
     return copy;
   };
   for (const line of linesOf(input)) {

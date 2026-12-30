@@ -213,7 +213,8 @@ const tail = (r: FileResult) => {
 
 const firstLines = (text: string) => {
   const lines = text.trim().split("\n");
-  if (lines.length > 40) lines.splice(40, Infinity, `... ${lines.length - 40} more lines`);
+  if (lines.length > 40)
+    lines.splice(40, Number.POSITIVE_INFINITY, `... ${lines.length - 40} more lines`);
   return lines.join("\n");
 };
 
@@ -375,7 +376,8 @@ export async function check(
         if (exitClass(r.status) === 2) {
           stop = stopOf(r);
           break;
-        } else if (rule) decide(rule, "broken", r);
+        }
+        if (rule) decide(rule, "broken", r);
         else if (cut && (r.status === 0 || broke?.kind === "temporal")) {
           states.cut = true;
           for (const rule of group) decide(rule, "not checked");

@@ -51,10 +51,8 @@ const stopped = new Promise<void>((resolve) => {
     });
 });
 
-let flags;
-let specFile;
-try {
-  const args = parseArgs({
+const readArgs = () =>
+  parseArgs({
     allowPositionals: true,
     options: {
       config: { type: "string" },
@@ -71,6 +69,11 @@ try {
       modules: { type: "string" },
     },
   });
+
+let flags: ReturnType<typeof readArgs>["values"];
+let specFile: string;
+try {
+  const args = readArgs();
   flags = args.values;
   [specFile] = args.positionals;
   if (args.positionals.length !== 1) throw new Error("Give one SPEC.tla.");
@@ -195,7 +198,7 @@ try {
         );
       }
       process.stdout.write(fs.readFileSync(path.join(dest, "report.md")));
-      console.log(`\nWrote ${out}`);
+      process.stdout.write(`\nWrote ${out}\n`);
       exitCode = verdict;
     } else exitCode = 2;
   } finally {

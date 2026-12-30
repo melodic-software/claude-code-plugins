@@ -63,7 +63,10 @@ export function lift(chart: Chart): Chart {
       }
       const k = tupleKey(path);
       i = numbers.get(k);
-      if (i === undefined) numbers.set(k, (i = numbers.size));
+      if (i === undefined) {
+        i = numbers.size;
+        numbers.set(k, i);
+      }
       known.set(path, i);
       return i;
     };

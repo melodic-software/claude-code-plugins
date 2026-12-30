@@ -13,6 +13,7 @@ import {
   referencedModules,
   usesGeneratedName,
 } from "../guard.ts";
+import { byText } from "../ir.ts";
 import { checkSpecName, childEnv, freshOut, stageSpec } from "../stage.ts";
 
 const ALLOWED = [
@@ -83,7 +84,7 @@ test("referencedModules reads EXTENDS and INSTANCE and skips comments", () => {
     "M",
     "EXTENDS Naturals, Sequences\n\\* EXTENDS Json\n(* INSTANCE IOUtils *)\nJ == INSTANCE Json\nLOCAL INSTANCE TLC",
   );
-  assert.deepEqual(referencedModules(text).sort(), ["Json", "Naturals", "Sequences", "TLC"]);
+  assert.deepEqual(referencedModules(text).sort(byText), ["Json", "Naturals", "Sequences", "TLC"]);
   assert.equal(moduleName(text), "M");
 });
 
@@ -92,17 +93,17 @@ test("referencedModules reads past a comment mark inside a string", () => {
     "M",
     'EXTENDS Naturals\nOpen == "(*"\nJ == INSTANCE Json\nClose == "*)"\nS == "\\\\*" K == INSTANCE IOUtils\nQ == "a\\"(*"',
   );
-  assert.deepEqual(referencedModules(text).sort(), ["IOUtils", "Json", "Naturals"]);
+  assert.deepEqual(referencedModules(text).sort(byText), ["IOUtils", "Json", "Naturals"]);
   assert.equal(usesGeneratedName(spec("M", 'S == "\\\\*" ChartMark == TRUE')), "ChartMark");
   assert.equal(moduleName(`X == "(*"\n${spec("M", 'Y == "*)"')}`), "M");
 });
 
 test("referencedModules ignores a comment opened before the module starts", () => {
   const text = `Notes (* draft\n${spec("M", "EXTENDS Naturals, Json")}`;
-  assert.deepEqual(referencedModules(text).sort(), ["Json", "Naturals"]);
+  assert.deepEqual(referencedModules(text).sort(byText), ["Json", "Naturals"]);
   assert.equal(moduleName(text), "M");
   const midLine = `(* ${spec("M", "EXTENDS Naturals, Json")}`;
-  assert.deepEqual(referencedModules(midLine).sort(), ["Json", "Naturals"]);
+  assert.deepEqual(referencedModules(midLine).sort(byText), ["Json", "Naturals"]);
   const decoy = `x ${spec("M", "EXTENDS Json")}${spec("Decoy", "")}`;
   assert.deepEqual(referencedModules(decoy), ["Json"]);
   assert.equal(moduleName(decoy), "M");
@@ -110,7 +111,7 @@ test("referencedModules ignores a comment opened before the module starts", () =
 
 test("referencedModules reads a module name right after a comment", () => {
   const text = spec("M", "EXTENDS(**)Naturals\nJ == INSTANCE(*x*)Json");
-  assert.deepEqual(referencedModules(text).sort(), ["Json", "Naturals"]);
+  assert.deepEqual(referencedModules(text).sort(byText), ["Json", "Naturals"]);
 });
 
 test("usesGeneratedName finds a generated name only outside comments", () => {

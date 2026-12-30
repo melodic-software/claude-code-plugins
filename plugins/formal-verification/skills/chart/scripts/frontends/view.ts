@@ -73,7 +73,9 @@ export function checkView(
   inspect: Inspect,
 ): CheckedView {
   const literal = (v: unknown) =>
-    typeof v === "string" ? JSON.stringify(v) : inspect(v, { breakLength: Infinity });
+    typeof v === "string"
+      ? JSON.stringify(v)
+      : inspect(v, { breakLength: Number.POSITIVE_INFINITY });
   const extra: string[] = [];
   for (const name of Object.keys(view)) if (!VIEW_EXPORTS.includes(name)) extra.push(name);
   if (extra.length)

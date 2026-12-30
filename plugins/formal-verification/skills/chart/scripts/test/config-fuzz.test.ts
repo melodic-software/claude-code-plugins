@@ -104,8 +104,7 @@ function generate({ int, pick }: Random) {
     const add = (text: string) => out.push({ gap: pick(SPACES), text });
     if (key === "CHECK_DEADLOCK") add(pick(["TRUE", "FALSE"]));
     else if (ONE_NAME.includes(key)) add(pick(NAMES));
-    else if (!key.startsWith("CONSTANT")) for (let n = 1 + int(3); n--; ) add(pick(NAMES));
-    else
+    else if (key.startsWith("CONSTANT"))
       for (let n = 1 + int(2); n--; ) {
         const form = pick(["=", "<-", "<-[M]"]);
         add(pick(["N", "K", "S"]));
@@ -113,6 +112,7 @@ function generate({ int, pick }: Random) {
         if (form === "<-[M]") add("[M]");
         add(form === "=" ? pick(VALUES) : pick(NAMES));
       }
+    else for (let n = 1 + int(3); n--; ) add(pick(NAMES));
     return out;
   };
   const tokens = [];
