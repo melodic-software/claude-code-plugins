@@ -7,24 +7,22 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
-  pilot-linux:
-    name: Pilot Linux ${{ matrix.run }}
+  proof-linux:
+    name: Proof Linux ${{ matrix.run }}
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
-    strategy: { fail-fast: false, matrix: { run: [1] } }
+    strategy: { fail-fast: false, matrix: { run: [1, 2, 3, 4, 5] } }
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
-    timeout-minutes: 45
-    env: { PAIRS: '1' }
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: $/.github/actions/pr-require-checks/check-hook-budget-linux
-  pilot-windows:
-    name: Pilot Windows ${{ matrix.run }}
+  proof-windows:
+    name: Proof Windows ${{ matrix.run }}
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
-    strategy: { fail-fast: false, matrix: { run: [1] } }
+    strategy: { fail-fast: false, matrix: { run: [1, 2, 3, 4, 5] } }
     runs-on: windows-2025
-    timeout-minutes: 45
-    env: { PAIRS: '1' }
+    timeout-minutes: 170
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v7

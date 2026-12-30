@@ -91,4 +91,4 @@ runs:
       DIFF_BASE: ${{ inputs.lane-base }}
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash
-    run: bash measure/pilot.sh
+    run: bash measure/proof.sh

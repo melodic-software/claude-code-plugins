@@ -1,0 +1,47 @@
+{
+  "staticAnalysis": {
+    "mode": "enforcing",
+    "tools": {
+      "ast-grep": { "mode": "auto" }
+    }
+  },
+  "runChecks": {
+    "commentLint": true,
+    "typos": true,
+    "gitleaks": true,
+    "editorconfig": true,
+    "markdown": true,
+    "shellcheck": true,
+    "actionlint": true,
+    "execBit": true,
+    "machineSpecificPaths": true,
+    "eolRenormalize": true,
+    "commentHygiene": true,
+    "lycheeOffline": true,
+    "maxFileLines": true,
+    "policyRatchets": true,
+    "managedFilesGuard": false,
+    "zizmor": true,
+    "osvScanner": true,
+    "biome": true,
+    "biomeIncludePlugins": true,
+    "ruff": true,
+    "golangci": true,
+    "knip": true,
+    "astGrep": true,
+    "ty": true,
+    "hadolint": true,
+    "yamllint": true,
+    "tombi": true,
+    "gdscript": true,
+    "sqruff": true,
+    "jq": true
+  },
+  "gitHookBudgetMs": 3000,
+  "commandTiming": {
+    "pairs": 20,
+    "maxSlowdownSeconds": 0.2,
+    "maxSlowdownPercent": 2,
+    "gitHooks": ["pre-commit", "pre-push"]
+  }
+}

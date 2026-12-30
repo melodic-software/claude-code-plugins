@@ -91,7 +91,7 @@ runs:
       DIFF_BASE: ${{ inputs.lane-base }}
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash
-    run: bash measure/pilot.sh
+    run: bash measure/proof.sh
   - name: Log the API budget at the end
     if: always()
     uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
