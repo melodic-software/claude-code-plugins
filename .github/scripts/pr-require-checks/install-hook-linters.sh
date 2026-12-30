@@ -5,7 +5,6 @@ shopt -s inherit_errexit
 actions="${API_BUDGET_SCRIPT:?API_BUDGET_SCRIPT is required: run setup-api-budget first}"
 actions="${actions%/*}/.."
 analysis="$actions/check-static-analysis"
-ESTATE_ACTION="$actions/check-estate-extras/action.yml"
 ACTIONLINT_WINDOWS_VERSION="1.17.1"
 ACTIONLINT_WINDOWS_AMD64_SHA256="7a0e1a2466029df6b57e0e2690951a05339d05155fb7a4be80a8b14dc81586b8"
 SQRUFF_WINDOWS_VERSION="0.45.0"
@@ -47,32 +46,20 @@ read_static_pin() {
   read_pin "$tool" "$analysis/tools/$tool.mjs" 's/^const PINNED_'"${key//-/_}"'_VERSION = "\(.*\)";$/\1/p'
 }
 
-read_sqruff_checksum() {
-  local arch=$1 expression=$2 checksum
-  checksum="$(sed -n "$expression" "$ESTATE_ACTION")"
-  [[ "$checksum" =~ ^[0-9a-f]{64}$ ]] || {
-    echo "::error::install-hook-linters.sh: $ESTATE_ACTION holds no valid sqruff $arch SHA-256. Fix: read the checksum from where ci-workflows pins it. Not a fix: an unchecked download." >&2
-    exit 1
-  }
-  printf '%s' "$checksum"
-}
-
 install_sqruff() {
-  local version releases release sha256 sha256_arm64
-  version="$(read_pin sqruff "$ESTATE_ACTION" '/^  sqruff-version:/,/^  [a-z]/s/^    default: //p')"
-  releases="https://github.com/quarylabs/sqruff/releases/download/v$version"
-  if [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]]; then
-    require_windows_pin sqruff "$version" "$SQRUFF_WINDOWS_VERSION"
-    install_windows_release sqruff "$version" "$releases" sqruff-windows-x86_64.zip "sha256:$SQRUFF_WINDOWS_AMD64_SHA256"
+  local version pin="$analysis/install-sqruff.sh" expression='s/^version="\([0-9.]*\)"$/\1/p'
+  if [[ "${RUNNER_OS:?RUNNER_OS is required}" != Windows ]]; then
+    bash "$pin"
     return
   fi
-  sha256="$(read_sqruff_checksum X64 '/^  sqruff-sha256:/,/^  [a-z]/s/^    default: //p')"
-  sha256_arm64="$(read_sqruff_checksum ARM64 's/^        SQRUFF_SHA256_ARM64: //p')"
-  release="$releases/sqruff-linux"
-  URL="$release-x86_64-musl.tar.gz" SHA256="$sha256" \
-    URL_ARM64="$release-aarch64-musl.tar.gz" SHA256_ARM64="$sha256_arm64" \
-    BIN=sqruff ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"
-  require_version "${RUNNER_TEMP:?RUNNER_TEMP is required}/ci-workflows/bin/sqruff" "$version"
+  # Why: ci-workflows moves this pin into its installer; until then its action holds it.
+  if [[ -z "$(sed -n "$expression" "$pin")" ]]; then
+    pin="$actions/check-estate-extras/action.yml" expression='/^  sqruff-version:/,/^  [a-z]/s/^    default: //p'
+  fi
+  version="$(read_pin sqruff "$pin" "$expression")"
+  require_windows_pin sqruff "$version" "$SQRUFF_WINDOWS_VERSION"
+  install_windows_release sqruff "$version" "https://github.com/quarylabs/sqruff/releases/download/v$version" \
+    sqruff-windows-x86_64.zip "sha256:$SQRUFF_WINDOWS_AMD64_SHA256"
 }
 
 install_gh_preflight() {

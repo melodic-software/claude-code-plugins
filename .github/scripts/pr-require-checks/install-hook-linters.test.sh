@@ -29,8 +29,7 @@ TOMBI_PIN=5.6.7
 GDTOOLKIT_PIN="$(gdtoolkit_pin)"
 SQRUFF_PIN="$(sed -n 's/^SQRUFF_WINDOWS_VERSION="\(.*\)"$/\1/p' "$SCRIPT")"
 WRONG_VERSION=0.0.1
-SQRUFF_X64="$(printf '%064d' 1)"
-SQRUFF_ARM64="$(printf '%064d' 2)"
+SQRUFF_INSTALLER="$actions/check-static-analysis/install-sqruff.sh"
 mkdir -p "$TMP/bin" "$TMP/rt" "$actions/setup-api-budget" "$actions/check-static-analysis/tools" "${ESTATE_ACTION%/*}" "$actions/_shared"
 for pin in 'zizmor 1.2.3' 'actionlint 1.17.1'; do
   mkdir -p "$actions/${pin% *}"
@@ -48,23 +47,19 @@ done
 echo 'const PINNED_YAMLLINT_VERSION = "2.3.4";' >"$actions/check-static-analysis/tools/yamllint.mjs"
 echo 'const PINNED_AST_GREP_VERSION = "3.4.5";' >"$actions/check-static-analysis/tools/ast-grep.mjs"
 printf 'const PINNED_TOMBI_VERSION = "%s";\n' "$TOMBI_PIN" >"$actions/check-static-analysis/tools/tombi.mjs"
-write_estate_pins() {
-  cat >"$ESTATE_ACTION" <<EOF_ACTION
+cat >"$ESTATE_ACTION" <<EOF_ACTION
 inputs:
-  checks:
-    default: auto
   sqruff-version:
     default: $SQRUFF_PIN
-  sqruff-sha256:
-    default: $1
-runs:
-  steps:
-    - name: Install
-      env:
-        SQRUFF_SHA256_ARM64: $2
 EOF_ACTION
+write_sqruff_installer() {
+  cat >"$SQRUFF_INSTALLER" <<EOF_SQRUFF
+#!/usr/bin/env bash
+version="$1"
+echo 'shared sqruff installer' >>"$TMP/calls.log"
+EOF_SQRUFF
 }
-write_estate_pins "$SQRUFF_X64" "$SQRUFF_ARM64"
+write_sqruff_installer "$SQRUFF_PIN"
 cat >"$actions/_shared/install-release.sh" <<'EOF_RELEASE'
 set -eu
 printf '%s %s %s %s %s %s\n' "$BIN" "${ARCHIVE_MEMBER:--}" "$URL" "$SHA256" "${URL_ARM64:--}" "${SHA256_ARM64:--}" >>"$CALLS"
@@ -170,45 +165,26 @@ gdformat --version"
   fi
 done
 
-RELEASE_VERSION="$SQRUFF_PIN" install_linters Linux sqruff
-release="https://github.com/quarylabs/sqruff/releases/download/v$SQRUFF_PIN/sqruff-linux"
-want="sqruff sqruff $release-x86_64-musl.tar.gz $SQRUFF_X64 $release-aarch64-musl.tar.gz $SQRUFF_ARM64"
-if [[ "$rc" -eq 0 && "$calls" == "$want" && -s "$TMP/path" ]]; then
-  ok "Linux passes the pinned sqruff archive and checksum for each architecture to the shared installer"
+install_linters Linux sqruff
+if [[ "$rc" -eq 0 && "$calls" == 'shared sqruff installer' ]]; then
+  ok "Linux installs sqruff with the installer of ci-workflows"
 else
-  bad "Linux should install sqruff from the estate pins" "rc=$rc out=$out calls=$calls"
+  bad "Linux should run the sqruff installer of ci-workflows" "rc=$rc out=$out calls=$calls"
 fi
-
-RELEASE_VERSION="$WRONG_VERSION" install_linters Linux sqruff
-if [[ "$rc" -eq 1 && "$out" == *"sqruff"*"$WRONG_VERSION"*"$SQRUFF_PIN"* ]]; then
-  ok "a sqruff binary reporting a different version fails the step"
-else
-  bad "the installed sqruff version should be verified" "rc=$rc out=$out"
-fi
-
-for arch in X64 ARM64; do
-  if [[ "$arch" == X64 ]]; then
-    write_estate_pins invalid "$SQRUFF_ARM64"
-  else
-    write_estate_pins "$SQRUFF_X64" ''
-  fi
-  install_linters Linux sqruff
-  if [[ "$rc" -eq 1 && "$out" == *"sqruff"*"SHA-256"*"Fix: "* && -z "$calls" ]]; then
-    ok "an unreadable $arch sqruff checksum stops installation before download"
-  else
-    bad "a bad $arch sqruff checksum should fail" "rc=$rc out=$out calls=$calls"
-  fi
-done
-write_estate_pins "$SQRUFF_X64" "$SQRUFF_ARM64"
 
 SQRUFF_WINDOWS_SHA256="$(sed -n 's/^SQRUFF_WINDOWS_AMD64_SHA256="\(.*\)"$/\1/p' "$SCRIPT")"
-STUB_SHA256="$SQRUFF_WINDOWS_SHA256" install_linters Windows sqruff
-if [[ "$rc" -eq 0 && "$calls" == *"/v$SQRUFF_PIN/sqruff-windows-x86_64.zip"* && -x "$TMP/rt/sqruff-bin/sqruff.exe" ]] &&
-  grep -q 'sqruff-bin$' "$TMP/path"; then
-  ok "Windows installs sqruff verified against its pinned SHA-256"
-else
-  bad "Windows should install sqruff with its pinned SHA-256" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
-fi
+for home in installer action; do
+  if [[ "$home" == action ]]; then write_sqruff_installer 'no pin here'; fi
+  STUB_SHA256="$SQRUFF_WINDOWS_SHA256" install_linters Windows sqruff
+  if [[ "$rc" -eq 0 && "$calls" == *"/v$SQRUFF_PIN/sqruff-windows-x86_64.zip"* && -x "$TMP/rt/sqruff-bin/sqruff.exe" ]] &&
+    grep -q 'sqruff-bin$' "$TMP/path"; then
+    ok "Windows installs sqruff at the version that the $home holds, verified against its pinned SHA-256"
+  else
+    bad "Windows should install sqruff at the version that the $home holds" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
+  fi
+  rm -rf "$TMP/rt/sqruff-bin"
+done
+write_sqruff_installer "$SQRUFF_PIN"
 
 preflight_pin() { sed -n "s/^GH_PREFLIGHT_$1=\"\(.*\)\"$/\1/p" "$SCRIPT"; }
 release="https://github.com/melodic-software/gh-preflight/releases/download/v$(preflight_pin VERSION)"
@@ -227,7 +203,6 @@ else
   bad "Windows should install the pinned gh-preflight" "rc=$rc out=$out calls=$calls"
 fi
 
-rm -r "$TMP/rt/sqruff-bin"
 install_linters Windows sqruff
 if [[ "$rc" -ne 0 && ! -s "$TMP/path" ]]; then
   ok "a sqruff archive that does not match the pinned SHA-256 is refused"
@@ -235,15 +210,14 @@ else
   bad "a sqruff SHA-256 mismatch should fail" "rc=$rc out=$out"
 fi
 
-cp "$ESTATE_ACTION" "$TMP/estate.yml.bak"
-sed "s/default: $SQRUFF_PIN/default: $WRONG_VERSION/" "$TMP/estate.yml.bak" >"$ESTATE_ACTION"
+write_sqruff_installer "$WRONG_VERSION"
 install_linters Windows sqruff
 if [[ "$rc" -eq 1 && "$out" == *"$WRONG_VERSION"*"$SQRUFF_PIN"*"Fix: "*"Not a fix: "* && -z "$calls" ]]; then
   ok "a sqruff version bump without the matching Windows SHA-256 fails before download"
 else
   bad "an unpinned sqruff version should fail on Windows" "rc=$rc out=$out calls=$calls"
 fi
-mv "$TMP/estate.yml.bak" "$ESTATE_ACTION"
+write_sqruff_installer "$SQRUFF_PIN"
 
 install_linters Linux yamllint ast-grep hadolint
 want="$PIP_INSTALL yamllint==2.3.4
