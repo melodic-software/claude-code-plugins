@@ -61,7 +61,7 @@ function expandIPv6(address) {
       trailing = [(octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]];
     }
     if (!tokens.every((h) => hextetRe.test(h))) return null;
-    return [...tokens.map((h) => parseInt(h, 16)), ...trailing];
+    return [...tokens.map((h) => Number.parseInt(h, 16)), ...trailing];
   };
   const head = parse(halves[0]);
   const tail = halves.length === 2 ? parse(halves[1]) : [];
@@ -120,6 +120,23 @@ async function lookupAllAddresses(hostname) {
   return lookup(hostname, { all: true });
 }
 
+function isNonGlobalRecord(record) {
+  const address = typeof record === "string" ? record : record?.address;
+  if (typeof address !== "string" || address.length === 0) return true;
+  return address.includes(":") ? isPrivateIPv6(address) : isPrivateIPv4(address);
+}
+
+async function resolvesToNonGlobal(host, resolveHost) {
+  let records;
+  try {
+    records = await resolveHost(host);
+  } catch {
+    return true;
+  }
+  const addresses = Array.isArray(records) ? records : [records];
+  return addresses.length === 0 || addresses.some(isNonGlobalRecord);
+}
+
 export async function shouldSkipLinkCheck(link, resolveHost = lookupAllAddresses) {
   if (/^(?:data:|file:|#)/i.test(link)) return true;
 
@@ -130,25 +147,7 @@ export async function shouldSkipLinkCheck(link, resolveHost = lookupAllAddresses
     if (isCitationOnlyHost(url.hostname)) return true;
 
     const host = normalizeHost(url.hostname);
-    if (!isIpLiteral(host)) {
-      let records;
-      try {
-        records = await resolveHost(host);
-      } catch {
-        return true;
-      }
-      const addresses = Array.isArray(records) ? records : [records];
-      if (addresses.length === 0) return true;
-      for (const record of addresses) {
-        const address = typeof record === "string" ? record : record?.address;
-        if (typeof address !== "string" || address.length === 0) {
-          return true;
-        }
-        const nonGlobal = address.includes(":") ? isPrivateIPv6(address) : isPrivateIPv4(address);
-        if (nonGlobal) return true;
-      }
-    }
-    return false;
+    return !isIpLiteral(host) && (await resolvesToNonGlobal(host, resolveHost));
   } catch {
     return false;
   }

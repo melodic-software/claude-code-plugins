@@ -233,6 +233,30 @@ function balanceTiers(normalized) {
   }
 }
 
+function tierKey(bucket, tier) {
+  const t = tier.toLowerCase();
+  if (t === "_items") return t;
+  const rank = /^(?:robotics\W+)?(high|med|low)/.exec(t)?.[1];
+  if (rank) return rank;
+  if (bucket === "dev-tools") return tier;
+  return t.startsWith("rob") || t.startsWith("pattern") ? t : null;
+}
+
+function normalizeBuckets(buckets) {
+  const normalized = {};
+  for (const [heading, tiers] of Object.entries(buckets)) {
+    const key = bucketKey(heading);
+    if (!key) continue;
+    normalized[key] ??= {};
+    const bucket = normalized[key];
+    for (const [tier, items] of Object.entries(tiers)) {
+      const k = tierKey(key, tier);
+      if (k !== null) bucket[k] = (bucket[k] || []).concat(items);
+    }
+  }
+  return normalized;
+}
+
 /**
  * Convert structured briefing → slide array.
  *
@@ -240,26 +264,7 @@ function balanceTiers(normalized) {
  * @param {{meetingNumber, date, window, org}} ctx
  */
 export function emitSlides(briefing, ctx) {
-  const { buckets } = briefing;
-
-  const normalized = {};
-  for (const [heading, tiers] of Object.entries(buckets)) {
-    const key = bucketKey(heading);
-    if (!key) continue;
-    const bucket = (normalized[key] ??= {});
-    for (const [tier, items] of Object.entries(tiers)) {
-      const append = (k) => {
-        bucket[k] = (bucket[k] || []).concat(items);
-      };
-      const t = tier.toLowerCase();
-      const rank = t.match(/^(?:robotics\W+)?(high|med|low)/)?.[1];
-      if (t === "_items") append("_items");
-      else if (rank) append(rank);
-      else if (key === "dev-tools") append(tier);
-      else if (t.startsWith("rob") || t.startsWith("pattern")) append(t);
-    }
-  }
-
+  const normalized = normalizeBuckets(briefing.buckets);
   balanceTiers(normalized);
   sortTiersByDate(normalized);
 

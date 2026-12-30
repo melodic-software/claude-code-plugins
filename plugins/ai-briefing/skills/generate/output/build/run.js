@@ -2,19 +2,21 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { print } from "./lib/print.js";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const RULE = "=".repeat(70);
 
 function step(label, script, args = []) {
   const start = Date.now();
-  console.log(`\n${RULE}\n${label}\n${RULE}`);
+  print(`\n${RULE}\n${label}\n${RULE}`);
   const r = spawnSync(process.execPath, [path.join(__dirname, script), ...args], {
     stdio: "inherit",
     cwd: __dirname,
   });
   const ms = Date.now() - start;
-  console.log(`  → ${label} done in ${ms}ms (exit ${r.status})`);
+  print(`  → ${label} done in ${ms}ms (exit ${r.status})`);
   return r.status === 0;
 }
 
@@ -52,6 +54,6 @@ for (const [label, script, args] of tasks) {
   }
 }
 
-console.log(`\n${RULE}`);
-console.log("PIPELINE GREEN — deck ready.");
-console.log(RULE);
+print(`\n${RULE}`);
+print("PIPELINE GREEN — deck ready.");
+print(RULE);

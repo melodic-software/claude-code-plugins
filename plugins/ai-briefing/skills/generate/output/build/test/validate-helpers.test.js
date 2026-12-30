@@ -105,10 +105,10 @@ describe("checkUrlReachability", () => {
       },
     );
 
-    assert.deepEqual(result.broken.sort(), [
-      "https://broken.example/missing [404]",
-      "https://timeout.example/down [0]",
-    ]);
+    assert.deepEqual(
+      result.broken.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      ["https://broken.example/missing [404]", "https://timeout.example/down [0]"],
+    );
     assert.ok(!calls.some(([, u]) => new URL(u).hostname === "x.com"));
     assert.ok(calls.some(([m, u]) => m === "HEAD" && u === "https://get-only.example/page"));
     assert.ok(calls.some(([m, u]) => m === "GET" && u === "https://get-only.example/page"));

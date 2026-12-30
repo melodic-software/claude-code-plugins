@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 import { checkHtmlLinks } from "./lib/link-check.js";
 import { openDeck } from "./lib/open-deck.js";
 import { deckPath, loadSlidesData, shotsDir } from "./lib/paths.js";
+import { print } from "./lib/print.js";
 import { validateDeck } from "./lib/schema.js";
 import { formatUrlDisplay } from "./lib/url-display.js";
 import { countPptxSlides } from "./lib/validate-pptx.js";
@@ -40,16 +41,16 @@ const collectSectionOverflows = () =>
     .filter((s) => !["open", "qa"].includes(s.id) && s.scrollWidth > s.clientWidth + 4)
     .map((s) => ({ id: s.id, sw: s.scrollWidth, cw: s.clientWidth }));
 
-console.log("\n[1/7] Schema (Zod) ...");
+print("\n[1/7] Schema (Zod) ...");
 try {
   validateDeck({ meta, theme, providerLogos, slides });
-  console.log("  ✓ slides-data.js shape OK");
+  print("  ✓ slides-data.js shape OK");
 } catch (e) {
   issues.blocking.push(`Schema: ${e.message}`);
-  console.log(`  ✗ ${e.message}`);
+  print(`  ✗ ${e.message}`);
 }
 
-console.log("\n[2/7] HTML render + URL/headline coverage ...");
+print("\n[2/7] HTML render + URL/headline coverage ...");
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
 const page = await context.newPage();
@@ -87,12 +88,9 @@ pageData.sectionOverflows = await page.evaluate(collectSectionOverflows);
 await context.close();
 
 const allUrls = new Set();
-slides.forEach((s) =>
-  (s.bullets || []).forEach((b) => (b.urls || []).forEach((u) => allUrls.add(u))),
-);
-slides.forEach((s) =>
-  (s.items || []).forEach((it) => (it.urls || []).forEach((u) => allUrls.add(u))),
-);
+const bullets = slides.flatMap((s) => s.bullets || []);
+const items = slides.flatMap((s) => s.items || []);
+for (const entry of [...bullets, ...items]) for (const u of entry.urls || []) allUrls.add(u);
 
 const expectedHeadlines = slides.flatMap((s) => [
   ...(s.bullets || []).map((b) => b.title),
@@ -106,12 +104,12 @@ const headlineMismatches = expectedHeadlines.filter(
   (exp) => !pageData.headlines.some((h) => h.startsWith(exp.slice(0, 30))),
 );
 
-console.log(`  Sections rendered:      ${sectionIds.length}`);
-console.log(`  Expected URLs (source): ${allUrls.size}`);
-console.log(`  Rendered (DOM):         ${pageData.urls.length}`);
-console.log(`  Missing URLs:           ${urlMismatches.length}`);
-console.log(`  Missing headlines:      ${headlineMismatches.length}`);
-console.log(`  Console errors:         ${consoleErrs.length}`);
+print(`  Sections rendered:      ${sectionIds.length}`);
+print(`  Expected URLs (source): ${allUrls.size}`);
+print(`  Rendered (DOM):         ${pageData.urls.length}`);
+print(`  Missing URLs:           ${urlMismatches.length}`);
+print(`  Missing headlines:      ${headlineMismatches.length}`);
+print(`  Console errors:         ${consoleErrs.length}`);
 if (urlMismatches.length) issues.blocking.push(`URL coverage: ${urlMismatches.length} missing`);
 if (headlineMismatches.length)
   issues.blocking.push(`Headline coverage: ${headlineMismatches.length} missing`);
@@ -120,31 +118,30 @@ if (externalRenderRequests.length) {
   issues.blocking.push(`External render requests: ${externalRenderRequests.length}`);
 }
 
-console.log(`\n[3/7] Section horizontal overflow ...`);
-console.log(`  Sections w/ horizontal overflow: ${pageData.sectionOverflows.length}`);
-pageData.sectionOverflows.forEach((s) =>
-  console.log(`    #${s.id}  scrollWidth=${s.sw} clientWidth=${s.cw}`),
-);
+print(`\n[3/7] Section horizontal overflow ...`);
+print(`  Sections w/ horizontal overflow: ${pageData.sectionOverflows.length}`);
+for (const s of pageData.sectionOverflows)
+  print(`    #${s.id}  scrollWidth=${s.sw} clientWidth=${s.cw}`);
 if (pageData.sectionOverflows.length)
   issues.warnings.push(
     `Section h-overflow: ${pageData.sectionOverflows.map((s) => s.id).join(", ")}`,
   );
 
-console.log(`\n[4/7] URL reachability (fetch) ...`);
+print(`\n[4/7] URL reachability (fetch) ...`);
 const linkResults = { broken: [] };
 try {
   const result = await checkHtmlLinks(HTML);
   linkResults.broken = result.broken;
-  console.log(`  Checked ${result.links.length} links`);
-  console.log(`  Broken:    ${linkResults.broken.length}`);
-  console.log("  X URLs:     skipped by collection policy");
+  print(`  Checked ${result.links.length} links`);
+  print(`  Broken:    ${linkResults.broken.length}`);
+  print("  X URLs:     skipped by collection policy");
   if (linkResults.broken.length) issues.warnings.push(`Broken links: ${linkResults.broken.length}`);
 } catch (e) {
-  console.log(`  ⚠ link check skipped: ${e.message}`);
+  print(`  ⚠ link check skipped: ${e.message}`);
   issues.warnings.push(`link check skipped: ${e.message}`);
 }
 
-console.log(`\n[5/7] PDF text coverage (unpdf) ...`);
+print(`\n[5/7] PDF text coverage (unpdf) ...`);
 const pdfResult = { totalPages: 0, missingUrls: [] };
 try {
   const { extractText, getDocumentProxy } = await import("unpdf");
@@ -156,35 +153,31 @@ try {
   pdfResult.missingUrls = urlList.filter(
     (u) => !text.includes(formatUrlDisplay(u)) && !text.includes(u),
   );
-  console.log(
-    `  PDF pages:    ${totalPages} (sections: ${sectionIds.length}; slide objects: ${total})`,
-  );
-  console.log(
-    `  URLs in PDF:  ${urlList.length - pdfResult.missingUrls.length} / ${urlList.length}`,
-  );
-  console.log(`  Missing URLs: ${pdfResult.missingUrls.length}`);
+  print(`  PDF pages:    ${totalPages} (sections: ${sectionIds.length}; slide objects: ${total})`);
+  print(`  URLs in PDF:  ${urlList.length - pdfResult.missingUrls.length} / ${urlList.length}`);
+  print(`  Missing URLs: ${pdfResult.missingUrls.length}`);
   if (totalPages < sectionIds.length)
     issues.warnings.push(`PDF page count ${totalPages} < section count ${sectionIds.length}`);
   if (pdfResult.missingUrls.length)
     issues.warnings.push(`PDF missing ${pdfResult.missingUrls.length} URLs`);
 } catch (e) {
-  console.log(`  ⚠ unpdf check skipped: ${e.message}`);
+  print(`  ⚠ unpdf check skipped: ${e.message}`);
   issues.warnings.push(`unpdf skipped: ${e.message}`);
 }
 
-console.log(`\n[6/7] PPTX slide count (jszip) ...`);
+print(`\n[6/7] PPTX slide count (jszip) ...`);
 const pptxResult = { slideCount: 0 };
 try {
   pptxResult.slideCount = await countPptxSlides(PPTX);
-  console.log(`  PPTX slides:  ${pptxResult.slideCount} (expected: ${total})`);
+  print(`  PPTX slides:  ${pptxResult.slideCount} (expected: ${total})`);
   if (pptxResult.slideCount !== total)
     issues.warnings.push(`PPTX slide count ${pptxResult.slideCount} ≠ ${total}`);
 } catch (e) {
-  console.log(`  ⚠ PPTX slide count skipped: ${e.message}`);
+  print(`  ⚠ PPTX slide count skipped: ${e.message}`);
   issues.warnings.push(`pptx-slide-count skipped: ${e.message}`);
 }
 
-console.log(`\n[7/7] Responsive matrix (viewport × zoom) ...`);
+print(`\n[7/7] Responsive matrix (viewport × zoom) ...`);
 const responsiveMatrix = [
   { name: "desktop-100", viewport: { width: 1920, height: 1080 }, zoom: 1.0 },
   { name: "desktop-150", viewport: { width: 1920, height: 1080 }, zoom: 1.5 },
@@ -215,10 +208,10 @@ try {
   }
   await browser.close();
 
-  console.log(`  Combos checked:   ${responsiveResults.length}`);
+  print(`  Combos checked:   ${responsiveResults.length}`);
   for (const r of responsiveResults) {
     const tag = r.overflowCount > 0 ? "⚠" : "✓";
-    console.log(
+    print(
       `  ${tag} ${r.name.padEnd(14)} ${r.viewport.width}×${r.viewport.height} @${r.zoom}x → overflow sections: ${r.overflowCount}`,
     );
   }
@@ -229,7 +222,7 @@ try {
     );
   }
 } catch (e) {
-  console.log(`  ⚠ Gate 7 skipped: ${e.message}`);
+  print(`  ⚠ Gate 7 skipped: ${e.message}`);
   issues.warnings.push(`Responsive matrix skipped: ${e.message}`);
 }
 
@@ -249,19 +242,19 @@ const summary = {
 };
 await fs.writeFile(path.join(SHOTS_DIR, "audit.json"), JSON.stringify(summary, null, 2));
 
-console.log(`\n${"=".repeat(70)}`);
-console.log(`AUDIT SUMMARY`);
-console.log(`${"=".repeat(70)}`);
-console.log(`  Sections rendered: ${sectionIds.length} (slide objects: ${total})`);
-console.log(`  Blocking issues: ${issues.blocking.length}`);
-issues.blocking.forEach((m) => console.log(`    ✗ ${m}`));
-console.log(`  Warnings:        ${issues.warnings.length}`);
-issues.warnings.forEach((m) => console.log(`    ⚠ ${m}`));
-console.log(`  Audit JSON:      ${path.join(SHOTS_DIR, "audit.json")}`);
-console.log(`  Screenshots:     ${SHOTS_DIR}/section-*.png + responsive-*.png`);
+print(`\n${"=".repeat(70)}`);
+print(`AUDIT SUMMARY`);
+print(`${"=".repeat(70)}`);
+print(`  Sections rendered: ${sectionIds.length} (slide objects: ${total})`);
+print(`  Blocking issues: ${issues.blocking.length}`);
+for (const m of issues.blocking) print(`    ✗ ${m}`);
+print(`  Warnings:        ${issues.warnings.length}`);
+for (const m of issues.warnings) print(`    ⚠ ${m}`);
+print(`  Audit JSON:      ${path.join(SHOTS_DIR, "audit.json")}`);
+print(`  Screenshots:     ${SHOTS_DIR}/section-*.png + responsive-*.png`);
 
 if (issues.blocking.length) {
-  console.log(`\n✗ VALIDATION FAILED — blocking issues present.`);
+  print(`\n✗ VALIDATION FAILED — blocking issues present.`);
   process.exit(1);
 }
-console.log(`\n✓ VALIDATION PASSED — deck is ship-ready.`);
+print(`\n✓ VALIDATION PASSED — deck is ship-ready.`);

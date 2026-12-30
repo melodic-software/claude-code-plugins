@@ -2,7 +2,7 @@ import { LEVEL_COLORS } from "./lib/level-colors.js";
 import { formatUrlDisplay } from "./lib/url-display.js";
 import { isAllowedUrlScheme } from "./lib/url-policy.js";
 
-export const escape = (s) =>
+export const escapeHtml = (s) =>
   String(s ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -80,23 +80,23 @@ function renderHero(s, logoWhiteData) {
   <div class="hero-bar-bottom"></div>
   <div class="hero-content">
     ${logoWhiteData ? `<img class="hero-logo" src="${logoWhiteData}" alt="" />` : ""}
-    <p class="hero-eyebrow">${escape(s.eyebrow)}</p>
-    <h1 class="hero-title">${escape(s.title)}</h1>
-    <p class="hero-date">${escape(s.subtitle)}</p>
+    <p class="hero-eyebrow">${escapeHtml(s.eyebrow)}</p>
+    <h1 class="hero-title">${escapeHtml(s.title)}</h1>
+    <p class="hero-date">${escapeHtml(s.subtitle)}</p>
   </div>
   <p class="hero-hint">↓ scroll · or use ← → to step sections</p>`;
 }
 
 function renderAgenda(s) {
   return `
-  <h2 class="section-h2">${escape(s.title)}</h2>
+  <h2 class="section-h2">${escapeHtml(s.title)}</h2>
   <ol class="agenda-grid">
     ${s.items
       .map(
         (it, i) => `
       <li class="agenda-card">
         <span class="agenda-num">${String(i + 1).padStart(2, "0")}</span>
-        <span class="agenda-text">${escape(it)}</span>
+        <span class="agenda-text">${escapeHtml(it)}</span>
       </li>
     `,
       )
@@ -106,24 +106,24 @@ function renderAgenda(s) {
 
 function renderWelcome(s) {
   return `
-  <h2 class="section-h2">${escape(s.title)}</h2>
-  <blockquote class="lead-quote">${escape(s.lead)}</blockquote>
+  <h2 class="section-h2">${escapeHtml(s.title)}</h2>
+  <blockquote class="lead-quote">${escapeHtml(s.lead)}</blockquote>
   <ul class="pill-row">
-    ${s.items.map((it) => `<li class="pill">${escape(it)}</li>`).join("")}
+    ${s.items.map((it) => `<li class="pill">${escapeHtml(it)}</li>`).join("")}
   </ul>`;
 }
 
 function renderLevels(s) {
   const goldIdx = [4, 5];
   return `
-  <h2 class="section-h2">${escape(s.title)}</h2>
+  <h2 class="section-h2">${escapeHtml(s.title)}</h2>
   <ul class="levels-list">
     ${s.levels
       .map(
         (lvl, i) => `
       <li class="level-row">
         <span class="level-badge${goldIdx.includes(i) ? " gold" : ""}" style="background:#${LEVEL_COLORS[i]}">L${lvl.n}</span>
-        <span class="level-text">${escape(lvl.label)}</span>
+        <span class="level-text">${escapeHtml(lvl.label)}</span>
       </li>
     `,
       )
@@ -138,26 +138,26 @@ function renderOpen(s, logoWhiteData) {
   <div class="open-content">
     ${logoWhiteData ? `<img class="open-logo" src="${logoWhiteData}" alt="" />` : ""}
     <p class="open-eyebrow">SHARE THE FLOOR</p>
-    <h2 class="open-title">${escape(s.title)}</h2>
-    <p class="open-sub">${escape(s.subtitle)}</p>
-    ${s.note ? `<p class="open-note">${escape(s.note)}</p>` : ""}
+    <h2 class="open-title">${escapeHtml(s.title)}</h2>
+    <p class="open-sub">${escapeHtml(s.subtitle)}</p>
+    ${s.note ? `<p class="open-note">${escapeHtml(s.note)}</p>` : ""}
   </div>`;
 }
 
 function renderPrompt(s) {
   return `
-  <h2 class="section-h2">${escape(s.title)}</h2>
+  <h2 class="section-h2">${escapeHtml(s.title)}</h2>
   <div class="prompt-card">
-    <p class="prompt-q">&ldquo;${escape(s.prompt)}&rdquo;</p>
+    <p class="prompt-q">&ldquo;${escapeHtml(s.prompt)}&rdquo;</p>
   </div>
-  ${s.note ? `<p class="prompt-note">${escape(s.note)}</p>` : ""}`;
+  ${s.note ? `<p class="prompt-note">${escapeHtml(s.note)}</p>` : ""}`;
 }
 
 function renderBlank(s) {
   return `
-  <h2 class="section-h2">${escape(s.title)}</h2>
+  <h2 class="section-h2">${escapeHtml(s.title)}</h2>
   <div class="blank-card">
-    <p>${escape(s.placeholder)}</p>
+    <p>${escapeHtml(s.placeholder)}</p>
   </div>`;
 }
 
@@ -169,7 +169,7 @@ function renderQA(s, logoWhiteData) {
   <div class="qa-content">
     ${logoWhiteData ? `<img class="qa-logo" src="${logoWhiteData}" alt="" />` : ""}
     <h2 class="qa-big">Q &amp; A</h2>
-    <p class="qa-sub">${escape(s.subtitle)}</p>
+    <p class="qa-sub">${escapeHtml(s.subtitle)}</p>
     <div class="qa-line"></div>
   </div>`;
 }
@@ -177,8 +177,8 @@ function renderQA(s, logoWhiteData) {
 function renderPatterns(s) {
   return `
   <p class="section-eyebrow">SYNTHESIS</p>
-  <h2 class="section-h2">${escape(s.title)}</h2>
-  ${s.subtitle ? `<p class="section-sub">${escape(s.subtitle)}</p>` : ""}
+  <h2 class="section-h2">${escapeHtml(s.title)}</h2>
+  ${s.subtitle ? `<p class="section-sub">${escapeHtml(s.subtitle)}</p>` : ""}
   <ul class="patterns-list">
     ${s.items
       .map(
@@ -186,8 +186,8 @@ function renderPatterns(s) {
       <li class="pattern-item">
         <span class="pattern-arrow">→</span>
         <div class="pattern-body">
-          <span class="pattern-headline">${escape(it.title)}</span>
-          <span class="pattern-text"> — ${escape(it.body)}</span>
+          <span class="pattern-headline">${escapeHtml(it.title)}</span>
+          <span class="pattern-text"> — ${escapeHtml(it.body)}</span>
         </div>
       </li>
     `,
@@ -224,9 +224,9 @@ function renderNewsSection(sectionKey, sectionSlides, providerLogoSvg) {
         <li class="news-item">
           <span class="news-dot"></span>
           <div class="news-body">
-            ${dateStr ? `<span class="news-date">${escape(dateStr)}</span> ` : ""}<span class="news-headline">${escape(b.title)}</span>
-            ${b.body ? `<span class="news-em-dash"> — </span><span class="news-text">${escape(b.body)}</span>` : ""}
-            ${urls.length ? `<ul class="news-urls">${urls.map((u) => `<li><a class="news-url" href="${escape(u)}" target="_blank" rel="noreferrer">${escape(formatUrlDisplay(u))}</a></li>`).join("")}</ul>` : ""}
+            ${dateStr ? `<span class="news-date">${escapeHtml(dateStr)}</span> ` : ""}<span class="news-headline">${escapeHtml(b.title)}</span>
+            ${b.body ? `<span class="news-em-dash"> — </span><span class="news-text">${escapeHtml(b.body)}</span>` : ""}
+            ${urls.length ? `<ul class="news-urls">${urls.map((u) => `<li><a class="news-url" href="${escapeHtml(u)}" target="_blank" rel="noreferrer">${escapeHtml(formatUrlDisplay(u))}</a></li>`).join("")}</ul>` : ""}
           </div>
         </li>`;
           })
@@ -240,7 +240,7 @@ function renderNewsSection(sectionKey, sectionSlides, providerLogoSvg) {
     ${providerLogo}
     <div class="section-header-text">
       <p class="section-eyebrow">AI LATEST NEWS</p>
-      <h2 class="section-h2">${escape(label)}</h2>
+      <h2 class="section-h2">${escapeHtml(label)}</h2>
     </div>
   </header>
   ${tierBlock("high", "Highlights")}
@@ -287,7 +287,7 @@ function renderGroup(group, logoWhiteData, providerLogoSvg) {
       inner = renderNewsSection(sectionKey, group.slides, providerLogoSvg);
       break;
     default:
-      inner = `<h2>Unknown: ${escape(lead.type)}</h2>`;
+      inner = `<h2>Unknown: ${escapeHtml(lead.type)}</h2>`;
   }
 
   const notesPieces = group.slides
@@ -295,10 +295,10 @@ function renderGroup(group, logoWhiteData, providerLogoSvg) {
     .filter((n) => n.length > 0);
   const notesAside =
     notesPieces.length > 0
-      ? `<aside class="speaker-notes" aria-hidden="true">${notesPieces.map(escape).join(" • ")}</aside>`
+      ? `<aside class="speaker-notes" aria-hidden="true">${notesPieces.map(escapeHtml).join(" • ")}</aside>`
       : "";
 
-  return `<section id="${escape(sectionKey)}" class="${cls}">${inner}${notesAside}</section>`;
+  return `<section id="${escapeHtml(sectionKey)}" class="${cls}">${inner}${notesAside}</section>`;
 }
 
 function renderTopnav(groups, meta, logoWhiteData) {
@@ -308,7 +308,7 @@ function renderTopnav(groups, meta, logoWhiteData) {
     .map((k) => {
       const label = k === "news" ? "News" : labelFor(k);
       const chipClass = k === "news" ? "chip-news-parent" : "";
-      return `<li><a href="#${escape(k)}" class="${chipClass}" data-key="${escape(k)}">${escape(label)}</a></li>`;
+      return `<li><a href="#${escapeHtml(k)}" class="${chipClass}" data-key="${escapeHtml(k)}">${escapeHtml(label)}</a></li>`;
     })
     .join("");
 
@@ -316,7 +316,7 @@ function renderTopnav(groups, meta, logoWhiteData) {
     .filter((g) => g.slides[0]?.parentSection === "news")
     .map(
       (g) =>
-        `<li><a href="#${escape(g.key)}" class="chip-news-sub" data-key="${escape(g.key)}">${escape(labelFor(g.key))}</a></li>`,
+        `<li><a href="#${escapeHtml(g.key)}" class="chip-news-sub" data-key="${escapeHtml(g.key)}">${escapeHtml(labelFor(g.key))}</a></li>`,
     )
     .join("");
 
@@ -324,7 +324,7 @@ function renderTopnav(groups, meta, logoWhiteData) {
   <nav id="topnav" aria-label="Section navigation">
     <a class="topnav-brand" href="#hero" aria-label="Top">
       ${logoWhiteData ? `<img src="${logoWhiteData}" alt="" />` : ""}
-      <span class="topnav-meta"><span class="topnav-mtg">AI Meeting #${meta.meetingNumber}</span><span class="topnav-date">${escape(meta.date)}</span></span>
+      <span class="topnav-meta"><span class="topnav-mtg">AI Meeting #${meta.meetingNumber}</span><span class="topnav-date">${escapeHtml(meta.date)}</span></span>
     </a>
     <div class="chips-wrap">
       <ul class="chips chips-primary" role="list" aria-label="Primary sections">
