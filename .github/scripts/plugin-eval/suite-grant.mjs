@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
 
+import { byText } from "../lib/by-text.mjs";
 import { isMainModule, print } from "../lib/step-runtime.mjs";
 import { findCases, runValidator } from "./deterministic-suite.mjs";
 
@@ -137,9 +138,7 @@ export const covers = (grant, tool) => grant.includes(tool) || grant.includes(ba
 
 export function suiteGrant(selected, readOnly, given = []) {
   const declared = (item) => item.tools.filter((tool) => !readOnly.has(tool));
-  const derived = [...new Set(selected.flatMap(declared))].sort((a, b) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
+  const derived = [...new Set(selected.flatMap(declared))].sort(byText);
   const grant = [...new Set([...given, ...derived])];
   if (given.length === 0) {
     return { grant, missing: [] };

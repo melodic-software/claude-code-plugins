@@ -5,9 +5,8 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { byText } from "../lib/by-text.mjs";
 import { print } from "../lib/step-runtime.mjs";
-
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const lossFloor = (beforeRuns, afterRuns) => 2 / Math.min(beforeRuns, afterRuns);
 const MIN_RUNS = 3;

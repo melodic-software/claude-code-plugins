@@ -8,6 +8,13 @@ import { carry, main, read, withCarried } from "./carry-run-cache.mjs";
 import { forgetMainTip } from "./head-ref-map.mjs";
 import { mainCall } from "./on-main.fixture.mjs";
 
+const CARRIED = new Set([
+  "carried-fail-head-ref",
+  "carried-lane-run",
+  "carried-on-branch",
+  "carried-run-record",
+]);
+
 const REPO = "example-org/example-repo";
 const NOW = Date.parse("2026-10-19T12:00:00+00:00");
 const AT = "2026-10-19T11:00:00+00:00";
@@ -28,8 +35,6 @@ const origin = (id, overrides = {}) => ({
   run_started_at: "2026-10-19T10:00:00Z",
   ...overrides,
 });
-
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 test("keeps origin run records, FAIL head refs and run heads on main, each under a carried name", () => {
   const kept = carry(
@@ -92,12 +97,7 @@ test("drops every section that can change between runs", () => {
   restored["run-record"][`${REPO}|7`] = entry(origin(7));
   restored["fail-head-ref"][`${REPO}|70`] = entry({ head_ref: "feat/x" });
   const kept = carry(restored, opts);
-  assert.deepEqual(Object.keys(kept).sort(byText), [
-    "carried-fail-head-ref",
-    "carried-lane-run",
-    "carried-on-branch",
-    "carried-run-record",
-  ]);
+  assert.deepEqual(new Set(Object.keys(kept)), CARRIED);
 });
 
 test("never carries a run's draft judgments or run artifacts into a later run", () => {
@@ -107,12 +107,7 @@ test("never carries a run's draft judgments or run artifacts into a later run", 
     restored[section] = { [`${REPO}|7`]: entry(true) };
     restored[`carried-${section}`] = { [`${REPO}|7`]: entry(true) };
   }
-  assert.deepEqual(Object.keys(carry(restored, opts)).sort(byText), [
-    "carried-fail-head-ref",
-    "carried-lane-run",
-    "carried-on-branch",
-    "carried-run-record",
-  ]);
+  assert.deepEqual(new Set(Object.keys(carry(restored, opts))), CARRIED);
   assert.deepEqual(withCarried({}, restored), { "carried-on-branch": onBranch });
 });
 

@@ -425,7 +425,7 @@ const ENFORCEMENT_FILES = [
 test("the floor's enforcement globs are the merge gate's, every other one holds here", () => {
   assert.deepEqual(REVIEW_FLOOR, HOLD_PATH_CLASSES.filter(([, kind]) => kind === "enforcement").map(([glob]) => glob));
   assert.deepEqual(HOLD_PATH_FLOOR, HOLD_PATH_CLASSES.filter(([, kind]) => kind !== "enforcement").map(([glob]) => glob));
-  assert.deepEqual([...new Set(HOLD_PATH_CLASSES.map(([, kind]) => kind))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), ["enforcement", "gate", "trust"]);
+  assert.deepEqual(new Set(HOLD_PATH_CLASSES.map(([, kind]) => kind)), new Set(["enforcement", "gate", "trust"]));
   for (const path of ENFORCEMENT_FILES) {
     assert.ok(REVIEW_FLOOR.includes(path), path);
     assert.equal(pathHold([path], []), null, path);
