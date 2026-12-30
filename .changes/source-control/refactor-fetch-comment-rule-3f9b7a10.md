@@ -8,4 +8,4 @@ bump: minor
 
 ### Changed
 
-- File watchers no longer count as use of a worktree.
+- A program that only watches the files of a worktree no longer counts as use of it.

@@ -139,7 +139,7 @@ age_worktree "$WT_IU_SAFE" "$AGE_OLD"
 
 BAD_REPORT="$TEST_TMPDIR/report-missing-agy.json"
 cat >"$BAD_REPORT" <<'EOF'
-{"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"inotify_inodes":[],"win_lines":[]}
+{"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"win_lines":[]}
 EOF
 BAD_OUT="$(WORKTREE_IN_USE_REPORT="$BAD_REPORT" clean_env "$NOW_BASE" --root "$ROOT_IU" --no-log --no-pr-proof 2>&1)"
 assert_exit "in-use gate: missing antigravity source refuses deletion with exit 3" 3 "$?"
@@ -148,7 +148,7 @@ assert_dir_exists "in-use gate: refused run deletes nothing" "$WT_IU_SAFE"
 
 UNCHECKED_REPORT="$TEST_TMPDIR/report-unchecked-codex.json"
 cat >"$UNCHECKED_REPORT" <<'EOF'
-{"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":false,"error":"permission denied","paths":[]},"antigravity":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"inotify_inodes":[],"win_lines":[]}
+{"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":false,"error":"permission denied","paths":[]},"antigravity":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"win_lines":[]}
 EOF
 UNC_OUT="$(WORKTREE_IN_USE_REPORT="$UNCHECKED_REPORT" clean_env "$NOW_BASE" --root "$ROOT_IU" --no-log --no-pr-proof 2>&1)"
 assert_exit "in-use gate: unchecked codex source refuses deletion with exit 3" 3 "$?"
@@ -692,7 +692,6 @@ rpt.write_text(json.dumps({
     },
     "in_use": [],
     "antigravity_conv_roots": [f"C:{sep}antigravity{sep}worktrees{sep}conv-1"],
-    "inotify_inodes": [],
     "win_lines": [f'pwsh.exe -WorkingDirectory "E:{sep}worktrees{sep}proc-gamma"'],
 }), encoding="utf-8")
 
@@ -776,16 +775,11 @@ sys.path.insert(0, sys.argv[1])
 import worktree_in_use_proc
 
 tmp = Path(sys.argv[2])
-proc_hex = tmp / "proc-hex" / "42" / "fdinfo"
-proc_hex.mkdir(parents=True)
-(proc_hex / "3").write_text("inotify wd:a ino:12ab sdev:800001 mask:fff\n", encoding="utf-8")
-inodes = set()
-worktree_in_use_proc._scan_proc_inotify(tmp / "proc-hex" / "42", inodes)
-assert "8:1:4779" in inodes, f"hex wd:a missed: {inodes}"
+(tmp / "proc-vanish" / "42").mkdir(parents=True)
 
 class _VanishingFdDir:
     is_dir = lambda self: True
-    __fspath__ = lambda self: str(tmp / "proc-hex" / "42")
+    __fspath__ = lambda self: str(tmp / "proc-vanish" / "42")
     def iterdir(self): raise FileNotFoundError(errno.ENOENT, "vanished")
 class _VanishingEntry:
     name = "99999"
@@ -795,7 +789,7 @@ class _VanishingEntry:
 ctx = ("/proc", 0, False, set.add)
 assert worktree_in_use_proc._scan_proc_fds(_VanishingEntry(), ctx, True, set()) is None
 PY
-assert_exit "inotify hex wd and vanished /proc/<pid>/fd race handled cleanly" 0 "$?"
+assert_exit "vanished /proc/<pid>/fd race handled cleanly" 0 "$?"
 
 NO_JQ_BIN="$TEST_TMPDIR/no-jq-bin"
 mkdir -p "$NO_JQ_BIN"
@@ -840,18 +834,18 @@ clean_env "$NOW_BASE" --root "$ROOT_UNRES" --no-log --no-pr-proof >/dev/null 2>&
 assert_dir_exists "unresolved git tree: live cleanup preserves aged worktree whose main repo moved or is offline" "$ROOT_UNRES/moved-wt"
 
 python3 -I - "$SCRIPT_DIR/lib" "$TEST_TMPDIR" <<'PY'
-import io, json, os, sys
+import io, json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import worktree_in_use
 
 tmp = Path(sys.argv[2])
-def mk_rpt(out: Path, on_win: bool = False, inotify: list[str] | None = None, proc_paths: list[str] | None = None, cc_paths: list[str] | None = None) -> None:
+def mk_rpt(out: Path, on_win: bool = False, proc_paths: list[str] | None = None, cc_paths: list[str] | None = None) -> None:
     empty = {"checked": True, "error": "", "paths": []}
     out.write_text(json.dumps({
         "on_win": on_win,
         "sources": {"processes": {**empty, "paths": proc_paths or []}, "claude_code": {**empty, "paths": cc_paths or []}, "codex": empty, "antigravity": empty},
-        "in_use": [], "antigravity_conv_roots": [], "inotify_inodes": inotify or [], "win_lines": [],
+        "in_use": [], "antigravity_conv_roots": [], "win_lines": [],
     }), encoding="utf-8")
 
 def run_match(rpt: Path, target: str) -> str:
@@ -865,16 +859,6 @@ def run_match(rpt: Path, target: str) -> str:
         return raw_out.getvalue().decode().strip()
     finally:
         sys.stdin, sys.stdout = orig_in, orig_out
-
-wt_desc = tmp / "wt-desc-inotify"
-child = wt_desc / "src" / "pkg"
-child.mkdir(parents=True)
-st = child.stat()
-if hasattr(os, "major") and hasattr(os, "minor"):
-    ino_key = f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}:{st.st_ino}"
-    rpt = tmp / "desc-inotify.json"
-    mk_rpt(rpt, inotify=[ino_key])
-    assert run_match(rpt, str(wt_desc)) == f"{wt_desc}\tprocesses"
 
 sep = chr(92)
 rpt_msys = tmp / "msys-onwin-flag.json"
@@ -906,7 +890,7 @@ mk_rpt(rpt_sp, proc_paths=sorted(sp_paths))
 for d in (wt_sp1, wt_sp2, wt_sp3):
     assert run_match(rpt_sp, str(d)) == f"{d}\tprocesses"
 PY
-assert_exit "descendant inotify, MSYS on_win, and spaces in /proc cmdline protect worktrees" 0 "$?"
+assert_exit "MSYS on_win and spaces in /proc cmdline protect worktrees" 0 "$?"
 
 IFS=$'\t' read -r REPO_DEL _ORG_DEL < <(mkrepo_with_origin) || exit 2
 WT_DEL="$TEST_TMPDIR/wt-recent-delete"
@@ -984,7 +968,7 @@ printf 'precious\n' >"$ROOT_UNREG_LIVE/aged-unreg/data.txt"
 age_all_files "$ROOT_UNREG_LIVE/aged-unreg" "$AGE_OLD"
 ln -s "$ROOT_UNREG_LIVE/aged-unreg" "$PROC_UNREG_LIVE/7777/cwd"
 EMPTY_CACHED_RPT="$TEST_TMPDIR/empty-cached-in-use.json"
-printf '{"on_win":false,"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":true,"error":"","paths":[]},"antigravity":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"antigravity_conv_roots":[],"inotify_inodes":[],"win_lines":[]}\n' >"$EMPTY_CACHED_RPT"
+printf '{"on_win":false,"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":true,"error":"","paths":[]},"antigravity":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"antigravity_conv_roots":[],"win_lines":[]}\n' >"$EMPTY_CACHED_RPT"
 UNREG_LIVE_OUT="$(WORKTREE_IN_USE_REPORT="$EMPTY_CACHED_RPT" WORKTREE_REAP_PROC_ROOT="$PROC_UNREG_LIVE" \
   clean_env "$NOW_BASE" --root "$ROOT_UNREG_LIVE" --no-log --no-pr-proof 2>&1 || true)"
 assert_contains "unregistered live guard: logs live ownership keep" "$UNREG_LIVE_OUT" "kept unregistered entry"
