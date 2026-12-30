@@ -1,8 +1,8 @@
 # Snapshot map: prototype names the page reads, and their contract names
 
 The page (`web/app.js`) reads the prototype's state names. `web/core.js` is the only file that talks
-to the server: it reads the contract snapshot (`GET /api/state?since=<rev>`) and builds the
-prototype-shaped view in `toView()`, which is the complete mapping. Each row below is one name the
+to the server: it reads the contract snapshot (`GET /api/state?since=<rev>`). `toView()` in
+`web/snapshot-view.js` builds the prototype-shaped view and is the complete mapping. Each row below is one name the
 page reads, the contract field it comes from, and how. `tests/test_server.py`
 `TestSnapshotContract` pins the contract side of these rows against `tests/fixtures/state-sample.json`.
 

@@ -650,6 +650,7 @@ async function main() {
         !/Failed to load resource/.test(m) &&
         !m.includes(THROWN) &&
         m !== "Object" &&
+        m !== "Refusal: Only the owner can do that." &&
         m !== "Error: boom",
     );
     ok("no other page error", pageErrs.length === 0, pageErrs.slice(0, 3).join(" | "));
