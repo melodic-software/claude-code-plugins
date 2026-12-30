@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/review/skills/explain-change/SKILL.md
-# test-scope: plugins/review/.claude-plugin/plugin.json config/review-digest.yaml plugins/review/view-bridge/session-bridge.conf
+# test-scope: plugins/review/.claude-plugin/plugin.json config/review-digest.yaml plugins/review/view-bridge/session-bridge.conf lib/claude_config_dir.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
