@@ -11,7 +11,7 @@ import { orchestrateWatching } from "../watching/orchestrate-watching.js";
 import { runWatchCli } from "./run-watch.js";
 import { checkTempSpace } from "./temp-space-check.js";
 
-vi.mock("@melodic/video-digestion/shared/terminal", () => ({
+vi.mock("@melodic-software/video-digestion/shared/terminal", () => ({
   writeStderr: () => {},
   writeStdout: () => {},
 }));

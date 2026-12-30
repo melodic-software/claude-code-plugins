@@ -3,8 +3,8 @@ import http from "node:http";
 import https from "node:https";
 import { basename, dirname, extname, join, parse } from "node:path";
 
-import { createLogger } from "@melodic/video-digestion/shared/logger";
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
+import { createLogger } from "@melodic-software/video-digestion/shared/logger";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
 
 import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./extraction-io.js";
 

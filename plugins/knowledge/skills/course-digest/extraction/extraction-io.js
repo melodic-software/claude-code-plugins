@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { createLogger } from "@melodic/video-digestion/shared/logger";
-import { writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { createLogger } from "@melodic-software/video-digestion/shared/logger";
+import { writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 const DURATION_PATTERN = /(?:(\d+)h\s*)?(\d+)m\s*(\d+)?s?|(\d+)h/;
 

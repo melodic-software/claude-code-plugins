@@ -1,4 +1,4 @@
-import { fail, ok } from "@melodic/video-digestion/shared/result";
+import { fail, ok } from "@melodic-software/video-digestion/shared/result";
 
 import { lookupAdapter } from "../adapters/registry.js";
 

@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 
-import { spawnAsync } from "@melodic/video-digestion/shared/process";
+import { spawnAsync } from "@melodic-software/video-digestion/shared/process";
 
 import { adapterSourceDeclarations } from "../acquisition/acquire.js";
 import { spawnFailureDetail } from "../acquisition/acquire-with-retry.js";

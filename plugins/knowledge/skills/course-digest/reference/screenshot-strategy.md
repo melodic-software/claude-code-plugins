@@ -156,7 +156,7 @@ Measured across a full code-heavy course extraction. Re-check any row that stops
 | **`spawnSync` with args array, not `execSync`** | CRLF in `-headers` value breaks shell parsing on Windows. `spawnSync` bypasses the shell |
 | **Fresh temp dir per Playwright run** | Stale persistent context profiles interfere with cookie injection. Use `course-extraction-${Date.now()}` |
 | **`page.evaluate()` for shadow DOM detection** | `locator.isVisible()` fails on web components (mux-player). Use `document.querySelector()` via evaluate |
-| **Dedup is perceptual-hash based** | `classify-frames.js --phase dedup` flags a frame as a likely duplicate when its perceptual hash is within `DEFAULT_MAX_HAMMING_DISTANCE` (in `@melodic/video-digestion/frames/dedup`) of the last kept frame of the same capture type (interval or scene) |
+| **Dedup is perceptual-hash based** | `classify-frames.js --phase dedup` flags a frame as a likely duplicate when its perceptual hash is within `DEFAULT_MAX_HAMMING_DISTANCE` (in `@melodic-software/video-digestion/frames/dedup`) of the last kept frame of the same capture type (interval or scene) |
 | **Scene threshold 0.1 is the only viable value** | 0.2 catches almost nothing for screencast content. The cliff is dramatic |
 | **A timestamp is exact only when it was recorded** | A frame listed in `frame-times.json` uses its recorded time; any other frame is linearly interpolated across the video duration |
 

@@ -10,10 +10,10 @@ import {
   detectRepoStructure,
   diffSections,
   parseGitHubUrl,
-} from "@melodic/repo-analysis";
-import { shallowCloneGitHubRepo } from "@melodic/repo-analysis/clone";
-import { createLogger } from "@melodic/video-digestion/shared/logger";
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
+} from "@melodic-software/repo-analysis";
+import { shallowCloneGitHubRepo } from "@melodic-software/repo-analysis/clone";
+import { createLogger } from "@melodic-software/video-digestion/shared/logger";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
 
 import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./extraction-io.js";
 

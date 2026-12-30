@@ -17,12 +17,12 @@ const captured = vi.hoisted(() => ({
   probedDurationSec: null,
 }));
 
-vi.mock("@melodic/video-digestion/media/ffprobe-duration", () => ({
+vi.mock("@melodic-software/video-digestion/media/ffprobe-duration", () => ({
   probeVideoDuration: async () =>
     captured.probedDurationSec === null ? null : { durationSec: captured.probedDurationSec },
 }));
 
-vi.mock("@melodic/video-digestion/shared/terminal", () => ({
+vi.mock("@melodic-software/video-digestion/shared/terminal", () => ({
   writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
