@@ -1,4 +1,4 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/shared/web/connect.js
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh automation.json lib/claude_config_dir.py
 from __future__ import annotations
 
@@ -837,11 +837,10 @@ class TestHeadersAndCaps(ServerCase):
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
         self.assertIn(b"<html", body)
 
-    def test_the_question_shape_files_are_served_and_load_first(self):
-        for path, ctype in (
-            ("/question-shape.js", "text/javascript"),
-            ("/question-shape.css", "text/css"),
-        ):
+    def test_the_files_core_js_needs_are_served_and_load_first(self):
+        scripts = ("/question-shape.js", "/error-messages.js", "/snapshot-view.js")
+        for path in (*scripts, "/question-shape.css"):
+            ctype = "text/css" if path.endswith(".css") else "text/javascript"
             with self.subTest(path=path):
                 code, h, body = self.get(path)
                 self.assertEqual(
@@ -849,10 +848,9 @@ class TestHeadersAndCaps(ServerCase):
                 )
                 self.assertEqual(body, (server.WEB / path[1:]).read_bytes())
         page = self.get("/")[2].decode("utf-8")
-        self.assertLess(
-            page.index('<script src="/question-shape.js">'),
-            page.index('<script src="/core.js">'),
-        )
+        for script in scripts:
+            tag = f'<script src="{script}">'
+            self.assertLess(page.index(tag), page.index('<script src="/core.js">'))
         self.assertLess(
             page.index('href="/question-shape.css"'), page.index('href="/app.css"')
         )

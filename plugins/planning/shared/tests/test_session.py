@@ -1,4 +1,4 @@
-# test-scope: plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/shared/tests/fixtures/*.json
+# test-scope: plugins/planning/shared/web/*.js plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/shared/tests/fixtures/*.json
 # test-scope: plugins/planning/shared/tests/*.py plugins/planning/shared/tests/*.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py lib/claude_config_dir.py
 
 from __future__ import annotations
@@ -7814,7 +7814,7 @@ class TestChatReactions(SessionCase):
             f'const OTHER = "{session.OTHER}";',
             (web / "question-shape.js").read_text(encoding="utf-8"),
         )
-        for name in ("core.js", "app.js"):
+        for name in ("core.js", "snapshot-view.js", "app.js"):
             with self.subTest(name=name):
                 self.assertNotIn(
                     f'=== "{session.OTHER}"', (web / name).read_text(encoding="utf-8")

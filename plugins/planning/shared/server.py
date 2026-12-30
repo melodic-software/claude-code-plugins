@@ -82,16 +82,16 @@ APP_MODULES = (
     "tree-view.js",
     "uploads.js",
 )
+PAGE_SCRIPTS = (
+    *("question-shape.js", "error-messages.js", "snapshot-view.js", "core.js"),
+    *("connect.js", "app.js", "proto.js"),
+)
 STATIC = {
     "/": ("index.html", "text/html"),
-    "/core.js": ("core.js", "text/javascript"),
-    "/app.js": ("app.js", "text/javascript"),
-    "/connect.js": ("connect.js", "text/javascript"),
-    "/question-shape.js": ("question-shape.js", "text/javascript"),
+    **{f"/{name}": (name, "text/javascript") for name in PAGE_SCRIPTS},
     "/core.css": ("core.css", "text/css"),
     "/app.css": ("app.css", "text/css"),
     "/question-shape.css": ("question-shape.css", "text/css"),
-    "/proto.js": ("proto.js", "text/javascript"),
     "/web-vitals.attribution.iife.js": (
         "web-vitals.attribution.iife.js",
         "text/javascript",

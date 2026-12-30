@@ -271,6 +271,17 @@ async function main() {
       rejections().some((b) => b.message === "boom"),
       JSON.stringify(rejections()),
     );
+    await guest.evaluate(() => {
+      void window.Core.setTitle("ZZTITLEZZ");
+    });
+    const refusedActions = () =>
+      rejections().filter((b) => /^(owner|moderator)-only 403$/.test(b.message));
+    for (let i = 0; i < 40 && !refusedActions().length; i++) await guest.waitForTimeout(100);
+    ok(
+      "  and a refused action that no caller handles sends its code",
+      refusedActions().length === 1 && !w.bodies.some((b) => b.includes("ZZTITLEZZ")),
+      JSON.stringify(rejections()),
+    );
 
     await setVisibility(guest, "hidden");
     let sums = await summaries(guest, w, 1);
@@ -639,6 +650,7 @@ async function main() {
         !/Failed to load resource/.test(m) &&
         !m.includes(THROWN) &&
         m !== "Object" &&
+        m !== "Refusal: Only the owner can do that." &&
         m !== "Error: boom",
     );
     ok("no other page error", pageErrs.length === 0, pageErrs.slice(0, 3).join(" | "));

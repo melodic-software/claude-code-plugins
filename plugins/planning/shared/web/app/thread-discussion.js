@@ -230,8 +230,7 @@ export function initThreadDiscussion(ctx) {
       guestKind(ui.askKind, ui.askWeb),
       text,
       ex,
-      own ? "self" : "host",
-      own ? undefined : aud,
+      own ? { runner: "self" } : { audience: aud },
     )
       .then(() => {
         Kit.sent(askTa, "ask:" + qid);

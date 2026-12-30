@@ -1,8 +1,8 @@
 # Snapshot map: prototype names the page reads, and their contract names
 
 The page (`web/app.js`) reads the prototype's state names. `web/core.js` is the only file that talks
-to the server: it reads the contract snapshot (`GET /api/state?since=<rev>`) and builds the
-prototype-shaped view in `toView()`, which is the complete mapping. Each row below is one name the
+to the server: it reads the contract snapshot (`GET /api/state?since=<rev>`). `toView()` in
+`web/snapshot-view.js` builds the prototype-shaped view and is the complete mapping. Each row below is one name the
 page reads, the contract field it comes from, and how. `tests/test_server.py`
 `TestSnapshotContract` pins the contract side of these rows against `tests/fixtures/state-sample.json`.
 
@@ -61,7 +61,7 @@ Views: G = every person, M = owner and leaders, O = owner only.
 | `id`, `text`, `round`, `dependsOn`, `references`, `lockedText` | same | same |
 | `format` (`"choice"`, `"confirm"`, absent) | `format.kind` | `text` becomes absent |
 | `options[{id, label, image}]` | `format.options` (choice), `format.variants` (prototype) | same ids |
-| confirm option ids `opt-yes`, `opt-no` | option ids `yes`, `no` | renamed both ways in `core.js` |
+| confirm option ids `opt-yes`, `opt-no` | option ids `yes`, `no` | renamed in `snapshot-view.js`, and back in `core.js` |
 | `image`, `rect` (confirm) | `format.image`, `format.rect` | same |
 | `needsReview` (`{because, ts}` or absent) | `needsReview` (list) | newest flag, `ts` from `at` |
 | `from` (suggested by, a name) | `origin.kind === "proposal"` | the proposal author's name when visible |
