@@ -1,28 +1,34 @@
-import { expect, test } from "claude-code/testing";
+import type { On, UiNotifyResult } from "claude-code";
+import { expect, type TestBody, test } from "claude-code/testing";
+
+type Kit = Parameters<TestBody>[0];
+type Stub = Parameters<TestBody>[1];
 
 declare function setTimeout(fn: () => void, ms: number): unknown;
 
 const SENDER = {
   name: "toast-sender",
-  register(on: any) {
-    on("tool.call", async ($: any, e: any, next: any) => {
+  register(on: On) {
+    on("tool.call", async ($, e, next) => {
       $.ui.toast("build finished");
       return next(e);
     });
   },
-} as any;
+};
 
 const ECHO = {
   name: "toast-echo",
-  register(on: any) {
-    on("ui.notify", async ($: any, e: any, next: any) => {
+  register(on: On) {
+    on("ui.notify", async ($, e, next) => {
       $.ui.toast(e.text);
       return next(e);
     });
   },
-} as any;
+};
 
-const world = (on: any, answer: unknown = { value: { isSent: true, channel: "kitty" } }) => {
+type Answer = { value: UiNotifyResult } | { deny: string };
+
+const world = (on: Stub, answer: Answer = { value: { isSent: true, channel: "kitty" } }) => {
   const toasts: string[] = [];
   const notified: { text: string; title?: string }[] = [];
   on("ui.toast", ($: unknown, e: { text: string }) => (toasts.push(e.text), { value: undefined }));
@@ -36,7 +42,7 @@ const world = (on: any, answer: unknown = { value: { isSent: true, channel: "kit
   return { toasts, notified };
 };
 
-const fire = async ($: any) => {
+const fire = async ($: Kit) => {
   await $.tool.call({ tool: "Bash", command: "true" });
   await new Promise<void>((resolve) => void setTimeout(resolve, 20));
 };

@@ -13,7 +13,7 @@ export const tokens = (n: number): string => {
 };
 
 export const headerText = (v: LiveView): string =>
-  `◆ context ${tokens(v.used)} of ${tokens(v.window)}${v.compactsAt !== undefined ? ` · compacts at ${tokens(v.compactsAt)}` : ""} ${Math.round(v.percent)}%`;
+  `◆ context ${tokens(v.used)} of ${tokens(v.window)}${v.compactsAt === undefined ? "" : ` · compacts at ${tokens(v.compactsAt)}`} ${Math.round(v.percent)}%`;
 
 const entry = (c: LiveCategory): string =>
   `${c.name} ${tokens(c.tokens)} ${c.deferred ? "deferred" : `${Math.round(c.percent)}%`}`;
@@ -59,16 +59,18 @@ export const PaneBody = (draw: Draw, { view: v, error }: LiveState, columns: num
   const { Box, Text } = draw;
   return (
     <Box flexDirection="column">
-      {v !== null ? (
+      {v === null ? null : (
         <Text bold wrap="truncate">
           {headerText(v)}
         </Text>
-      ) : null}
-      {error !== null ? (
+      )}
+      {error === null ? (
+        v === null ? (
+          <Text dimColor>waiting for next response</Text>
+        ) : null
+      ) : (
         <Text dimColor wrap="truncate">{`usage unavailable: ${error}`}</Text>
-      ) : v === null ? (
-        <Text dimColor>waiting for next response</Text>
-      ) : null}
+      )}
       {v !== null && v.categories.length > 0 ? Bar(draw, v.categories, columns) : null}
       {v?.categories.map((c) => (
         <Box flexDirection="column">
@@ -106,11 +108,11 @@ const Legend = ({ Box, Text }: Draw, categories: LiveCategory[]) => {
     .join("");
   return (
     <Box flexDirection="row">
-      {before !== "" ? <Text wrap="truncate">{before}</Text> : null}
+      {before === "" ? null : <Text wrap="truncate">{before}</Text>}
       <Text color={WARNING} wrap="truncate">
         {entry(warned)}
       </Text>
-      {after !== "" ? <Text wrap="truncate">{after}</Text> : null}
+      {after === "" ? null : <Text wrap="truncate">{after}</Text>}
     </Box>
   );
 };

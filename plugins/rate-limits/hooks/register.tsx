@@ -130,7 +130,7 @@ export const parseConfig = (options: Record<string, unknown>): Config => {
 };
 
 const resetsMsOf = (limit: SessionRateLimit) =>
-  limit.resetsAt === undefined ? NaN : Date.parse(limit.resetsAt);
+  limit.resetsAt === undefined ? Number.NaN : Date.parse(limit.resetsAt);
 
 export const liveWindows = (limits: readonly SessionRateLimit[], nowMs: number): Reading => {
   const reading: Reading = new Map();
@@ -224,7 +224,10 @@ export const recordCrossings = (st: State, reading: Reading, cfg: Config, nowMs:
       prev = undefined;
     }
     if (prev !== undefined && RANK[level] <= RANK[prev.level]) continue;
-    st.levels.set(kind, { level, resetsMs: Number.isFinite(resetsMs) ? resetsMs : Infinity });
+    st.levels.set(kind, {
+      level,
+      resetsMs: Number.isFinite(resetsMs) ? resetsMs : Number.POSITIVE_INFINITY,
+    });
     if (level === "quiet") continue;
     st.pending.set(kind, { event: level, limit });
     if (prev !== undefined) changes.push([kind, level]);
@@ -495,11 +498,11 @@ async function statusText($: EngineInterface, st: State, cfg: Config) {
     return `${name} window: ${limit.percentUsed}% used, ${modelVerdict(levelOf(limit.percentUsed, cfg), cfg)}${reset}`;
   });
   const home = await homeDir($);
-  const snapshot = !cfg.writes
-    ? "off (rate_limits_enabled is false)"
-    : home
+  const snapshot = cfg.writes
+    ? home
       ? contractFile(home, SNAPSHOT_FILE)
-      : "no home directory to write under";
+      : "no home directory to write under"
+    : "off (rate_limits_enabled is false)";
   const spend = spendOf(st);
   return [
     "From the last API response:",
@@ -634,7 +637,7 @@ async function writeSnapshot(
     .read(target)
     .then((text) => JSON.parse(String(text)) as Partial<Body>)
     .catch(() => undefined);
-  const diskAt = onDisk?.captured_at === undefined ? NaN : Date.parse(onDisk.captured_at);
+  const diskAt = onDisk?.captured_at === undefined ? Number.NaN : Date.parse(onDisk.captured_at);
   if (
     trigger === "timer" &&
     onDisk !== undefined &&
@@ -946,11 +949,13 @@ export const register: Register = (on, options) => {
             {bandText(st.reading)}
           </Text>
         ) : null}
-        {changes !== undefined ? (
+        {changes === undefined ? (
+          notice === undefined ? null : (
+            <Text wrap="wrap">{notice.text}</Text>
+          )
+        ) : (
           desktopNotice($, ui, changes, nowMs, () => clearNotice($, st, "crossing"))
-        ) : notice !== undefined ? (
-          <Text wrap="wrap">{notice.text}</Text>
-        ) : null}
+        )}
         {theirs}
       </Box>
     );

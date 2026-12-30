@@ -32,7 +32,7 @@ const toView = (context: SessionContextUsage): LiveView | null => {
   return {
     used: b.totalTokens,
     window: b.rawMaxTokens,
-    ...(b.autoCompactThreshold !== undefined ? { compactsAt: b.autoCompactThreshold } : {}),
+    ...(b.autoCompactThreshold === undefined ? {} : { compactsAt: b.autoCompactThreshold }),
     percent: b.percentage,
     categories: b.categories.map((c) => ({
       name: c.name,
