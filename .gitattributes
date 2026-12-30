@@ -1,38 +1,7 @@
 * text=auto eol=lf
-
-*.md    diff=markdown
-*.sh    diff=bash
-*.bash  diff=bash
-*.cs    diff=csharp
-*.sql   diff=sql
-*.py    diff=python
-
-*.ps1   text eol=lf
-*.psm1  text eol=lf
-*.psd1  text eol=lf
-
-*.cmd   text eol=crlf
-*.bat   text eol=crlf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
 
 package-lock.json   linguist-generated
 packages.lock.json  linguist-generated
-pnpm-lock.yaml      linguist-generated
 *.lock              linguist-generated
-*.g.cs              linguist-generated
-*.Designer.cs       linguist-generated
-Migrations/*.cs     linguist-generated
-
-*.png    binary
-*.jpg    binary
-*.jpeg   binary
-*.gif    binary
-*.ico    binary
-*.webp   binary
-*.pdf    binary
-*.zip    binary
-*.gz     binary
-*.7z     binary
-*.woff   binary
-*.woff2  binary
-*.ttf    binary
-*.otf    binary
