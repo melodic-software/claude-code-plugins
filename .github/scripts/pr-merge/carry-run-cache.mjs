@@ -4,7 +4,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
-import { setOutputs } from "../lib/step-runtime.mjs";
+import { print, setOutputs } from "../lib/step-runtime.mjs";
 import { isObject, onMain, REPO, writeAtomic } from "./head-ref-map.mjs";
 import { escapeCommand, ghDownload, newestTrustedRun, sharedReads } from "./rotation.mjs";
 
@@ -27,8 +27,8 @@ const WORKFLOW_PATH = ".github/workflows/pr-verify.yml";
 const SHA = /^[0-9a-f]{40}$/;
 const ZONED = /(Z|[+-]\d\d:\d\d)$/;
 
-const warn = (what, error) =>
-  console.log(`::warning::${what}: ${escapeCommand(error?.message ?? error)}`);
+const warn = (log, what, error) =>
+  log(`::warning::${what}: ${escapeCommand(error?.message ?? error)}`);
 
 function dated(entry, now, days) {
   if (!isObject(entry) || typeof entry.at !== "string" || !ZONED.test(entry.at)) return false;
@@ -123,7 +123,7 @@ export function carry(data, { repo, branch, now }) {
   return out;
 }
 
-export function main(env = process.env, now = Date.now()) {
+export function main(env = process.env, now = Date.now(), log = print) {
   const {
     CARRY_FROM: from,
     CARRY_TO: to,
@@ -135,20 +135,20 @@ export function main(env = process.env, now = Date.now()) {
       throw new Error("CARRY_FROM, CARRY_TO and GITHUB_REPOSITORY are required");
     }
     if (!existsSync(from)) {
-      console.log("no run cache to carry");
+      log("no run cache to carry");
       return;
     }
     const kept = carry(JSON.parse(readFileSync(from, "utf8")), { repo, branch, now });
     writeAtomic(to, JSON.stringify(kept));
     const any = Object.values(kept).some((entries) => Object.keys(entries).length > 0);
     setOutputs(any ? { carried: "true", kept: "true" } : { carried: "true" }, env.GITHUB_OUTPUT);
-    console.log(
+    log(
       Object.entries(kept)
         .map(([section, entries]) => `${section}=${Object.keys(entries).length}`)
         .join(" "),
     );
   } catch (error) {
-    warn("the run cache was not carried", error);
+    warn(log, "the run cache was not carried", error);
   }
 }
 
@@ -161,7 +161,7 @@ export function withCarried(base, extra) {
   return out;
 }
 
-export async function read({ env = process.env, actions: client, download } = {}) {
+export async function read({ env = process.env, actions: client, download, log = print } = {}) {
   const { CARRY_TO: to, GITHUB_REPOSITORY: repo = "" } = env;
   try {
     if (to) rmSync(to, { force: true });
@@ -185,7 +185,7 @@ export async function read({ env = process.env, actions: client, download } = {}
       const text = download(id, name);
       const data = JSON.parse(text);
       if (!isObject(data)) throw new Error(`the ${name} file of run ${id} is not a JSON object`);
-      console.log(`${name} of run ${id}`);
+      log(`${name} of run ${id}`);
       return { text, data };
     };
     const mergeId = await find(CARRY_ARTIFACT);
@@ -194,7 +194,7 @@ export async function read({ env = process.env, actions: client, download } = {}
       try {
         kept = load(CARRY_ARTIFACT, mergeId);
       } catch (error) {
-        warn(`the ${CARRY_ARTIFACT} file was not carried`, error);
+        warn(log, `the ${CARRY_ARTIFACT} file was not carried`, error);
       }
     }
     let verify;
@@ -202,17 +202,17 @@ export async function read({ env = process.env, actions: client, download } = {}
       const verifyId = await find(VERIFY_ARTIFACT);
       if (verifyId !== undefined) verify = load(VERIFY_ARTIFACT, verifyId);
     } catch (error) {
-      warn("the verifier reads were not carried", error);
+      warn(log, "the verifier reads were not carried", error);
     }
     if (kept === undefined && verify === undefined) {
-      console.log("no earlier run cache to carry");
+      log("no earlier run cache to carry");
       return;
     }
     const text =
       verify === undefined ? kept.text : JSON.stringify(withCarried(kept?.data ?? {}, verify.data));
     writeAtomic(to, text);
   } catch (error) {
-    warn("the run cache was not carried", error);
+    warn(log, "the run cache was not carried", error);
   }
 }
 

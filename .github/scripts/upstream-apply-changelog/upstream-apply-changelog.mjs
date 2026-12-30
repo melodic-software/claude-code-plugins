@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
+import { appendSummary, print, setOutputs } from "../lib/step-runtime.mjs";
 import { LANES_APP_LOGIN } from "../pr-merge/merge-holds.mjs";
 
 export const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$/;
@@ -347,9 +347,9 @@ async function openKeys(api, repo, release) {
 
 // GitHub drops a type the token may not set without an error
 // (https://docs.github.com/en/rest/issues/issues#create-an-issue).
-function checkFiled(filed) {
+function checkFiled(filed, log) {
   if (filed?.type?.name !== ISSUE_TYPE)
-    console.log(`::warning::#${filed?.number} came back without Issue Type ${ISSUE_TYPE}`);
+    log(`::warning::#${filed?.number} came back without Issue Type ${ISSUE_TYPE}`);
 }
 
 function fieldIdFromLaneConfig() {
@@ -402,15 +402,15 @@ async function ensureWorkStatus(api, repo, number, value, fieldId) {
   return setWorkStatus(api, repo, number, value, fieldId);
 }
 
-async function fileIssue({ api, repo, issue, status, getFieldId }) {
+async function fileIssue({ api, repo, issue, status, getFieldId, log }) {
   const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: issue });
-  checkFiled(filed);
+  checkFiled(filed, log);
   return Number.isInteger(filed?.number)
     ? setWorkStatus(api, repo, filed.number, status, await getFieldId())
     : false;
 }
 
-async function fileStopNotice(api, repo, release, stop, getFieldId) {
+async function fileStopNotice({ api, repo, release, stop, getFieldId, log }) {
   const marker = releaseMarker(release);
   const q = encodeURIComponent(
     `repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`,
@@ -427,7 +427,14 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
     }
     return `the stop notice #${issue.number} is already filed`;
   }
-  const set = await fileIssue({ api, repo, issue: stopIssue(release, stop), status, getFieldId });
+  const set = await fileIssue({
+    api,
+    repo,
+    issue: stopIssue(release, stop),
+    status,
+    getFieldId,
+    log,
+  });
   return set
     ? `filed the stop notice (${stop})`
     : `filed the stop notice (${stop}; work status not set)`;
@@ -435,7 +442,7 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function partitionOpenHandoffs(kept, open) {
+function partitionOpenHandoffs(kept, open, log) {
   const toFile = [];
   const openIssueStatuses = new Map();
   for (const h of kept) {
@@ -449,12 +456,12 @@ function partitionOpenHandoffs(kept, open) {
         openIssueStatuses.set(existingNumber, batchWorkStatus([h]));
       }
     }
-    console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
+    log(`${h.key}: already open in #${existingNumber}; not filed again`);
   }
   return { toFile, openIssueStatuses };
 }
 
-async function fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId }) {
+async function fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId, log }) {
   if (!toFile.length) return "filed 0 handoff issues";
   const statusSet = await fileIssue({
     api,
@@ -462,6 +469,7 @@ async function fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getF
     issue: batchIssue(release, toFile, broken),
     status: batchWorkStatus(toFile),
     getFieldId,
+    log,
   });
   return `filed 1 batched handoff issue (${count(toFile.length, "row")}${statusSet ? "" : "; work status not set"})`;
 }
@@ -474,23 +482,24 @@ export async function fileHandoffs({
   api,
   summary = () => {},
   broken = [],
+  log = print,
 }) {
   if (!planned.length && !stop) return "no handoffs; nothing filed";
   let fieldIdPromise = null;
   const getFieldId = () => (fieldIdPromise ??= resolveWorkStatusFieldId(api, repo));
-  const said = stop ? [await fileStopNotice(api, repo, release, stop, getFieldId)] : [];
+  const said = stop ? [await fileStopNotice({ api, repo, release, stop, getFieldId, log })] : [];
   const logged = planned.filter((h) => routeOf(h) === "log");
   for (const h of logged) {
-    console.log(docsLagLine(h));
+    log(docsLagLine(h));
     summary(docsLagLine(h));
   }
   const kept = planned.filter((h) => routeOf(h) !== "log");
   const open = kept.length ? await openKeys(api, repo, release) : new Map();
-  const { toFile, openIssueStatuses } = partitionOpenHandoffs(kept, open);
+  const { toFile, openIssueStatuses } = partitionOpenHandoffs(kept, open, log);
   for (const [existingNumber, status] of openIssueStatuses) {
     await ensureWorkStatus(api, repo, existingNumber, status, await getFieldId());
   }
-  said.push(await fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId }));
+  said.push(await fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId, log }));
   if (kept.length > toFile.length) said.push(`${kept.length - toFile.length} already open`);
   if (logged.length) said.push(`${count(logged.length, "docs-lag row")} logged`);
   return said.join("; ");
@@ -654,7 +663,7 @@ async function isTrippedByCircuitBreaker(repo, candidate, stepSummary) {
       ? "hit max-turns (1-strike stop)"
       : `failed ${breaker.strikes} times (limit ${FAILURE_STRIKE_LIMIT})`;
   const line = `Claude Code ${candidate} skipped by circuit breaker: ${detail}; run manual workflow_dispatch to override`;
-  console.log(`::notice::${line}`);
+  print(`::notice::${line}`);
   appendSummary(`- ${line}`, stepSummary);
   return true;
 }
@@ -665,7 +674,7 @@ async function selectGateCandidate(repo, candidates, { isManual, stepSummary }) 
       `/repos/${repo}/actions/artifacts?per_page=1&name=${doneArtifact(candidate)}`,
     );
     if (alreadyProcessed(done)) {
-      console.log(`Claude Code ${candidate} was already processed`);
+      print(`Claude Code ${candidate} was already processed`);
       continue;
     }
     if (!isManual && (await isTrippedByCircuitBreaker(repo, candidate, stepSummary))) continue;
@@ -687,7 +696,7 @@ async function gate(env) {
     stepSummary: env.GITHUB_STEP_SUMMARY,
   });
   if (!release) {
-    console.log("no unprocessed Claude Code release; nothing to do");
+    print("no unprocessed Claude Code release; nothing to do");
     output("proceed", "false");
     return;
   }
@@ -700,7 +709,7 @@ async function gate(env) {
   );
   const started = startedInWindow(recent?.artifacts ?? [], Date.now());
   if (started >= cap) {
-    console.log(
+    print(
       `::notice::upstream-apply-changelog started ${started} runs in the last 24 hours, at its cap of ${cap}; Claude Code ${release} waits`,
     );
     output("proceed", "false");
@@ -713,7 +722,7 @@ async function planFiles(env) {
   const { IN, RELEASE: release, BASE_SHA: baseSha } = env;
   const plan = readPlan(readFileSync(`${IN}/plan.json`, "utf8"), { release, baseSha });
   writeFileSync(`${IN}/publish.txt`, publishText(plan, release));
-  console.log(`${plan.handoffs.length} handoffs`);
+  print(`${plan.handoffs.length} handoffs`);
 }
 
 async function publish(env) {
@@ -721,17 +730,17 @@ async function publish(env) {
   const plan = readPlan(readFileSync(PLAN_FILE, "utf8"), { release, baseSha });
   const summary = (line) => appendSummary(`- ${line}`, env.GITHUB_STEP_SUMMARY);
   for (const text of plan.broken) {
-    console.log(`::warning::${brokenLine(text)}`);
+    print(`::warning::${brokenLine(text)}`);
     summary(brokenLine(text));
   }
   if (!marksDone(plan.stop_reason)) {
-    console.log(
+    print(
       `::notice::the plan for Claude Code v${release} stopped (${plan.stop_reason}); nothing filed, and the next run takes it again`,
     );
     output("done", "false");
     return;
   }
-  console.log(
+  print(
     await fileHandoffs({
       repo,
       release,
@@ -753,7 +762,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   run(process.env).catch((error) => {
-    console.log(`::error::${String(error.message).replace(/[\r\n]+/g, " ")}`);
+    print(`::error::${String(error.message).replace(/[\r\n]+/g, " ")}`);
     process.exit(1);
   });
 }

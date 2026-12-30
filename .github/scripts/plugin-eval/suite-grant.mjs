@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
 
-import { isMainModule } from "../lib/step-runtime.mjs";
+import { byText, isMainModule, print } from "../lib/step-runtime.mjs";
 import { findCases, runValidator } from "./deterministic-suite.mjs";
 
 const USAGE =
@@ -137,7 +137,7 @@ export const covers = (grant, tool) => grant.includes(tool) || grant.includes(ba
 
 export function suiteGrant(selected, readOnly, given = []) {
   const declared = (item) => item.tools.filter((tool) => !readOnly.has(tool));
-  const derived = [...new Set(selected.flatMap(declared))].sort();
+  const derived = [...new Set(selected.flatMap(declared))].sort(byText);
   const grant = [...new Set([...given, ...derived])];
   if (given.length === 0) {
     return { grant, missing: [] };
@@ -215,7 +215,7 @@ function reportGrantErrors({ missing, conflicts, error }) {
 export function main(
   argv = process.argv.slice(2),
   stdin = () => readFileSync(0, "utf8"),
-  log = console.log,
+  log = print,
   error = console.error,
 ) {
   const options = parseGrantCliOptions(argv);

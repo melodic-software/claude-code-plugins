@@ -6,6 +6,7 @@ import {
   appendSummary,
   isMainModule,
   parseKeyValueLines,
+  print,
   runScript,
   setOutputs,
 } from "../../scripts/lib/step-runtime.mjs";
@@ -43,7 +44,7 @@ export function planTestLanes(options: PlanTestLanesOptions): PlanTestLanesResul
     githubStepSummary,
     plannerScript = "scripts/plan-test-lanes.sh",
     cwd = process.cwd(),
-    log = console.log,
+    log = print,
   } = options;
   const planPath = join(runnerTemp, "plan.txt");
   const args = ["--skip-covered-python-wrappers", ...(diffBase ? ["--base", diffBase] : [])];

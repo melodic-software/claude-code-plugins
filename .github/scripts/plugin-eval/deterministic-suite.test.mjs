@@ -49,7 +49,7 @@ test("only the cases with deterministic graders are copied, with the suite's oth
     const { evalDir, kept, dropped } = deterministicSuite(dir, "evals-deterministic");
     assert.equal(evalDir, "evals");
     assert.deepEqual(kept, ["group/nested", "regex-only"]);
-    assert.deepEqual(dropped.sort(), ["judged", "listed"]);
+    assert.deepEqual(new Set(dropped), new Set(["judged", "listed"]));
     const out = join(dir, "evals-deterministic");
     assert.ok(existsSync(join(out, "regex-only/graders/says-hi.md")));
     assert.ok(existsSync(join(out, "group/nested/graders/used.md")));

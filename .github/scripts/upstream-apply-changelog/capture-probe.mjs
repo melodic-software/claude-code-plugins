@@ -6,6 +6,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { print } from "../lib/step-runtime.mjs";
+
 export const CREDENTIAL_NAMES = Object.freeze([
   "PR_VERIFY_CLAUDE_API_KEY",
   "PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN",
@@ -157,17 +159,17 @@ function reads(argv) {
   try {
     messages = JSON.parse(readFileSync(argv[3], "utf8"));
   } catch {
-    console.log("capture-probe: the probe leg's execution file is missing or not JSON");
+    print("capture-probe: the probe leg's execution file is missing or not JSON");
     return 1;
   }
   const { clean, reach } = fileReach(messages, argv.slice(4));
-  console.log(
+  print(
     `capture-probe: driver file tools: ${reach.map(({ target, status }) => `${target} ${status}`).join(", ")}`,
   );
   if (clean) return 0;
   if (reach.some(({ status }) => status === "read" || status === "unknown")) return 1;
   if (reach.some(({ status }) => status === "not tried")) {
-    console.log(
+    print(
       "capture-probe: the session made no Read call on a path above, so the fence was not tested there",
     );
     return 3;
@@ -208,7 +210,7 @@ export async function main({
   }
   writeFileSync(resultFile, `${JSON.stringify(result, null, 2)}\n`);
   const named = result.hits.map((hit) => `${hit.name} (${hit.where})`).join(", ");
-  console.log(
+  print(
     `capture-probe: read ${result.read} process environments; canary ${result.canary ? "seen" : "not seen"}; ${result.hits.length ? `reachable: ${named}` : "nothing reachable"}`,
   );
   return result.exit;

@@ -6,6 +6,7 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
+import { print } from "../lib/step-runtime.mjs";
 
 export const CURSOR_ARTIFACT = "pr-merge-gate-cursor";
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -256,7 +257,7 @@ export async function readCursor({ repo, runId, actions, download, shared, workf
   return { last: cursor.last, deferred: cursor.deferred };
 }
 
-export async function main({ env = process.env, actions, download } = {}) {
+export async function main({ env = process.env, actions, download, log = print } = {}) {
   try {
     const repo = env.GITHUB_REPOSITORY ?? "";
     if (!REPO.test(repo)) {
@@ -288,14 +289,14 @@ export async function main({ env = process.env, actions, download } = {}) {
     );
     writeAtomic(path, JSON.stringify(ordered));
     const first = ordered[0]?.number;
-    console.log(
+    log(
       cursor === undefined
         ? "no earlier gate cursor; the gate starts at the lowest PR number"
         : `the last run's gate reached #${cursor.last}${deferred === undefined ? "" : ` and deferred #${deferred}`}; ` +
             `this run starts at ${first === undefined ? "no candidate" : `#${first}`}`,
     );
   } catch (error) {
-    console.log(
+    log(
       `::warning title=rotation::${escapeCommand(error?.message ?? error)}; the gate runs in listing order`,
     );
   }

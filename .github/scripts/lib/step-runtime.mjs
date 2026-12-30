@@ -55,6 +55,13 @@ export function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Orders strings by code unit, as sort() without a function does. */
+export const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+export function print(line) {
+  process.stdout.write(`${line}\n`);
+}
+
 export function runCli(metaUrl, label, run) {
   if (!isMainModule(metaUrl)) return;
   run().catch((error) => {

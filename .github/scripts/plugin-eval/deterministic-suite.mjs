@@ -14,7 +14,7 @@ import process from "node:process";
 import { isDeepStrictEqual } from "node:util";
 
 import { repoPath } from "../lib/github-repo-root.mjs";
-import { isMainModule } from "../lib/step-runtime.mjs";
+import { isMainModule, print } from "../lib/step-runtime.mjs";
 
 const SKIP_DIRS = new Set(["results", "mocks", "graders", "node_modules", "__pycache__"]);
 const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;
@@ -546,7 +546,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    console.log(
+    print(
       JSON.stringify(deterministicSuite(pluginDir, outName, { cases, from, keepJudged, readOnly })),
     );
   } catch (error) {

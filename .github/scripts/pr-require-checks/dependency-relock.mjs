@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { runAsScript } from "../lib/run-main.mjs";
+import { print } from "../lib/step-runtime.mjs";
 import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
 import { unifiedDiff } from "./unified-diff.mjs";
 
@@ -236,7 +237,7 @@ function checkPipGroup(group, read, log) {
   return code;
 }
 
-export function main(argv, { log = (line) => console.log(line) } = {}) {
+export function main(argv, { log = print } = {}) {
   if (argv[0] === "patch" && argv.length === 4) {
     const request = JSON.parse(readFileSync(argv[1], "utf8"));
     writeFileSync(argv[3], relockPatch(request, readFileSync(argv[2], "utf8")));

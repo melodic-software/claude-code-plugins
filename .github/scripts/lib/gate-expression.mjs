@@ -30,7 +30,8 @@ function tokenize(expression) {
 export const truthy = (v) =>
   !(Object.is(v, false) || v === 0 || v === "" || v === null || v === undefined || Number.isNaN(v));
 const string = (v) => (v === null || v === undefined ? "" : String(v));
-const number = (v) => (v === null || v === undefined ? 0 : typeof v === "object" ? NaN : Number(v));
+const number = (v) =>
+  v === null || v === undefined ? 0 : typeof v === "object" ? Number.NaN : Number(v);
 const equal = (a, b) => {
   if (typeof a === "string" && typeof b === "string") return a.toLowerCase() === b.toLowerCase();
   if (typeof a === "object" && typeof b === "object") return a === b;

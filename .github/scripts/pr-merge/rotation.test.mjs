@@ -56,7 +56,10 @@ test("budgeted runs reach every candidate across runs", () => {
     for (const c of reached) seen.add(c.number);
     last = reached.at(-1).number;
   }
-  assert.deepEqual([...seen].sort(), [1, 2, 3, 4, 5]);
+  assert.deepEqual(
+    [...seen].sort((a, b) => a - b),
+    [1, 2, 3, 4, 5],
+  );
 });
 
 let n = 0;
@@ -89,22 +92,17 @@ async function run({ pages = [[]], cursors = {}, fail } = {}) {
     return cursors[id];
   };
   const lines = [];
-  const log = console.log;
-  console.log = (line) => lines.push(String(line));
-  try {
-    await main({
-      env: {
-        GITHUB_REPOSITORY: REPO,
-        GITHUB_RUN_ID: "999",
-        CANDIDATES_PATH: candidates,
-        CARRY_WORKFLOW_PATH: TEST_WORKFLOW,
-      },
-      actions,
-      download,
-    });
-  } finally {
-    console.log = log;
-  }
+  await main({
+    env: {
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_RUN_ID: "999",
+      CANDIDATES_PATH: candidates,
+      CARRY_WORKFLOW_PATH: TEST_WORKFLOW,
+    },
+    actions,
+    download,
+    log: (line) => lines.push(String(line)),
+  });
   const written = JSON.parse(readFileSync(candidates, "utf8"));
   return {
     order: numbers(written),
@@ -282,29 +280,27 @@ async function job({ shared, total } = {}) {
     PR_MERGE_READS_PATH: paths.reads,
     CARRY_WORKFLOW_PATH: TEST_WORKFLOW,
   };
-  const log = console.log;
-  console.log = () => {};
-  try {
-    await main({
-      env: { ...env, CANDIDATES_PATH: paths.candidates },
-      actions,
-      download: download("pr-merge-gate-cursor"),
-    });
-    await headRefs({
-      mode: "read",
-      env: { ...env, HEAD_REFS_PATH: paths.map },
-      actions,
-      download: download("pr-merge-head-refs"),
-    });
-    await laneRecords({
-      mode: "read",
-      env: { ...env, LANE_RECORDS_PATH: paths.records },
-      actions,
-      download: download("pr-merge-lane-records"),
-    });
-  } finally {
-    console.log = log;
-  }
+  const log = () => {};
+  await main({
+    env: { ...env, CANDIDATES_PATH: paths.candidates },
+    actions,
+    download: download("pr-merge-gate-cursor"),
+    log,
+  });
+  await headRefs({
+    mode: "read",
+    env: { ...env, HEAD_REFS_PATH: paths.map },
+    actions,
+    download: download("pr-merge-head-refs"),
+    log,
+  });
+  await laneRecords({
+    mode: "read",
+    env: { ...env, LANE_RECORDS_PATH: paths.records },
+    actions,
+    download: download("pr-merge-lane-records"),
+    log,
+  });
   return {
     calls,
     order: numbers(JSON.parse(readFileSync(paths.candidates, "utf8"))),

@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { readDefaultBranchTip, requireBehindTip } from "../lib/default-branch-tip.mjs";
 import { createGitHub } from "../lib/github-client.mjs";
+import { print } from "../lib/step-runtime.mjs";
 import {
   escapeCommand,
   ghDownload,
@@ -124,16 +125,16 @@ export function nextMap({ previous = {}, runCache, listing, repo }) {
   return refs;
 }
 
-async function runReadMode({ repo, env, actions, download }) {
+async function runReadMode({ repo, env, actions, download, log }) {
   const found = await readMap(
     carriedReader({ repo, env, actions, download, name: MAP_ARTIFACT, file: MAP_FILE }),
   );
   if (found === undefined) {
-    console.log("no earlier head-ref map; the gate downloads each untied FAIL");
+    log("no earlier head-ref map; the gate downloads each untied FAIL");
     return;
   }
   writeAtomic(env.HEAD_REFS_PATH, serialize(repo, found.refs));
-  console.log(`head-ref map of run ${found.run}: ${Object.keys(found.refs).length} artifacts`);
+  log(`head-ref map of run ${found.run}: ${Object.keys(found.refs).length} artifacts`);
 }
 
 export function readListing(path) {
@@ -144,28 +145,28 @@ export function readListing(path) {
   return listing;
 }
 
-function readPreviousMap(path, repo) {
+function readPreviousMap(path, repo, log) {
   if (!path || !existsSync(path)) return undefined;
   try {
     return parseMap(readFileSync(path, "utf8"), repo);
   } catch (error) {
-    console.log(
+    log(
       `::warning title=head-ref map::the map read before the gate is dropped: ${escapeCommand(error?.message ?? error)}`,
     );
     return undefined;
   }
 }
 
-function runWriteMode({ repo, env }) {
+function runWriteMode({ repo, env, log }) {
   const listing = readListing(env.BABYSIT_VERIFY_LISTING);
-  const previous = readPreviousMap(env.HEAD_REFS_PATH, repo);
+  const previous = readPreviousMap(env.HEAD_REFS_PATH, repo, log);
   if (listing === undefined && previous === undefined) {
-    console.log("no saved artifact listing and no head-ref map to carry");
+    log("no saved artifact listing and no head-ref map to carry");
     return;
   }
   if (listing === undefined) {
     writeAtomic(env.HEAD_REFS_OUT, serialize(repo, previous));
-    console.log(
+    log(
       `no saved artifact listing; the head-ref map is carried as it is: ${Object.keys(previous).length} artifacts`,
     );
     return;
@@ -175,22 +176,28 @@ function runWriteMode({ repo, env }) {
     : {};
   const refs = nextMap({ previous, runCache, listing, repo });
   writeAtomic(env.HEAD_REFS_OUT, serialize(repo, refs));
-  console.log(`head-ref map for the next run: ${Object.keys(refs).length} artifacts`);
+  log(`head-ref map for the next run: ${Object.keys(refs).length} artifacts`);
 }
 
-export async function main({ mode = process.argv[2], env = process.env, actions, download } = {}) {
+export async function main({
+  mode = process.argv[2],
+  env = process.env,
+  actions,
+  download,
+  log = print,
+} = {}) {
   const repo = env.GITHUB_REPOSITORY ?? "";
   try {
     if (!REPO.test(repo)) throw new Error("GITHUB_REPOSITORY is not owner/repo");
     if (mode === "read") {
-      await runReadMode({ repo, env, actions, download });
+      await runReadMode({ repo, env, actions, download, log });
     } else if (mode === "write") {
-      runWriteMode({ repo, env });
+      runWriteMode({ repo, env, log });
     } else {
       throw new Error("the mode is read or write");
     }
   } catch (error) {
-    console.log(
+    log(
       `::warning title=head-ref map::${escapeCommand(error?.message ?? error)}; the gate downloads each untied FAIL`,
     );
   }

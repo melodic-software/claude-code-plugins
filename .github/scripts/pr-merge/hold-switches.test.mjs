@@ -320,8 +320,8 @@ test("pr-require-checks.yml, read-queue-rules.ts, and resolve-queue-hold-options
     assert.ok(key in HOLD_SWITCHES, `${at} looks up ${key}, which HOLD_SWITCHES does not have`);
   }
   assert.deepEqual(
-    [...new Set(lookups.map(({ key }) => key))].sort(),
-    ["merge.pin-hold", "merge.untrusted-removal-bot-hold"],
+    new Set(lookups.map(({ key }) => key)),
+    new Set(["merge.pin-hold", "merge.untrusted-removal-bot-hold"]),
     "the queue rules and the merge-group untrusted-provenance step take their switches from switches",
   );
   assert.equal(

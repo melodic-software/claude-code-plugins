@@ -44,13 +44,7 @@ const wf = (id, event, branch = "main", path = TEST_WORKFLOW, head_sha = sha(id)
 
 async function captureLog(run) {
   const lines = [];
-  const log = console.log;
-  console.log = (line) => lines.push(String(line));
-  try {
-    await run();
-  } finally {
-    console.log = log;
-  }
+  await run((line) => lines.push(String(line)));
   return lines;
 }
 
@@ -80,8 +74,9 @@ async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted }
     downloads.push(id);
     return files[id];
   };
-  const lines = await captureLog(() =>
+  const lines = await captureLog((log) =>
     main({
+      log,
       mode: "read",
       env: {
         GITHUB_REPOSITORY: REPO,
@@ -251,8 +246,9 @@ async function writeRun({ records, listing }) {
   if (records !== undefined) writeFileSync(paths.in, records);
   if (listing !== undefined)
     writeFileSync(paths.listing, typeof listing === "string" ? listing : JSON.stringify(listing));
-  const lines = await captureLog(() =>
+  const lines = await captureLog((log) =>
     main({
+      log,
       mode: "write",
       env: {
         GITHUB_REPOSITORY: REPO,

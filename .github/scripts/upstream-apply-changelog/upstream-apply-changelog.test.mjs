@@ -579,7 +579,7 @@ const WORK_STATUS_ID = CAPTURED_ORG_FIELDS.find((f) => f.name === WORK_STATUS_FI
 
 function trackerSearchResponse(path, issues) {
   const q = decodeURIComponent(path.match(/q=([^&]+)/)[1]);
-  const phrase = q.match(/"([^"]+)"/)[1];
+  const phrase = /"([^"]+)"/.exec(q)[1];
   const page = Number(path.match(/[?&]page=(\d+)/)?.[1] ?? 1);
   const hits = issues.filter((i) => i.body.includes(phrase) && (!q.includes("is:open") || i.state === "open"));
   return { items: hits.slice((page - 1) * 100, page * 100) };
@@ -713,13 +713,13 @@ test("a stop notice goes to needs-triage", async () => {
   });
 });
 
-test("a docs-lag row is logged in the run summary and not filed", async (t) => {
+test("a docs-lag row is logged in the run summary and not filed", async () => {
   const logs = [];
-  t.mock.method(console, "log", (m) => logs.push(String(m)));
+  const log = (m) => logs.push(String(m));
   const f = trackerApi();
   const lines = [];
   const row = lensRow("docs-lag", "docs-lag");
-  const said = await fileHandoffs({ repo: REPO, release: REL, handoffs: [row], api: f.api, summary: (l) => lines.push(l) });
+  const said = await fileHandoffs({ repo: REPO, release: REL, handoffs: [row], api: f.api, log, summary: (l) => lines.push(l) });
   assert.equal(f.calls.length, 0);
   assert.equal(lines.length, 1);
   assert.ok(lines[0].includes(row.key) && lines[0].includes(row.title));
@@ -727,12 +727,12 @@ test("a docs-lag row is logged in the run summary and not filed", async (t) => {
   assert.match(said, /1 docs-lag row logged/);
 });
 
-test("a key already on an open lanes App issue, a per-release checklist included, files nothing and is logged", async (t) => {
+test("a key already on an open lanes App issue, a per-release checklist included, files nothing and is logged", async () => {
   const logs = [];
-  t.mock.method(console, "log", (m) => logs.push(String(m)));
+  const log = (m) => logs.push(String(m));
   const legacy = { number: 7, user: APP, state: "open", body: `${releaseMarker(REL)}\n\n- [ ] adopt: adopt 1\n\n  ${handoffMarker(handoff(1).key)}\n` };
   const f = trackerApi([legacy]);
-  await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1), handoff(2)], api: f.api });
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1), handoff(2)], api: f.api, log });
   assert.equal(f.issueWrites().length, 1);
   assert.ok(f.issueWrites()[0].body.body.includes(handoffMarker(handoff(2).key)));
   assert.equal(f.issueWrites()[0].body.body.includes(handoffMarker(handoff(1).key)), false);
@@ -808,11 +808,11 @@ test("the key search reads every page, and one past the page cap or not a list f
   await assert.rejects(fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: broken }), /did not come back as a list/);
 });
 
-test("a filed issue that comes back without its type is warned about", async (t) => {
+test("a filed issue that comes back without its type is warned about", async () => {
   const logs = [];
-  t.mock.method(console, "log", (m) => logs.push(String(m)));
+  const log = (m) => logs.push(String(m));
   const f = issueApi();
-  await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: f.api });
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: f.api, log });
   assert.ok(logs.some((l) => l.startsWith("::warning::") && l.includes("Issue Type Task")));
 });
 

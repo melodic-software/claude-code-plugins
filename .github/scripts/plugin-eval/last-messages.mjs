@@ -5,6 +5,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { repoPath } from "../lib/github-repo-root.mjs";
+import { print } from "../lib/step-runtime.mjs";
 
 const { scanLeak } = await import(pathToFileURL(repoPath("lib/publish-gate.mjs")).href);
 
@@ -97,13 +98,13 @@ export function main(args = process.argv.slice(2)) {
   const { block } = scanLeak(bytes);
   const suite = basename(dirname(resolve(out)));
   if (block) {
-    console.log(
+    print(
       `::warning title=Eval replies withheld::The leak scan matched ${block} in the ${suite} replies, so the artifact carries no ${basename(out)}.`,
     );
     return 0;
   }
   writeFileSync(out, bytes);
-  console.log(`last-messages: ${records.length} replies kept for ${suite}`);
+  print(`last-messages: ${records.length} replies kept for ${suite}`);
   return 0;
 }
 

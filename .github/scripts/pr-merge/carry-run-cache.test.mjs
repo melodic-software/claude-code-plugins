@@ -8,6 +8,13 @@ import { carry, main, read, withCarried } from "./carry-run-cache.mjs";
 import { forgetMainTip } from "./head-ref-map.mjs";
 import { mainCall } from "./on-main.fixture.mjs";
 
+const CARRIED = new Set([
+  "carried-fail-head-ref",
+  "carried-lane-run",
+  "carried-on-branch",
+  "carried-run-record",
+]);
+
 const REPO = "example-org/example-repo";
 const NOW = Date.parse("2026-10-19T12:00:00+00:00");
 const AT = "2026-10-19T11:00:00+00:00";
@@ -90,12 +97,7 @@ test("drops every section that can change between runs", () => {
   restored["run-record"][`${REPO}|7`] = entry(origin(7));
   restored["fail-head-ref"][`${REPO}|70`] = entry({ head_ref: "feat/x" });
   const kept = carry(restored, opts);
-  assert.deepEqual(Object.keys(kept).sort(), [
-    "carried-fail-head-ref",
-    "carried-lane-run",
-    "carried-on-branch",
-    "carried-run-record",
-  ]);
+  assert.deepEqual(new Set(Object.keys(kept)), CARRIED);
 });
 
 test("never carries a run's draft judgments or run artifacts into a later run", () => {
@@ -105,12 +107,7 @@ test("never carries a run's draft judgments or run artifacts into a later run", 
     restored[section] = { [`${REPO}|7`]: entry(true) };
     restored[`carried-${section}`] = { [`${REPO}|7`]: entry(true) };
   }
-  assert.deepEqual(Object.keys(carry(restored, opts)).sort(), [
-    "carried-fail-head-ref",
-    "carried-lane-run",
-    "carried-on-branch",
-    "carried-run-record",
-  ]);
+  assert.deepEqual(new Set(Object.keys(carry(restored, opts))), CARRIED);
   assert.deepEqual(withCarried({}, restored), { "carried-on-branch": onBranch });
 });
 
@@ -257,12 +254,12 @@ test("carries file to file, and writes nothing when the file is missing or unrea
   const output = join(dir, "output");
   const env = { CARRY_FROM: from, CARRY_TO: to, GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output };
   const logs = [];
-  t.mock.method(console, "log", (line) => logs.push(line));
+  const log = (line) => logs.push(line);
 
-  main(env, NOW);
+  main(env, NOW, log);
   assert.equal(existsSync(to), false);
   writeFileSync(from, "{not json");
-  main(env, NOW);
+  main(env, NOW, log);
   assert.equal(existsSync(to), false);
   assert.match(logs.at(-1), /^::warning::the run cache was not carried: /);
   assert.equal(existsSync(output), false);
@@ -274,7 +271,7 @@ test("carries file to file, and writes nothing when the file is missing or unrea
       "run-record": { [`${REPO}|7`]: entry(origin(7)) },
     }),
   );
-  main(env, NOW);
+  main(env, NOW, log);
   assert.deepEqual(JSON.parse(readFileSync(to, "utf8")), {
     "carried-run-record": { [`${REPO}|7`]: entry(origin(7)) },
     "carried-fail-head-ref": {},
@@ -334,8 +331,8 @@ async function readRun(
     return files[id];
   };
   const logs = [];
-  t.mock.method(console, "log", (line) => logs.push(String(line)));
   await read({
+    log: (line) => logs.push(String(line)),
     env: {
       GITHUB_REPOSITORY: REPO,
       GITHUB_RUN_ID: "999",
@@ -345,7 +342,6 @@ async function readRun(
     actions,
     download,
   });
-  t.mock.restoreAll();
   return { written: existsSync(to) ? readFileSync(to, "utf8") : undefined, downloads, logs };
 }
 
@@ -518,9 +514,8 @@ test("keep reports kept=true only when it kept a read", (t) => {
     GITHUB_REPOSITORY: REPO,
     GITHUB_OUTPUT: output,
   };
-  t.mock.method(console, "log", () => {});
   writeFileSync(from, JSON.stringify({ "trusted-humans": { [REPO]: entry([1]) } }));
-  main(env, NOW);
+  main(env, NOW, () => {});
   assert.equal(readFileSync(output, "utf8"), "carried=true\n");
 });
 
@@ -528,13 +523,17 @@ test("a second tick starts its run cache from the first tick's verifier reads", 
   const dir = tempDir("carry-run-cache-ticks-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const logs = [];
-  t.mock.method(console, "log", (line) => logs.push(String(line)));
+  const log = (line) => logs.push(String(line));
   const keep = (cache, name) => {
     const from = join(dir, `${name}-cache.json`);
     const to = join(dir, `${name}-carried.json`);
     const output = join(dir, `${name}-output`);
     writeFileSync(from, JSON.stringify(cache));
-    main({ CARRY_FROM: from, CARRY_TO: to, GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output }, NOW);
+    main(
+      { CARRY_FROM: from, CARRY_TO: to, GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output },
+      NOW,
+      log,
+    );
     return { text: readFileSync(to, "utf8"), output: readFileSync(output, "utf8") };
   };
   const merge = keep({ "trusted-humans": { [REPO]: entry([1]) } }, "merge");
@@ -548,7 +547,6 @@ test("a second tick starts its run cache from the first tick's verifier reads", 
   );
   assert.equal(merge.output, "carried=true\n");
   assert.equal(arm.output, "carried=true\nkept=true\n");
-  t.mock.restoreAll();
 
   const next = await readRun(t, {
     pages: [[wf(8, "schedule")]],
@@ -558,8 +556,7 @@ test("a second tick starts its run cache from the first tick's verifier reads", 
   const from = join(dir, "next-carried.json");
   writeFileSync(from, next.written);
   const runCache = join(dir, "next-run-cache.json");
-  t.mock.method(console, "log", (line) => logs.push(String(line)));
-  main({ CARRY_FROM: from, CARRY_TO: runCache, GITHUB_REPOSITORY: REPO }, NOW);
+  main({ CARRY_FROM: from, CARRY_TO: runCache, GITHUB_REPOSITORY: REPO }, NOW, log);
   assert.equal(
     logs.at(-1),
     "carried-run-record=1 carried-fail-head-ref=0 carried-on-branch=1 carried-lane-run=0",
