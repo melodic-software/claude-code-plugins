@@ -35,8 +35,8 @@ Each skill auto-invokes on its own trigger phrases, or you can call it directly.
 - **methodology.** None beyond Claude Code.
 - **simulation.** Node.js for the markdown board writer. Two optional surfaces, neither bundled:
   - The first-party **Miro MCP server**
-    ([`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers),
-    `servers/miro`), for the Miro backend.
+    ([`servers/miro`](https://github.com/melodic-software/tools/tree/main/servers/miro) in
+    `melodic-software/tools`), for the Miro backend.
   - A **web-research surface** for domain context. The skills use the Perplexity MCP tools if
     present, otherwise Claude Code's built-in `WebSearch` / `WebFetch`; with no research surface
     at all they ask you for the domain context rather than guessing.
@@ -54,8 +54,8 @@ The simulation skill reads and writes boards through named board operations
   through `scripts/board-md.mjs` and never commits them; commit, share or edit them by hand as you
   like. Format: [`reference/board-backends/markdown.md`](reference/board-backends/markdown.md).
 - **miro**: a live Miro board through the first-party **Miro MCP server**
-  ([`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers),
-  `servers/miro`), a standalone local-stdio MCP server that you register in your MCP harness
+  ([`servers/miro`](https://github.com/melodic-software/tools/tree/main/servers/miro) in
+  `melodic-software/tools`), a standalone local-stdio MCP server that you register in your MCP harness
   configuration (for example via `claude mcp add` or `.mcp.json`) with a Miro API token
   (`MIRO_API_TOKEN`). Never hardcode a literal token in committed `.mcp.json` or pass it on the
   `claude mcp add` command line (where it reaches shell history and the process table): reference
@@ -95,7 +95,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `board_backend` | string | `"markdown"` | Default board backend when a run names none. markdown (default) writes one file per board in the repository's board directory; miro uses a live Miro board via the Miro MCP server (melodic-software/mcp-servers) with a token. A --backend argument or board link wins for one run. |
+| `board_backend` | string | `"markdown"` | Default board backend when a run names none. markdown (default) writes one file per board in the repository's board directory; miro uses a live Miro board via the Miro MCP server (servers/miro in melodic-software/tools) with a token. A --backend argument or board link wins for one run. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these
