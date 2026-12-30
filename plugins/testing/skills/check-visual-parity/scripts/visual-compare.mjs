@@ -18,6 +18,8 @@ const MANIFEST = "manifest.json";
 const SCHEMA = "visual-compare-manifest/1";
 const HOST_FIELDS = ["os", "browser", "viewport", "scale"];
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const stop = (msg) => {
   throw new Error(msg);
 };
