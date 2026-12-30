@@ -420,12 +420,12 @@ test(
   { options: { extra_patterns: [")secret|", "ACME-\\d{4}"], mask_style: "text" } },
   async ($, on) => {
     const lines: string[] = [];
-    on("ui.log", ($, e) => {
+    on("ui.log", (_$, e) => {
       lines.push(e.text);
       return { value: undefined };
     });
     on("command.register", () => ({ value: { command: "display-redaction" } }));
-    on("session.start", ($, e) => ({ cwd: e.cwd }));
+    on("session.start", (_$, e) => ({ cwd: e.cwd }));
     const seen = capture(on, "AssistantMessage");
     await startSession($);
     await renderReply($, { text: `${EMAIL} asks for ACME-1234.`, isFirstOfReply: false });
