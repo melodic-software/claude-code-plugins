@@ -69,7 +69,7 @@ change nothing. State each change before making it, and re-detect before claimin
    npm install -g ctx7@latest
    ```
 
-   Without a global install, `npx ctx7@latest <command>` works per call; version floor and flags:
+   Without a global install, `/context7:lookup` runs each command through `npx`; version floor and flags:
    `${CLAUDE_PLUGIN_ROOT}/skills/lookup/context/cli.md`. Re-read the CLI version afterwards and
    report what it shows, never the install command's exit code alone.
 
