@@ -1205,7 +1205,7 @@ describe("builder", () => {
     }]);
     assert.deepEqual(full.quiz, [{ questions: [{ question: "Why?", choices: ["a", "2"], answer: "a" }] }]);
     assert.deepEqual(full.recording, [{ path: "r.webm", head: "abc" }]);
-    for (const path of ["/home/kyle/r.webm", "~/r.webm", "C:\\Users\\kyle\\r.webm", "\\\\host\\r.webm"]) {
+    for (const path of ["/srv/media/r.webm", "~/r.webm", "C:\\media\\r.webm", "\\\\host\\r.webm"]) {
       assert.deepEqual(shapeDigest({ recording: { path, head: "abc" } }).recording, [], path);
     }
     assert.deepEqual(validateView(buildDigest({ title: "t" })), { ok: true, failures: [] });

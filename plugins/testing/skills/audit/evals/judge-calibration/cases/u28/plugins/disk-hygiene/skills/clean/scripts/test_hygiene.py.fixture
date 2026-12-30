@@ -1296,11 +1296,11 @@ class HygieneTests(unittest.TestCase):
         # must be no match, never a crash.
         with (
             mock.patch.object(
-                hygiene, "user_home", return_value=Path("/home/missing")
+                hygiene, "user_home", return_value=Path("/srv/missing")
             ),
             mock.patch("os.path.samefile", side_effect=FileNotFoundError),
         ):
-            self.assertEqual([], hygiene.large_scan_reasons(Path("/home/target")))
+            self.assertEqual([], hygiene.large_scan_reasons(Path("/srv/target")))
 
 
 class VersionFloorTests(unittest.TestCase):

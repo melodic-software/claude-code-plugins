@@ -257,7 +257,7 @@ case "$p" in
   p="D:/diverged/${p#/tmp/}"
   ;;
 /tmp/*)
-  p="C:/users/temp/${p#/tmp/}"
+  p="C:/users/user/temp/${p#/tmp/}"
   ;;
 *) ;;
 esac
