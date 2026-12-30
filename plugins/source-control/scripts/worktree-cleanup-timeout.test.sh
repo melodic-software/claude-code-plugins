@@ -60,6 +60,7 @@ done
 LONE_CLEANUP="$TEST_TMPDIR/lone-cleanup-no-runcapped"
 mkdir -p "$LONE_CLEANUP/lib"
 cp -p "$CLEANUP" "$LONE_CLEANUP/"
+cp -p "$SCRIPT_DIR/lib/worktree-run.sh" "$LONE_CLEANUP/lib/"
 LONE_CL_ERR="$(bash "$LONE_CLEANUP/worktree-cleanup.sh" --no-log --no-lock --no-pr-proof 2>&1)"
 assert_exit "missing lib/run-capped.sh: cleanup refuses with exit 2" 2 "$?"
 assert_contains "missing lib/run-capped.sh: cleanup names lib/run-capped.sh" "$LONE_CL_ERR" "lib/run-capped.sh not found"

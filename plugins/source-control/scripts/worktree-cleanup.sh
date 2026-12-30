@@ -232,13 +232,14 @@ if $use_lock; then
     printf '%s: host lock needs flock or perl\n' "$PROG" >&2
     exit 2
   fi
+  lock_fd9() { worktree_lock_fd 9; }
   if $use_log; then
     reap_log_open "$state_dir" "$log" "$default_log" "$dry_run" "$PROG"
   else
     mkdir -p -- "$state_dir" || exit 2
     if $default_log; then reap_log_check_path "$state_dir" "$log.lock" "$PROG"; fi
     exec 9>>"$log.lock" || exit 2
-    if ! worktree_lock_fd 9; then
+    if ! lock_fd9; then
       printf '%s another cleanup or reap run holds %s; exiting\n' "$(date -Is)" "$log.lock"
       exit 0
     fi
@@ -534,10 +535,18 @@ for repo in "${repo_list[@]}"; do
 
   declare -A repo_in_use=()
   in_use_batch_ok=true
-  iu_rows="$(in_use_match_paths "$in_use_report" "${repo_wt_paths[@]}")" || in_use_batch_ok=false
-  while IFS=$'\t' read -r iu_p iu_src; do
-    [[ -z "$iu_p" ]] || repo_in_use["$iu_p"]="$iu_src"
-  done <<<"$iu_rows"
+  if ((${#repo_wt_paths[@]} > 0)); then
+    iu_match_out=""
+    iu_match_rc=0
+    iu_match_out="$(in_use_match_paths "$in_use_report" "${repo_wt_paths[@]}")" || iu_match_rc=$?
+    if ((iu_match_rc != 0)); then
+      in_use_batch_ok=false
+    else
+      while IFS=$'\t' read -r iu_p iu_src; do
+        [[ -n "$iu_p" ]] && repo_in_use["$iu_p"]="$iu_src"
+      done <<<"$iu_match_out"
+    fi
+  fi
 
   cand=()
   missing_locked=()
