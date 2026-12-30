@@ -2,12 +2,13 @@ import { INK, inkFill, inkStroke } from "./ink.js";
 
 export const DRAWINGS = 24;
 const HOLDS = Array.from({ length: DRAWINGS }, (_, k) => (k % 2 ? 3 : 2));
-const START = HOLDS.reduce((a, h) => [...a, a[a.length - 1] + h], [0]);
-const W = 480,
-  H = 270,
-  PAPER = "#efe9e0";
-const cv = document.getElementById("c"),
-  ctx = cv.getContext("2d");
+const START = [0];
+for (const hold of HOLDS) START.push(START.at(-1) + hold);
+const W = 480;
+const H = 270;
+const PAPER = "#efe9e0";
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
 cv.width = W;
 cv.height = H;
 window.DURATION = START[DRAWINGS] / 24;
@@ -26,8 +27,8 @@ function draw(k) {
     ],
     { width: 8, taper: [1, 1], seed: 3, step: k },
   );
-  const x = 90 + k * 12,
-    y = 135 + 30 * Math.sin(k / 3);
+  const x = 90 + k * 12;
+  const y = 135 + 30 * Math.sin(k / 3);
   inkFill(
     ctx,
     [
