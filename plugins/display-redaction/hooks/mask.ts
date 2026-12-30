@@ -43,7 +43,7 @@ const backtrackCost = (source: string): number => {
       const m = QUANTIFIER_BRACE.exec(source.slice(i));
       if (!m) return undefined;
       const min = Number(m[1]);
-      const max = m[2] === undefined ? min : m[3] === "" ? Infinity : Number(m[3]);
+      const max = m[2] === undefined ? min : m[3] === "" ? Number.POSITIVE_INFINITY : Number(m[3]);
       q = { range: Math.min(max - min + 1, WINDOW), length: m[0].length, repeats: true };
     }
     if (q && source[i + q.length] === "?") q.length++;
@@ -53,7 +53,7 @@ const backtrackCost = (source: string): number => {
     const c = source[i];
     const top = groups[groups.length - 1] as Group;
     if (c === "\\") {
-      if (!inClass && /[1-9k]/.test(source[i + 1] ?? "")) return Infinity;
+      if (!inClass && /[1-9k]/.test(source[i + 1] ?? "")) return Number.POSITIVE_INFINITY;
       i++;
     } else if (inClass) {
       if (c === "]") inClass = false;
@@ -65,7 +65,7 @@ const backtrackCost = (source: string): number => {
     } else if (c === ")") {
       const inner = groups.pop() ?? { quantified: false, alternates: false };
       const q = quantifierAt(i + 1);
-      if (q?.repeats && (inner.quantified || inner.alternates)) return Infinity;
+      if (q?.repeats && (inner.quantified || inner.alternates)) return Number.POSITIVE_INFINITY;
       const parent = groups[groups.length - 1] ?? top;
       parent.quantified ||= inner.quantified || q !== undefined;
       parent.alternates ||= inner.alternates;

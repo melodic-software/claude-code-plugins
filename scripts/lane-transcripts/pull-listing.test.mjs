@@ -481,17 +481,20 @@ test("a budget-stopped pull of the daily ring keeps the rest due, and its succes
 test("every caller of a transcript reusable is in TRANSCRIPT_CALLERS, every reusable with transcript names has an entry, and every run workflow exists", () => {
   const files = new Set(readdirSync(WORKFLOWS));
   const callers = {};
+  const addCaller = (key, file) => {
+    callers[key] ??= new Set();
+    callers[key].add(file);
+  };
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line) => {
       const local = /^\s+uses:\s*(?:\.|\$)\/\.github\/workflows\/([^\s#]+)/.exec(line)?.[1];
-      if (local && (TRANSCRIPT_JOB_IDS[local] || TRANSCRIPT_CALLERS[local]))
-        (callers[local] ??= new Set()).add(file);
+      if (local && (TRANSCRIPT_JOB_IDS[local] || TRANSCRIPT_CALLERS[local])) addCaller(local, file);
       const reusable =
         /^\s+uses:\s*melodic-software\/ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(
           line,
         )?.[1];
       if (reusable && TRANSCRIPT_JOB_IDS[`ci-workflows/${reusable}`])
-        (callers[`ci-workflows/${reusable}`] ??= new Set()).add(file);
+        addCaller(`ci-workflows/${reusable}`, file);
     });
   }
   assert.deepEqual(

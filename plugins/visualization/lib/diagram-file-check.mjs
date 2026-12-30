@@ -102,9 +102,8 @@ export function checkExcalidraw(text) {
     if (ids.has(id)) problems.push(`elements[${i}] repeats the id ${JSON.stringify(id)}`);
     ids.add(id);
   }
-  data.elements.forEach((element, i) =>
-    problems.push(...elementProblems(element, `elements[${i}]`, ids)),
-  );
+  for (const [i, element] of data.elements.entries())
+    problems.push(...elementProblems(element, `elements[${i}]`, ids));
   return { ok: problems.length === 0, elements: data.elements.length, problems };
 }
 
