@@ -762,6 +762,16 @@ mrun() { HOME="$FAKE_HOME" node "$PROV/migrate.mjs" "$@" 2>&1; }
 jrun() { HOME="$FAKE_HOME" node "$PROV/migrate-json.mjs" "$@" 2>&1; }
 old_yaml() { mkdir -p "$1/.claude" && printf '%s' "$2" >"$1/.claude/fixture.yaml"; }
 
+good_records="$(<"$PROV/retirements.yaml")"
+for bad in '../fixture.yaml' $'.claude/a\x01b.yaml' $'.claude/a\xc2\x85b.yaml'; do
+  printf '%s\n' "${good_records/.claude\/fixture.yaml/"$bad"}" >"$PROV/retirements.yaml"
+  R="$(new_root bad-path)"
+  out="$(mrun --root "$R" --state)"
+  rc=$?
+  assert_eq "a retired path with $(printf '%q' "$bad") is refused" "2:1" "$rc:$(grep -c 'names an invalid path' <<<"$out")"
+done
+printf '%s\n' "$good_records" >"$PROV/retirements.yaml"
+
 R="$(new_root state-init)"
 out="$(mrun --root "$R" --state)"
 assert_eq "--state with neither file: prints init and the settings path" "0:init docs/conventions/fixture.yaml" "$?:$out"
