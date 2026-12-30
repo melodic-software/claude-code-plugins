@@ -268,7 +268,7 @@ function unquoteGitPath(line) {
       bytes.push(...Buffer.from(char, "utf8"));
       i += char.length - 1;
     } else if (/^[0-7]{3}$/.test(body.slice(i + 1, i + 4))) {
-      bytes.push(parseInt(body.slice(i + 1, i + 4), 8));
+      bytes.push(Number.parseInt(body.slice(i + 1, i + 4), 8));
       i += 3;
     } else {
       bytes.push(ESCAPES[body[i + 1]] ?? body.charCodeAt(i + 1));
@@ -572,7 +572,7 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
 
   const rootShas = rootsRun.stdout.trim().split(/\s+/).filter(Boolean);
   const showRun = runGit(root, ["show", "-s", "--format=%ct%x1f%cs", ...rootShas]);
-  let oldestEpoch = Infinity;
+  let oldestEpoch = Number.POSITIVE_INFINITY;
   let oldestDate = null;
   for (const line of showRun.stdout.split("\n")) {
     const trimmed = line.trim();

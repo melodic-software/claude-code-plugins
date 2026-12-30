@@ -25,7 +25,8 @@ function main(argv) {
     );
     return 2;
   }
-  let storyboard, facts;
+  let storyboard;
+  let facts;
   try {
     storyboard = JSON.parse(readFileSync(at("--storyboard"), "utf8"));
     facts = JSON.parse(readFileSync(at("--facts"), "utf8"));

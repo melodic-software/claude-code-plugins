@@ -366,13 +366,8 @@ const command = positionals[0];
 const stdin = () => readFileSync(0, "utf8");
 const print = (rows) => process.stdout.write(rows.map((r) => `${r}\n`).join(""));
 if (command === "adapter" && positionals.length === 1) {
-  console.log(
-    adapter(
-      resolvePath(
-        opts.project ?? git(process.cwd(), "rev-parse", "--show-toplevel") ?? process.cwd(),
-      ),
-    ),
-  );
+  const root = opts.project ?? git(process.cwd(), "rev-parse", "--show-toplevel") ?? process.cwd();
+  print([adapter(resolvePath(root))]);
 } else if (command === "prepare" && positionals.length === 1) {
   print(prepare(stdin()));
 } else if (command === "dedupe" && positionals.length === 1) {

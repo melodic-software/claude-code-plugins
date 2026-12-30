@@ -384,8 +384,8 @@ export async function main({ env = process.env, fetchImpl = fetch, git = execFil
   renameSync(`${env.OUTPUT_PATH}.tmp`, env.OUTPUT_PATH);
   if (env.GITHUB_OUTPUT)
     writeFileSync(env.GITHUB_OUTPUT, `note=${NOTE(env.OUTPUT_PATH)}\n`, { flag: "a" });
-  console.log(
-    `prior-findings: ${findings.length} prior post(s), ${reviewed} earlier reviewed head(s)`,
+  process.stdout.write(
+    `prior-findings: ${findings.length} prior post(s), ${reviewed} earlier reviewed head(s)\n`,
   );
 }
 

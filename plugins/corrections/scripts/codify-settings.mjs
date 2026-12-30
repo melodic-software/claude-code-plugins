@@ -75,11 +75,10 @@ function source(key) {
   const file = out.layers.find((l) => l.name === layer)?.path;
   return { layer, path: file ? relative(project, file) : null };
 }
-console.log(
-  JSON.stringify({
-    min_occurrences: out.values.recurrence?.min_occurrences ?? fallback,
-    ...source(KEY),
-    ratchet_offer: { value: out.values.ratchet_offer, ...source("ratchet_offer") },
-    review_mining_prs: { value: out.values.review_mining_prs, ...source("review_mining_prs") },
-  }),
-);
+const settings = {
+  min_occurrences: out.values.recurrence?.min_occurrences ?? fallback,
+  ...source(KEY),
+  ratchet_offer: { value: out.values.ratchet_offer, ...source("ratchet_offer") },
+  review_mining_prs: { value: out.values.review_mining_prs, ...source("review_mining_prs") },
+};
+process.stdout.write(`${JSON.stringify(settings)}\n`);

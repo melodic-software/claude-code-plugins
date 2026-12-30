@@ -186,11 +186,11 @@ export function decide(
 
   const startDir = payload?.cwd || env.CLAUDE_PROJECT_DIR || cwd;
   const activeRepoId =
-    repoId !== undefined
-      ? typeof repoId === "string" && REPO_ID_RE.test(repoId)
+    repoId === undefined
+      ? resolveRepoId(startDir, { pathApi, env })
+      : typeof repoId === "string" && REPO_ID_RE.test(repoId)
         ? repoId
-        : null
-      : resolveRepoId(startDir, { pathApi, env });
+        : null;
 
   if (target && inMemoryPartition(target, agent, activeRepoId, configs, pathApi)) return null;
 
