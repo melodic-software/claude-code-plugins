@@ -1,4 +1,4 @@
-import { parseVttSegment } from "@melodic/video-digestion/transcript/vtt-parser";
+import { parseVttSegment } from "@melodic-software/video-digestion/transcript/vtt-parser";
 
 /** @typedef {import('./models.js').TranscriptCue} TranscriptCue */
 

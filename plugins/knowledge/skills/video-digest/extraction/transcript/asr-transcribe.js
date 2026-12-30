@@ -1,4 +1,4 @@
-import { spawnAsync } from "@melodic/video-digestion/shared/process";
+import { spawnAsync } from "@melodic-software/video-digestion/shared/process";
 
 import { PYTHON_CANDIDATES, SPEECH_ENGINE_LABELS, SPEECH_ENGINES } from "./speech-engines.js";
 

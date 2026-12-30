@@ -25,7 +25,7 @@
  * @property {object} [defaults]
  */
 
-import { fail, ok } from "@melodic/video-digestion/shared/result";
+import { fail, ok } from "@melodic-software/video-digestion/shared/result";
 
 import { resolveAdapter, validatePlatformConfig } from "../lib/config.js";
 

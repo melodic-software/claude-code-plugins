@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 
-import { writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 import { chromium } from "playwright";
 
 import { injectSavedCookies } from "../extraction-io.js";
