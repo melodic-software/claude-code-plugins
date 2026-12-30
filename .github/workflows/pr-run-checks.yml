@@ -1,0 +1,32 @@
+name: PR Run Checks
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  pilot-linux:
+    name: Pilot Linux ${{ matrix.run }}
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    strategy: { fail-fast: false, matrix: { run: [1, 2, 3] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env: { PAIRS: '40' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: $/.github/actions/pr-require-checks/check-hook-budget-linux
+  pilot-windows:
+    name: Pilot Windows ${{ matrix.run }}
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    strategy: { fail-fast: false, matrix: { run: [1, 2, 3] } }
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env: { PAIRS: '40' }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: $/.github/actions/pr-require-checks/check-hook-budget-windows

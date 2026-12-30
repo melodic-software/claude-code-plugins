@@ -83,39 +83,15 @@ runs:
   - name: Install the pinned linters for the shared git hooks
     if: steps.budget_scope.outputs.need_tools == 'true'
     shell: bash
-    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint tombi gdtoolkit sqruff gh-preflight
+    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint tombi gdtoolkit sqruff gh-preflight hyperfine
   - name: Verify every git hook stays within its time budget
     id: git_hook_time_budget
     if: inputs.run-tests == 'true'
-    continue-on-error: true
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-      STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-    shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
-    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
-  - name: Install and verify the pinned ShellCheck for the plugin git hooks
-    if: steps.budget_scope.outputs.plugin_hooks == 'true'
-    uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-    with: { options-json: '${{ format(''{{"files":"scripts/check-excluded-hook-jobs.sh","standards-ref":{0}}}'', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || ''main'')) }}' }
-  - name: Run the pre-commit jobs a local commit leaves to CI
-    if: inputs.run-tests == 'true'
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash
-    run: scripts/check-excluded-hook-jobs.sh HEAD "${DIFF_BASE:-HEAD^1}"
-  - name: Report not applicable to a docs-only diff
-    if: inputs.run-tests == 'false'
-    shell: bash
-    run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); git-hook time budgets and excluded hook jobs cannot be affected — reporting success."
-  - name: Aggregate hygiene results
-    if: always()
-    env:
-      JOB_STATUS: ${{ job.status }}
-      CHECK_RESULTS: |
-        git-hook-time-budget=${{ inputs.run-tests == 'false' && 'success' || steps.git_hook_time_budget.outcome }}
-    shell: bash
-    run: scripts/aggregate-hygiene-results.sh
+    run: bash measure/pilot.sh
   - name: Log the API budget at the end
     if: always()
     uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main

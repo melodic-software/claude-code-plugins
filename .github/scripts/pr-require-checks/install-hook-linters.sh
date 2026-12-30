@@ -16,6 +16,10 @@ GH_PREFLIGHT_VERSION="0.14.0"
 GH_PREFLIGHT_LINUX_AMD64_SHA256="49c879ac43d6760e55df0223ab9a0f1d67db778981ec1bdacf1cb2ef6d10ccc1"
 GH_PREFLIGHT_LINUX_ARM64_SHA256="01cb1d42c7ee59aa76b1f60014d6971e570c01d2c03e511a55728b8fba5ba2b7"
 GH_PREFLIGHT_WINDOWS_AMD64_SHA256="b6cc6f52223b97310123cc51eac1d2e930bd17f983a0c14566e256b5033acfa4"
+HYPERFINE_VERSION="2.0.0"
+HYPERFINE_LINUX_AMD64_SHA256="38e59087bd65520930a13cf513d8a493b7043741e8ad62349a8a9929eb61bc5c"
+HYPERFINE_LINUX_ARM64_SHA256="f0591c2cb8f66f2d2624d23979cf96dc99a67cb935f9925c82b9a4e3ffe5b2e1"
+HYPERFINE_WINDOWS_AMD64_SHA256="3dec51acee1060908e67948838d6bc0a7aacde0774acebfa4afb220dcf0bc078"
 
 read_pin() {
   local tool=$1 file=$2 expression=$3 version
@@ -87,6 +91,22 @@ install_gh_preflight() {
     BIN=gh-preflight bash "$actions/_shared/install-release.sh"
 }
 
+install_hyperfine() {
+  local release="hyperfine-v$HYPERFINE_VERSION" releases
+  releases="https://github.com/sharkdp/hyperfine/releases/download/v$HYPERFINE_VERSION/$release"
+  if [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]]; then
+    URL="$releases-x86_64-pc-windows-msvc.zip" SHA256="$HYPERFINE_WINDOWS_AMD64_SHA256" \
+      BIN=hyperfine.exe ARCHIVE_MEMBER="$release-x86_64-pc-windows-msvc/hyperfine.exe" \
+      bash "$actions/_shared/install-release.sh"
+    return
+  fi
+  URL="$releases-x86_64-unknown-linux-musl.tar.gz" SHA256="$HYPERFINE_LINUX_AMD64_SHA256" \
+    ARCHIVE_MEMBER="$release-x86_64-unknown-linux-musl/hyperfine" \
+    URL_ARM64="$releases-aarch64-unknown-linux-musl.tar.gz" SHA256_ARM64="$HYPERFINE_LINUX_ARM64_SHA256" \
+    ARCHIVE_MEMBER_ARM64="$release-aarch64-unknown-linux-musl/hyperfine" \
+    BIN=hyperfine STRIP_COMPONENTS=1 bash "$actions/_shared/install-release.sh"
+}
+
 install_windows_release() {
   local tool=$1 version=$2 release=$3 asset=$4 checksum_spec=$5 bin work
   bin="${RUNNER_TEMP:?RUNNER_TEMP is required}/$tool-bin"
@@ -147,6 +167,7 @@ for tool in "$@"; do
     gdtoolkit) install_wheel gdformat "$tool" "$GDTOOLKIT_VERSION" ;;
     sqruff) install_sqruff ;;
     gh-preflight) install_gh_preflight ;;
+    hyperfine) install_hyperfine ;;
     hadolint)
       if [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]]; then
         version="$(read_pin hadolint "$analysis/install-hadolint.sh" 's/^version="\(.*\)"$/\1/p')"

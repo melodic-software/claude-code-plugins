@@ -59,7 +59,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/install-windows-hook-tools.sh ruff pygments
   - name: Install the pinned linters for the shared git hooks
     shell: bash
-    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint actionlint tombi gdtoolkit sqruff gh-preflight
+    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint actionlint tombi gdtoolkit sqruff gh-preflight hyperfine
   - name: Save the pinned tool downloads
     if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
     uses: actions/cache/save@v6
@@ -91,4 +91,4 @@ runs:
       DIFF_BASE: ${{ inputs.lane-base }}
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash
-    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
+    run: bash measure/pilot.sh
