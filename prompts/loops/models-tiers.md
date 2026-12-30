@@ -7,8 +7,8 @@ only, so a global default is left undisturbed. Aliases, never dated model
 IDs. The alias tracks the current recommended model and a pinned ID rots.
 
 Each role below names a capability tier. The alias each tier binds is in
-[`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json)
-in `melodic-software/standards`. The loop-lane convention's
+[`levels.json`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/levels.json)
+in `melodic-software/ci-workflows`. The loop-lane convention's
 [tier table](../../lib/references/loop-lane/README.md#3-capability-tiers) says
 what the lanes use each tier for, and
 [Alias binding](../../lib/references/loop-lane/README.md#alias-binding) what

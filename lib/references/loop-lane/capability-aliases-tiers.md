@@ -1,6 +1,6 @@
 # Alias binding: tier bindings
 
-[`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json)
+[`levels.json`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/levels.json)
 binds each [capability tier](capability-tiers.md) to an alias, never to a model version, so a release that
 moves an alias needs no edit in this convention. Which model an alias resolves to, on each provider, is read live
 from the model page whenever it matters, and never restated in this convention.
@@ -12,8 +12,8 @@ from the model page whenever it matters, and never restated in this convention.
 
 What each binding means for a lane:
 
-- **frontier.** Why it is not bound to `fable` is in standards
-  [ADR 0011](https://github.com/melodic-software/standards/blob/main/docs/adr/0011-choose-models-by-level-and-store-no-version.md);
+- **frontier.** Why it is not bound to `fable` is in the
+  [model levels](https://github.com/melodic-software/ci-workflows/blob/main/GLOSSARY.md#model-level) of `ci-workflows`;
   what its alias resolves to today is in the 2026-11-09 note below. For Fable's access, version and billing
   requirements, see
   [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable).
