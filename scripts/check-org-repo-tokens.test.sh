@@ -47,6 +47,14 @@ put plugins/p/skills/s/x.test.sh 'melodic-software/other'
 put plugins/p/skills/s/test_x.py 'melodic-software/other'
 run 0 "citation shapes and excluded files pass"
 
+put plugins/p/vendor/kernel/package.json '  "name": "@melodic-software/kernel",'
+put plugins/p/skills/s/use.js 'import { a } from "@melodic-software/kernel/a";'
+run 0 "a package that a plugin ships passes"
+put plugins/p/skills/s/use.js 'import { a } from "@melodic-software/other/a"; // melodic-software/kernel'
+run 1 "a package that no plugin ships fails, and so does a repository called like a shipped package"
+[[ "$ERR" == *"melodic-software/other (allowed 0)"* && "$ERR" == *"melodic-software/kernel (allowed 0)"* ]] && pass "both tokens are named" || bad "scoped tokens" "$ERR"
+git_test_config "$R" rm -q --cached plugins/p/skills/s/use.js
+
 put plugins/p/skills/s/run.md 'gh issue create -R melodic-software/standards'
 run 1 "a repository the skill acts on fails"
 [[ "$ERR" == *"plugins/p/skills/s/run.md: 1 occurrence(s) of melodic-software/standards (allowed 0), line(s) 1"* ]] && pass "finding names path, token and line" || bad "finding text" "$ERR"
