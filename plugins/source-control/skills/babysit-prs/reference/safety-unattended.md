@@ -105,7 +105,7 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    absent, with each skipped hold listed in `risk.pathHoldsSkipped`. `cost-review-required` holds
    in both lanes, floor or not, until the body
    links an owner `**Decision recorded.** Cost:` comment on the closing issue or the pull request
-   that quotes the owner after `verbatim:` (and links its owner-decisions row when `owner_decisions_record` is configured)
+   (which links its owner-decisions row when `owner_decisions_record` is configured)
    (`cost_decision`). Only a person clears `secret-exposure-review`, `agent-surface-review`,
    `permission-widening-review` and `privileged-trigger-review`. A pull request that changes a lane
    source (other than a proven read-only workflow) leaves every review lane unbound as

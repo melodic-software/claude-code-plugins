@@ -529,10 +529,7 @@ class IsHuman(unittest.TestCase):
             "performed_via_github_app": None,
             "user": {"login": "outside-admin", "type": "User", "id": 999},
             "author_association": "COLLABORATOR",
-            "body": (
-                "**Decision recorded.** Cost: approve the larger runner for #5.\n\n"
-                'Owner, verbatim: "Approve it."'
-            ),
+            "body": "**Decision recorded.** Cost: approve the larger runner for #5.",
         }
         pr = {
             "number": 5,

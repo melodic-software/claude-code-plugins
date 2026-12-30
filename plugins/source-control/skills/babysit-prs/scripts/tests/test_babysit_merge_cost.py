@@ -209,15 +209,12 @@ class Lanes:
         return self.runs[n - 1]["notes"]
 
 
-PROOF = '\n\nOwner, verbatim: "Approve it."'
-
-
 def _comment(**changes: Any) -> dict[str, Any]:
     return {
         "issue_url": "https://api.github.com/repos/owner/repo/issues/40",
         "user": {"login": "owner-person", "type": "User"},
         "performed_via_github_app": None,
-        "body": f"**Decision recorded.** Cost: approve the larger runner for #99.{PROOF}",
+        "body": "**Decision recorded.** Cost: approve the larger runner for #99.",
         "node_id": "IC_7",
         "created_at": "2026-10-22T12:00:00Z",
     } | changes
@@ -325,7 +322,7 @@ class CostDecision(unittest.TestCase):
         )
 
     def test_a_decision_on_the_pull_request_itself_clears(self) -> None:
-        comment = _pull_comment(body=f"**Decision recorded.** Cost: approve it.{PROOF}")
+        comment = _pull_comment(body="**Decision recorded.** Cost: approve it.")
         self.assertEqual(self.decide(body=PULL_LINK, comment=comment), PULL_LINK)
 
     def test_an_issue_decision_counts_only_when_it_names_the_pull_request(
@@ -333,9 +330,7 @@ class CostDecision(unittest.TestCase):
     ) -> None:
         for text in ("for #99.", "(#99)", "#99", "see #99, then"):
             with self.subTest(text):
-                comment = _comment(
-                    body=f"**Decision recorded.** Cost: ok {text}{PROOF}"
-                )
+                comment = _comment(body=f"**Decision recorded.** Cost: ok {text}")
                 self.assertEqual(self.decide(comment=comment), LINK)
         for text in (
             "for another change.",
@@ -348,9 +343,7 @@ class CostDecision(unittest.TestCase):
             "for ##99.",
         ):
             with self.subTest(text):
-                comment = _comment(
-                    body=f"**Decision recorded.** Cost: ok {text}{PROOF}"
-                )
+                comment = _comment(body=f"**Decision recorded.** Cost: ok {text}")
                 self.assertIsNone(self.decide(comment=comment))
 
     def test_a_refs_issue_decision_naming_the_pull_request_clears(self) -> None:
@@ -418,9 +411,6 @@ class CostDecision(unittest.TestCase):
                 "comment": _comment(user={"login": "lane-operator", "type": "User"})
             },
             "a link inside an HTML comment": {"body": f"Closes #40\n<!-- {LINK} -->\n"},
-            "no owner quote": {
-                "comment": _comment(body="**Decision recorded.** Cost: ok #99.")
-            },
             "a link after an unclosed HTML comment": {
                 "body": f"Closes #40\n<!--\n{LINK}\n"
             },
@@ -954,14 +944,6 @@ class CostDecision(unittest.TestCase):
         ]
         self.assertIsNone(pick(every, older_head))
         self.assertEqual(pick(f"Closes #40\n{LINK}", [_run(HEAD)]), LINK)
-        rows["9"] = rows["9"] | {"body": "**Decision recorded.** Cost: approve it."}
-        self.assertIsNone(
-            pick(
-                f"Closes #40\n{LINK}\n{on_pull(9)}",
-                [_run(HEAD, "2026-10-22T11:15:00Z")],
-            )
-        )
-        self.assertEqual(pick(f"Closes #40\n{LINK}", [_run(HEAD)]), LINK)
 
     def test_a_failed_permission_read_clears_nothing(self) -> None:
         def refuse(login: str) -> str:
@@ -989,7 +971,7 @@ class CostDecision(unittest.TestCase):
             "decision-links",
             "decision-comment-shape",
             "pick-decision",
-            "decision-gaps",
+            "records-decision",
         ):
             seen: list[str] = []
 

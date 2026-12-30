@@ -187,7 +187,6 @@ export async function evaluatePathHolds({
   approved,
   humans,
   decision,
-  missing,
   pathHolds,
 }) {
   const skipped = pathHolds ? null : pathHoldKind(files, holdPaths);
@@ -201,7 +200,7 @@ export async function evaluatePathHolds({
       ? await liftersOf(github, repo, Number(number), head, { humans, holdPaths, carryRefuses })
       : { lifters: [] };
   const lifters = approved.length ? approved : lifted.lifters;
-  const reasons = holds(files, holdPaths, { lifters, decision, pathHolds, missing });
+  const reasons = holds(files, holdPaths, { lifters, decision, pathHolds });
   const how = approved.length
     ? "approved this head"
     : "approved an earlier head whose every change since is a base merge";
