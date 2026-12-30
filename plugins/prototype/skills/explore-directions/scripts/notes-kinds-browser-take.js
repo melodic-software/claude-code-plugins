@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("http://127.0.0.1:__PORT__/");
@@ -46,7 +47,7 @@ async page => {
     const before = await view();
     const box = () => frame.evaluate(() => {
       const o = [...document.documentElement.lastElementChild.children].find(e => e.style.outline.includes("dashed"));
-      return o ? [o.style.left, o.style.top, o.style.width, o.style.height].map(parseFloat) : [];
+      return o ? [o.style.left, o.style.top, o.style.width, o.style.height].map(Number.parseFloat) : [];
     });
     const settled = async (done = (a, b) => String(a) === String(b)) => {
       let last = await box();

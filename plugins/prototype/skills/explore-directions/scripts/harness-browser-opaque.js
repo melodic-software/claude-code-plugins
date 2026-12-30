@@ -1,12 +1,14 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   const base = "http://127.0.0.1:__PORT__/";
   try {
     await page.goto(base);
     await page.waitForFunction(() => !document.getElementById("pick").disabled, null, { timeout: 10000 });
     const frame = page.frames().find(f => f !== page.mainFrame());
     const tried = await frame.evaluate(async (base) => {
-      const out = {}, blocked = [];
+      const out = {};
+      const blocked = [];
       document.addEventListener("securitypolicyviolation", e => blocked.push(e.effectiveDirective + " " + e.blockedURI));
       for (const [k, url, init] of [
         ["token", base + "api/token", {}],

@@ -44,6 +44,48 @@ const errorsOf = (out, keep) =>
     errors.filter((_, i) => keep(error_keys[i] ?? null)),
   );
 
+function completeLevels(levels, schema) {
+  const optional = Object.entries(schema.properties.levels.additionalProperties.properties)
+    .filter(([, d]) => d.default !== undefined)
+    .map(([k, d]) => [k, d.default]);
+  const complete = {};
+  const notices = [];
+  for (const [name, raw] of Object.entries(levels)) {
+    const missing = REQUIRED.filter((d) => raw?.[d] === undefined);
+    if (!NAME.test(name))
+      notices.push(
+        `level ${JSON.stringify(name)}: a level name is lowercase letters, digits and hyphens, at most 32; not a level`,
+      );
+    else if (missing.length)
+      notices.push(`level ${name}: sets no ${missing.join(", ")}; not a level`);
+    else
+      complete[name] = {
+        ...Object.fromEntries([...LISTS.map((d) => [d, []]), ...optional]),
+        ...raw,
+      };
+  }
+  return { complete, notices };
+}
+
+function defaultChoice(resolved, complete) {
+  const { level } = resolved.values;
+  const source = resolved.provenance.level ?? "defaults";
+  if (Object.hasOwn(complete, level)) {
+    const path = resolved.layers.find((l) => l.name === source)?.path ?? null;
+    return { level, layer: LAYER[source], path, notices: [] };
+  }
+  return {
+    level: "standard",
+    layer: "default",
+    path: null,
+    notices: [
+      `the default level ${JSON.stringify(level)} is not a complete level; standard is used`,
+    ],
+  };
+}
+
+const isGiven = (level) => level !== null && level !== undefined && level !== "";
+
 export function resolveLevel(
   { projectRoot, home, userConfig = null, prompt = null, argument = null },
   { schema = loadSchema(), defaults = loadDefaults(schema) } = {},
@@ -62,24 +104,8 @@ export function resolveLevel(
       });
     const first = run(schema);
     const notices = errorsOf(first, (key) => key !== "level");
-    const complete = {};
-    const optional = Object.entries(schema.properties.levels.additionalProperties.properties)
-      .filter(([, d]) => d.default !== undefined)
-      .map(([k, d]) => [k, d.default]);
-    for (const [name, raw] of Object.entries(first.values.levels ?? {})) {
-      const missing = REQUIRED.filter((d) => raw?.[d] === undefined);
-      if (!NAME.test(name))
-        notices.push(
-          `level ${JSON.stringify(name)}: a level name is lowercase letters, digits and hyphens, at most 32; not a level`,
-        );
-      else if (missing.length)
-        notices.push(`level ${name}: sets no ${missing.join(", ")}; not a level`);
-      else
-        complete[name] = {
-          ...Object.fromEntries([...LISTS.map((d) => [d, []]), ...optional]),
-          ...raw,
-        };
-    }
+    const { complete, notices: rejected } = completeLevels(first.values.levels ?? {}, schema);
+    notices.push(...rejected);
     const names = Object.keys(complete);
     const second = run({
       ...schema,
@@ -87,21 +113,14 @@ export function resolveLevel(
     });
     notices.push(...errorsOf(second, (key) => key === "level"));
 
-    let level = second.values.level;
-    let layer = LAYER[second.provenance.level ?? "defaults"];
-    let path =
-      second.layers.find((l) => l.name === (second.provenance.level ?? "defaults"))?.path ?? null;
-    if (!Object.hasOwn(complete, level)) {
-      notices.push(
-        `the default level ${JSON.stringify(level)} is not a complete level; standard is used`,
-      );
-      [level, layer, path] = ["standard", "default", null];
-    }
-    for (const [given, from] of [
+    const chosen = defaultChoice(second, complete);
+    let { level, layer, path } = chosen;
+    notices.push(...chosen.notices);
+    const overrides = [
       [prompt, "prompt"],
       [argument, "argument"],
-    ]) {
-      if (given === null || given === undefined || given === "") continue;
+    ].filter(([given]) => isGiven(given));
+    for (const [given, from] of overrides) {
       if (Object.hasOwn(complete, given)) [level, layer, path] = [given, from, null];
       else
         notices.push(

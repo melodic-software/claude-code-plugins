@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("http://127.0.0.1:__PORT__/");
@@ -9,14 +10,17 @@ async page => {
     };
     let frame = await loaded();
     const inFrame = page.frameLocator("#page");
-    const ROW = '[data-variant="A"] [data-testid="shipments-parcel-row"]', CARD = '[data-variant="B"] [data-testid="shipments-parcel-card"]';
+    const ROW = '[data-variant="A"] [data-testid="shipments-parcel-row"]';
+    const CARD = '[data-variant="B"] [data-testid="shipments-parcel-card"]';
     const XSS = '<img src=x onerror="window.__xss=1">';
     const shownVariant = () => frame.evaluate(() => [...document.querySelectorAll("[data-variant]")].find((v) => !v.hidden)?.dataset.variant);
     const box = (which, sel) => frame.evaluate(([which, sel]) => {
       const o = [...(document.querySelector("[data-ui-feedback-layer]")?.children ?? [])].find((e) => e.dataset.note === which);
       if (!o) return { drawn: false };
-      const b = o.getBoundingClientRect(), r = document.querySelector(sel).getBoundingClientRect();
-      const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+      const b = o.getBoundingClientRect();
+      const r = document.querySelector(sel).getBoundingClientRect();
+      const cx = b.left + b.width / 2;
+      const cy = b.top + b.height / 2;
       return { drawn: true, on: b.width > 0 && b.height > 0 && cx > r.left && cx < r.right && cy > r.top && cy < r.bottom
         && b.left >= r.left - 3 && b.top >= r.top - 3 && b.right <= r.right + 3 && b.bottom <= r.bottom + 3 };
     }, [which, sel]);

@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   try {
     await page.waitForFunction((w) => document.querySelector("#notes li .state")?.textContent === w, "__WANT__", { timeout: 10000 });
     ok("note 1 shows __WANT__", true);

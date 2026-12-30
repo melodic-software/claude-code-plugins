@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + JSON.stringify(detail) + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + JSON.stringify(detail) + "]"));
   const focused = () => page.evaluate(() => document.activeElement.id);
   const selected = (id) => page.getAttribute(id, "aria-selected");
   const posted = [];

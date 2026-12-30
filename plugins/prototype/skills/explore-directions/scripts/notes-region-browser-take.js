@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("http://127.0.0.1:__PORT__/");
@@ -11,7 +12,7 @@ async page => {
     const status = (re) => page.waitForFunction((s) => new RegExp(s).test(document.getElementById("status").textContent), re.source, { timeout: 8000 });
     const outline = async (line = "dashed") => (await frame.waitForFunction((l) => {
       const o = [...document.querySelectorAll("[data-ui-feedback-layer] > div")].find(e => e.style.outline.includes(l) && !e.dataset.note);
-      return o ? { page: [o.style.left, o.style.top, o.style.width, o.style.height].map(parseFloat), scrollY } : null;
+      return o ? { page: [o.style.left, o.style.top, o.style.width, o.style.height].map(Number.parseFloat), scrollY } : null;
     }, line, { timeout: 10000 })).jsonValue();
     const editingBox = async () => {
       await outline();

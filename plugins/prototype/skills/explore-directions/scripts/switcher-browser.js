@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + JSON.stringify(detail) + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + JSON.stringify(detail) + "]"));
   const lines = () => page.evaluate(() => [...document.querySelectorAll(".vs .vs-item")]
     .filter((b) => b.offsetParent !== null)
     .map((b) => {
@@ -27,7 +28,8 @@ async page => {
       const wrapped = all.filter((x) => x.lines !== 1);
       ok(`at ${width}px every switcher item, motion controls shown, sits on one line`, all.length === 10 && wrapped.length === 0, wrapped.length ? wrapped : all.length);
       const bar = await page.evaluate(() => {
-        const n = document.querySelector(".vs"), b = n.getBoundingClientRect();
+        const n = document.querySelector(".vs");
+        const b = n.getBoundingClientRect();
         return { overflow: n.scrollWidth - n.clientWidth, center: Math.round(b.left + b.width / 2), right: Math.round(b.right), height: Math.round(b.height) };
       });
       ok(`at ${width}px the bar is one row holding its items without overflow, centered`, bar.overflow <= 0 && bar.height <= 40 && Math.abs(bar.center - width / 2) <= 1 && bar.right <= width, bar);
