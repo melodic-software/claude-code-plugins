@@ -97,7 +97,6 @@ jobs:
           path: .base
           persist-credentials: false
           sparse-checkout: |
-            /.node-version
             /.gitignore
             /shared-files.json
             /shared-files.mjs
@@ -110,8 +109,6 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
       - name: Escalate pull request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -153,7 +150,6 @@ jobs:
           path: .base
           persist-credentials: false
           sparse-checkout: |
-            /.node-version
             /.gitignore
             /shared-files.json
             /shared-files.mjs
@@ -166,8 +162,6 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
       - name: Route owned branch ejection
         env:
           GH_TOKEN: ${{ github.token }}

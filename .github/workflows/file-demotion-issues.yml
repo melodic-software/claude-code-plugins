@@ -130,7 +130,6 @@ jobs:
         with: { ref: "${{ steps.tip.outputs.sha }}", path: .base, fetch-depth: 0, persist-credentials: false }
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with: { node-version-file: .base/.node-version }
       - name: Fetch the shared files
         run: node .base/shared-files.mjs
       - name: Download standards
@@ -243,14 +242,12 @@ jobs:
           path: .base
           persist-credentials: false
           sparse-checkout: |
-            /.node-version
             /.github/capabilities/demotion-revert/
             /.github/scripts/lib/org-issue-fields.ts
             /.github/scripts/lib/step-runtime.mjs
           sparse-checkout-cone-mode: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with: { node-version-file: .base/.node-version }
       - name: Validate the revert hand-off
         env: { RUN_SHA: "${{ needs.file-demotion-issue.outputs.sha }}", REVERT_TITLE: "${{ needs.file-demotion-issue.outputs.revert-title }}", REVERT_BODY: "${{ needs.file-demotion-issue.outputs.revert-body }}", REVERT_COMMITS: "${{ needs.file-demotion-issue.outputs.revert-commits }}" }
         run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts validate
@@ -315,7 +312,6 @@ jobs:
           exit 1
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with: { node-version-file: .base/.node-version }
       - name: Fetch the shared files
         run: node .base/shared-files.mjs
       - name: Close the records main cleared

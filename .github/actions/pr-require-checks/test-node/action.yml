@@ -17,8 +17,6 @@ runs:
     run: bash .github/scripts/pr-require-checks/read-node-partition-packages.sh
   - name: Set up Node
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
   - name: Assemble plugins for bundle-mode tests
     shell: bash
     run: bash scripts/ensure-assembled-plugins.sh --from-words "${PACKAGES:-}"
@@ -27,7 +25,7 @@ runs:
     uses: actions/cache/restore@v6
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'plugins/formal-verification/skills/chart/scripts/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'plugins/formal-verification/skills/chart/scripts/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the ci-workflows pin cache
     id: pin_cache
