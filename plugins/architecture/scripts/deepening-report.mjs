@@ -210,7 +210,7 @@ export function parseDeepening(record) {
 
 export function mermaidSource({ direction, nodes, edges }) {
   const id = new Map(nodes.map((node, index) => [node.id, `n${index}`]));
-  const arrow = (edge) => `${edge.dashed ? "-.->" : "-->"}${!edge.label ? "" : `|"${edge.label}"|`}`;
+  const arrow = (edge) => `${edge.dashed ? "-.->" : "-->"}${edge.label ? `|"${edge.label}"|` : ""}`;
   const deep = nodes.filter((node) => node.deep).map((node) => id.get(node.id));
   return [
     `flowchart ${direction}`,
@@ -615,7 +615,7 @@ const ESCAPED_TEXT = /^(?:[^&<>"']|&(?:amp|lt|gt|quot|#x27);)*$/;
 const TOKEN = /^[a-z0-9-]{1,40}$/;
 const URL_FRAGMENT = /^url\(#[a-z0-9-]{1,32}\)$/;
 const MERMAID_TEXT = /^[A-Za-z0-9 _./:\-"\n[\]|>;,#]*$/;
-const unescape = (value) => value.replaceAll("&quot;", '"').replaceAll("&#x27;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+const unescapeHtml = (value) => value.replaceAll("&quot;", '"').replaceAll("&#x27;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 
 export function validateDeepeningPage(html) {
   const failures = [];
@@ -633,7 +633,7 @@ export function validateDeepeningPage(html) {
   if (styles.length !== 1 || styleRefused(styles[0][1]) || styles[0][1].includes("<")) failures.push("style");
   rest = rest.replace(/<style>[\s\S]*?<\/style>/, "");
   for (const [, body] of rest.matchAll(/<pre class="mermaid">([^<]*)<\/pre>/g)) {
-    if (!MERMAID_TEXT.test(unescape(body)) || !/^flowchart (LR|TB)\n/.test(unescape(body))) failures.push("mermaid-source");
+    if (!MERMAID_TEXT.test(unescapeHtml(body)) || !/^flowchart (LR|TB)\n/.test(unescapeHtml(body))) failures.push("mermaid-source");
   }
   for (const match of rest.matchAll(/<\/?([A-Za-z][A-Za-z0-9]*)\b([^>]*)>/g)) {
     const tag = match[1].toLowerCase();

@@ -77,7 +77,7 @@ export function normalizePr(raw) {
   const mergedMs = Date.parse(raw.mergedAt);
   if (!Number.isFinite(createdMs) || !Number.isFinite(mergedMs)) return null;
   const readyAt = resolveReadyAt(raw);
-  const readyMs = readyAt ? Date.parse(readyAt) : NaN;
+  const readyMs = readyAt ? Date.parse(readyAt) : Number.NaN;
   return {
     number: raw.number ?? null,
     createdAt: raw.createdAt,

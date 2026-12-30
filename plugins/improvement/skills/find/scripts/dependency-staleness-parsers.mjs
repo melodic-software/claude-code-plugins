@@ -85,19 +85,19 @@ export function parseSemver(raw) {
   if (!m) return null;
   return {
     major: Number(m[1]),
-    minor: m[2] !== undefined ? Number(m[2]) : 0,
-    patch: m[3] !== undefined ? Number(m[3]) : 0,
+    minor: m[2] === undefined ? 0 : Number(m[2]),
+    patch: m[3] === undefined ? 0 : Number(m[3]),
   };
 }
 
 function parseVersionTuple(raw) {
   const m = /^(\d+)(?:\.(\d+))?$/.exec(String(raw).trim());
   if (!m) return null;
-  return [Number(m[1]), m[2] !== undefined ? Number(m[2]) : 0];
+  return [Number(m[1]), m[2] === undefined ? 0 : Number(m[2])];
 }
 
 function compareTuples(a, b) {
-  return a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1];
+  return a[0] === b[0] ? a[1] - b[1] : a[0] - b[0];
 }
 
 function findFloorEolDate(runtime, versionKey, table) {

@@ -2,6 +2,8 @@ import fs from "node:fs";
 
 import { buildSchema, getVariableValues, parse, validate } from "graphql";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const schema = buildSchema(fs.readFileSync("./schema.graphql", "utf8"), { assumeValidSDL: true });
 
 const F = `
@@ -217,7 +219,7 @@ for (const op of ops) {
   try {
     doc = parse(op.q);
   } catch (e) {
-    console.log(`FAIL PARSE  ${op.name} :: ${e.message}`);
+    print(`FAIL PARSE  ${op.name} :: ${e.message}`);
     fail++;
     continue;
   }
@@ -229,11 +231,9 @@ for (const op of ops) {
   }
   if (errs.length) {
     fail++;
-    console.log(`FAIL        ${op.name}  [${op.loc}]`);
-    for (const e of errs) console.log(`              -> ${e.message}`);
-  } else console.log(`OK          ${op.name}  [${op.loc}]`);
+    print(`FAIL        ${op.name}  [${op.loc}]`);
+    for (const e of errs) print(`              -> ${e.message}`);
+  } else print(`OK          ${op.name}  [${op.loc}]`);
 }
-console.log(
-  `\n${ops.length - fail}/${ops.length} operations validate clean against the real schema.`,
-);
+print(`\n${ops.length - fail}/${ops.length} operations validate clean against the real schema.`);
 if (fail > 0) process.exit(1);

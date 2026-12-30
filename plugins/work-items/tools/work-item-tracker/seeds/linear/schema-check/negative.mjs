@@ -2,6 +2,8 @@ import fs from "node:fs";
 
 import { buildSchema, getVariableValues, parse, validate } from "graphql";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const schema = buildSchema(fs.readFileSync("./schema.graphql", "utf8"), { assumeValidSDL: true });
 
 const bad = [
@@ -47,7 +49,7 @@ for (const [label, q, vars] of bad) {
   try {
     doc = parse(q);
   } catch {
-    console.log(`CAUGHT(parse) ${label}`);
+    print(`CAUGHT(parse) ${label}`);
     caught++;
     continue;
   }
@@ -59,8 +61,8 @@ for (const [label, q, vars] of bad) {
   }
   if (errs.length) {
     caught++;
-    console.log(`CAUGHT  ${label}\n          -> ${errs[0].message}`);
-  } else console.log(`MISSED  ${label}  <-- harness is blind to this class`);
+    print(`CAUGHT  ${label}\n          -> ${errs[0].message}`);
+  } else print(`MISSED  ${label}  <-- harness is blind to this class`);
 }
-console.log(`\nnegative control: ${caught}/${bad.length} deliberate faults detected.`);
+print(`\nnegative control: ${caught}/${bad.length} deliberate faults detected.`);
 if (caught !== bad.length) process.exit(1);

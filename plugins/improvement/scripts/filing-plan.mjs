@@ -62,7 +62,7 @@ export function planFiling({ label, labelExists, cap, open, existingTitles, cand
     };
   }
   let room = Math.max(0, cap - open);
-  let budget = runCap ?? Infinity;
+  let budget = runCap ?? Number.POSITIVE_INFINITY;
   const seen = new Set(existingTitles.map(titleKey));
   const file = [];
   const skipped = [];

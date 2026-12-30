@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 
 import { isMainModule } from "./stage1-lib.mjs";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const DEFAULT_SINCE = "30 days ago";
 const DEFAULT_REF = "origin/HEAD";
 
@@ -146,7 +148,7 @@ export function rankRepositories(repos, options = {}) {
   const fallback = measured.filter((entry) => !entry.ranked);
 
   const combined = [...ranked, ...fallback];
-  const sliced = topActive !== null ? combined.slice(0, topActive) : combined;
+  const sliced = topActive === null ? combined : combined.slice(0, topActive);
   const gaps = measured.filter((entry) => entry.gap !== null).map((entry) => entry.gap);
 
   return {
@@ -164,18 +166,18 @@ function main(argv) {
   try {
     const opts = parseArgs(argv);
     if (opts.help) {
-      console.log(
+      print(
         "usage: target-scope-activity.mjs [--repo <dir>]... [--sort-by activity] [--top-active <N>] [--since <window>] [--ref <ref>] [--json]",
       );
       return 0;
     }
     const result = rankRepositories(opts.repos, opts);
     if (opts.json) {
-      console.log(JSON.stringify(result, null, 2));
+      print(JSON.stringify(result, null, 2));
     } else {
       for (const entry of result.ordered) {
         const suffix = entry.ranked ? `\t${entry.commits_in_window}` : "\tunranked";
-        console.log(`${entry.repo}${suffix}`);
+        print(`${entry.repo}${suffix}`);
       }
       for (const gap of result.gaps) {
         console.error(`gap: ${gap.code} (${gap.surface}): ${gap.detail}`);

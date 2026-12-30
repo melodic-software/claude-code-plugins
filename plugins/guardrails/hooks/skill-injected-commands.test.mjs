@@ -11,6 +11,8 @@ import { test } from "node:test";
 
 import { resolveBash } from "./exec-bash.mjs";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const HOOK_DIR = import.meta.dirname;
 const PLUGIN_DIR = path.dirname(HOOK_DIR);
 const ROOT = path.resolve(PLUGIN_DIR, "../..");
@@ -213,12 +215,12 @@ test("every injected command passes the PreSkillShellCommand guards, or is allow
     (i) =>
       `${i.file}:${i.line} (${i.form}, ${i.tool}) refused by ${i.by.join(", ") || "the dispatcher"}: ${i.command}`,
   );
-  console.log(
+  print(
     `scanned ${files.length} files, ${items.length} injected commands ` +
       `(${items.filter((i) => i.form === "inline").length} inline, ${items.filter((i) => i.form === "block").length} block), ` +
       `${bad.length} refused, ${bad.filter(isAllowed).length} of them allowed`,
   );
-  for (const line of report) console.log(`  ${line}`);
+  for (const line of report) print(`  ${line}`);
   assert.deepEqual(
     bad.filter((i) => !isAllowed(i)).map((i) => `${i.file}:${i.line}`),
     [],

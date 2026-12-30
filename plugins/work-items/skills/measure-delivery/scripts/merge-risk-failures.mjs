@@ -181,7 +181,10 @@ export function compute({ since, until, commits, markers, records }) {
     const canary = hit(merge, canaries);
     const revert = reverted(merge);
     const targets = [groups[merge.demote]];
-    if (merge.lane) targets.push((byLane[merge.lane] ??= emptyPair())[merge.demote]);
+    if (merge.lane) {
+      byLane[merge.lane] ??= emptyPair();
+      targets.push(byLane[merge.lane][merge.demote]);
+    }
     for (const g of targets) {
       g.rated += 1;
       g.demotion += demotion.alone;
@@ -274,7 +277,7 @@ const SEARCH = `query($q: String!, $after: String) {
 
 const day = (epoch) => new Date(epoch * 1000).toISOString().slice(0, 10);
 export function dayEpoch(text) {
-  const ms = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN;
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : Number.NaN;
   return Number.isFinite(ms) && day(ms / 1000) === text ? ms / 1000 : null;
 }
 const iso = (epoch) => new Date(epoch * 1000).toISOString().replace(".000Z", "Z");

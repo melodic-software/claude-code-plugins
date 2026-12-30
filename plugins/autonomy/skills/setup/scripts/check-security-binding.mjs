@@ -326,14 +326,14 @@ function validateIsolationLevel(entry, level, where) {
     );
   }
   if (Object.hasOwn(entry, "runtime_markers")) {
-    if (!isPlainObject(entry.runtime_markers)) {
-      findings.push(`${where}.runtime_markers: must be an object of string key/value markers`);
-    } else {
+    if (isPlainObject(entry.runtime_markers)) {
       for (const [marker, markerValue] of Object.entries(entry.runtime_markers)) {
         if (!isNonEmptyString(markerValue)) {
           findings.push(`${where}.runtime_markers.${marker}: marker value must be a non-empty string`);
         }
       }
+    } else {
+      findings.push(`${where}.runtime_markers: must be an object of string key/value markers`);
     }
   }
 }
@@ -557,9 +557,7 @@ function validateAdmissionStructure(admission) {
   }
 
   if (Object.hasOwn(admission, "classification")) {
-    if (!isPlainObject(admission.classification)) {
-      findings.push("admission.classification: must be an object keyed by signal-surface class");
-    } else {
+    if (isPlainObject(admission.classification)) {
       checkAllowedKeys(admission.classification, SURFACE_CLASSES, "admission.classification");
       for (const [surfaceClass, ruleHome] of Object.entries(admission.classification)) {
         const where = `admission.classification.${surfaceClass}`;
@@ -575,13 +573,13 @@ function validateAdmissionStructure(admission) {
           checkEnum(workClass, WORK_CLASSES, `${where}.${JSON.stringify(marker)}`);
         }
       }
+    } else {
+      findings.push("admission.classification: must be an object keyed by signal-surface class");
     }
   }
 
   if (Object.hasOwn(admission, "rules")) {
-    if (!Array.isArray(admission.rules)) {
-      findings.push("admission.rules: must be an array of decision-table rules");
-    } else {
+    if (Array.isArray(admission.rules)) {
       admission.rules.forEach((rule, index) => {
         const where = `admission.rules[${index}]`;
         if (!isPlainObject(rule)) {
@@ -601,6 +599,8 @@ function validateAdmissionStructure(admission) {
           findings.push(`${where}.override_justification: must be a non-empty string when present`);
         }
       });
+    } else {
+      findings.push("admission.rules: must be an array of decision-table rules");
     }
   }
 
@@ -922,15 +922,15 @@ function verifyProbeTranscript({
   } catch {
   }
   let path;
-  if (realResolved !== null) {
+  if (realResolved === null) {
+    path = resolved;
+  } else {
     const realRoot = realpathSync(resolvedRoot);
     const fold = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
     if (!fold(realResolved).startsWith(fold(realRoot + sep))) {
       return `probe_evidence ${JSON.stringify(ref)} resolves through a link to a real path outside --probe-evidence-root ${JSON.stringify(probeRoot)} — evidence must physically live inside the configured root`;
     }
     path = realResolved;
-  } else {
-    path = resolved;
   }
   let transcript;
   try {
@@ -1010,15 +1010,15 @@ function verifyProbeTranscript({
     if (isNonExternalEgressHost(host)) {
       return `transcript ${path} records assertions.egress_denied.host ${JSON.stringify(host)} — a loopback/private/link-local or otherwise non-external target (after normalizing encoded forms) cannot prove EXTERNAL egress denial; probe a genuine external host (multi-label DNS name or public IP)`;
     }
-    if (egressAllowList !== null) {
-      if (!egressAllowList.includes(bareHost(host))) {
-        return `transcript ${path} records assertions.egress_denied.host ${JSON.stringify(host)} — not in the configured egress-probe allow-list (--egress-hosts ${egressAllowList.join(",")})`;
-      }
-    } else {
+    if (egressAllowList === null) {
       const bare = bareHost(host);
       const specialTld = SPECIAL_USE_TLDS.find((tld) => bare === tld.slice(1) || bare.endsWith(tld));
       if (specialTld !== undefined) {
         return `transcript ${path} records assertions.egress_denied.host ${JSON.stringify(host)} — the special-use/reserved TLD ${JSON.stringify(specialTld)} can never demonstrate public egress; probe a resolvable public host, or pass the org's configured target via --egress-hosts`;
+      }
+    } else {
+      if (!egressAllowList.includes(bareHost(host))) {
+        return `transcript ${path} records assertions.egress_denied.host ${JSON.stringify(host)} — not in the configured egress-probe allow-list (--egress-hosts ${egressAllowList.join(",")})`;
       }
     }
   }
@@ -1616,12 +1616,12 @@ function checkTopologySemantics(topology, workClass) {
   const scannerClasses = new Map();
   for (const entry of deterministic) {
     const seen = scannerClasses.get(entry.scanner_class);
-    if (seen !== undefined) {
+    if (seen === undefined) {
+      scannerClasses.set(entry.scanner_class, entry.name);
+    } else {
       findings.push(
         `${where}.roles: deterministic slots ${JSON.stringify(seen)} and ${JSON.stringify(entry.name)} share scanner_class ${JSON.stringify(entry.scanner_class)} — two slots that resolve identically declare ONE checker, so the pair counts once toward min_checkers`,
       );
-    } else {
-      scannerClasses.set(entry.scanner_class, entry.name);
     }
   }
   for (const entry of modelCheckers) {
@@ -1722,7 +1722,7 @@ function resolveEffectivePromotion(binding, evidencePath) {
     );
     const ratifiedAt = parseIsoStrict(entry.ratified_at);
     const inEpoch = [];
-    let latestContrary = -Infinity;
+    let latestContrary = Number.NEGATIVE_INFINITY;
     const preEpoch = [];
     for (const event of contrary) {
       const source = event.cell === cell ? "" : `${event.cell} (prerequisite cell) `;
@@ -1860,9 +1860,7 @@ if (findings.length > 0) {
   process.exit(1);
 }
 
-console.log(`Security binding OK: ${bindingPath}`);
-for (const verdict of verdicts) console.log(`- ${verdict}`);
-if (evidencePath !== null) {
-  console.log("Effective promotion state (evaluation mode):");
-  for (const line of resolveEffectivePromotion(binding, evidencePath)) console.log(`- ${line}`);
-}
+const report = [`Security binding OK: ${bindingPath}`, ...verdicts.map((verdict) => `- ${verdict}`)];
+if (evidencePath !== null)
+  report.push("Effective promotion state (evaluation mode):", ...resolveEffectivePromotion(binding, evidencePath).map((line) => `- ${line}`));
+process.stdout.write(`${report.join("\n")}\n`);
