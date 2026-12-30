@@ -11,7 +11,7 @@ jobs:
     name: Pilot Linux ${{ matrix.run }}
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
     strategy: { fail-fast: false, matrix: { run: [1, 2, 3] } }
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 45
     env: { PAIRS: '40' }
     steps:
