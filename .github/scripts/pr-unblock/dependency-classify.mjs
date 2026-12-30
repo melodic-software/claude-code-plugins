@@ -1,3 +1,5 @@
+import { byText } from "../lib/step-runtime.mjs";
+
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
 export const DEPENDABOT_ID = 49699333; // magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 export const DEPENDABOT_AUTHOR = Object.freeze([
@@ -454,7 +456,6 @@ export function isSemverRange(value) {
 }
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const allKeys = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].sort(byText);
 const parseJson = (text) => {
   try {

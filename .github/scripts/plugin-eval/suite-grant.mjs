@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
 
-import { byText } from "../lib/by-text.mjs";
-import { isMainModule, print } from "../lib/step-runtime.mjs";
+import { byText, isMainModule, print } from "../lib/step-runtime.mjs";
 import { findCases, runValidator } from "./deterministic-suite.mjs";
 
 const USAGE =
