@@ -214,8 +214,7 @@ async function main() {
     const after = await small.evaluate(() => ({ top: (document.getElementById("vf-ask-ta").closest(".vf-scroll")).scrollTop, focused: document.activeElement?.id }));
     ok("scrolled up to read, a repaint leaves the page where the person put it, focus kept", after.top === 0 && after.focused === "vf-ask-ta", JSON.stringify(after));
     await small.keyboard.type(" more");
-    const typed = await small.evaluate(() => { const f = document.getElementById("vf-ask-ta");
-const r = f.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+    const typed = await small.evaluate(() => { const f = document.getElementById("vf-ask-ta"); const r = f.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
     ok("  and typing again brings the field back into view", typed);
 
     const ASK = "Which carrier is cheapest for small parcels?";

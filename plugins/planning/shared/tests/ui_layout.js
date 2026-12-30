@@ -142,8 +142,7 @@ function addContrast() {
   const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const paint = colors => { cx.clearRect(0, 0, 1, 1); for (const c of colors) { cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const lum = rgb => { const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const ratio = (a, b) => { const x = lum(a);
-const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   window.__contrast = { paint, ratio };
 }
 
@@ -180,8 +179,7 @@ async function sweep(s, rec, A, { label, context, n }) {
 }
 
 const smallTargets = (page, min) => page.evaluate(min => {
-  const shown = el => { const r = el.getBoundingClientRect();
-const cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && !el.closest("[hidden], dialog:not([open])"); };
+  const shown = el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && !el.closest("[hidden], dialog:not([open])"); };
   const sel = "button, a[href], input:not([type=hidden]), select, textarea, [role=button], [tabindex='0']";
   const out = [];
   for (const el of document.querySelectorAll(sel)) {

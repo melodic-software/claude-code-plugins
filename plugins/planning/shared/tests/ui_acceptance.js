@@ -185,8 +185,7 @@ async function main() {
     const p1 = await column(pho);
     ok("one column: at 390x844 the same order, no tabs, Claude folded", p1.still && p1.tabs === 0 && p1.below && p1.open === "false", JSON.stringify(p1));
     await pho.locator(".vf-cltoggle").tap();
-    await until(pho, () => { const sc = document.querySelector(".vf-scroll").getBoundingClientRect();
-const h = document.querySelector(".vf-clhead").getBoundingClientRect();
+    await until(pho, () => { const sc = document.querySelector(".vf-scroll").getBoundingClientRect(); const h = document.querySelector(".vf-clhead").getBoundingClientRect();
       return !document.querySelector(".vf-clbody").hidden && h.top >= sc.top - 1 && h.bottom <= sc.bottom + 1; });
     const p2 = { still: await settled(pho, { rects: true }), ...await pho.evaluate(() => {
       const sc = document.querySelector(".vf-scroll").getBoundingClientRect();

@@ -392,8 +392,7 @@ async page => {
 
     await pick("Q2");
     await page.keyboard.press("v"); await page.waitForTimeout(250);
-    const frame = async id => { await page.click('[data-vtab="v:' + id + '"]'); await page.waitForTimeout(150); return page.evaluate(() => { const f = document.querySelector("#fbody iframe");
-const b = document.getElementById("fbody"); return {srcdoc: f ? f.srcdoc : null, sandbox: f ? f.getAttribute("sandbox") : null, svgs: b.querySelectorAll("svg").length, mark: !!document.getElementById("htmlmark"), text: b.innerText}; }); };
+    const frame = async id => { await page.click('[data-vtab="v:' + id + '"]'); await page.waitForTimeout(150); return page.evaluate(() => { const f = document.querySelector("#fbody iframe"); const b = document.getElementById("fbody"); return {srcdoc: f ? f.srcdoc : null, sandbox: f ? f.getAttribute("sandbox") : null, svgs: b.querySelectorAll("svg").length, mark: !!document.getElementById("htmlmark"), text: b.innerText}; }); };
     const vk = await frame("vk");
     const vf = await frame("vf");
     const vh = await frame("vh");
@@ -425,9 +424,7 @@ const b = document.getElementById("fbody"); return {srcdoc: f ? f.srcdoc : null,
     ok("AC32: mermaid shows its source and the not-available line", mm.code === "graph TD\n  A-->B" && /Mermaid rendering is not available in this version/.test(mm.text) && !mm.frame, JSON.stringify(mm).slice(0, 160));
     await page.click('[data-vtab="v:vc"]'); await page.waitForTimeout(150);
     ok("chart renders a table of series", /Saves/.test(await page.textContent("#fbody table")) && /Tue/.test(await page.textContent("#fbody table")));
-    const fileVis = async (id, done) => { await page.click('[data-vtab="v:' + id + '"]'); await shown(done, null, 5000); return page.evaluate(() => { const b = document.getElementById("fbody");
-const f = b.querySelector("iframe");
-const i = b.querySelector("img"); return {text: b.innerText, cap: (b.querySelector(".vfile code") || {}).textContent, srcdoc: f ? f.srcdoc : null, sandbox: f ? f.getAttribute("sandbox") : null, img: i ? i.getAttribute("src") : null}; }); };
+    const fileVis = async (id, done) => { await page.click('[data-vtab="v:' + id + '"]'); await shown(done, null, 5000); return page.evaluate(() => { const b = document.getElementById("fbody"); const f = b.querySelector("iframe"); const i = b.querySelector("img"); return {text: b.innerText, cap: (b.querySelector(".vfile code") || {}).textContent, srcdoc: f ? f.srcdoc : null, sandbox: f ? f.getAttribute("sandbox") : null, img: i ? i.getAttribute("src") : null}; }); };
     let vxFetches = 0;
     page.on("request", r => { if (/\/api\/visual-file\?id=vx$/.test(r.url())) vxFetches++; });
     const fi = await fileVis("vi", () => !!document.querySelector("#fbody img"));
@@ -499,9 +496,7 @@ const i = b.querySelector("img"); return {text: b.innerText, cap: (b.querySelect
     await page.click("#flyClose");
 
     await page.setViewportSize({width: 800, height: 900}); await page.waitForTimeout(300);
-    const mob = await page.evaluate(() => { const r = document.querySelector("nav.rail").getBoundingClientRect();
-const d = document.querySelector("main.detail").getBoundingClientRect();
-const a = document.getElementById("answer"); a.scrollIntoView(); const ar = a.getBoundingClientRect(); return {hscroll: document.scrollingElement.scrollWidth > innerWidth, stacked: d.bottom <= r.top + 1, answer: ar.height > 0 && ar.top < innerHeight && ar.bottom > 0}; });
+    const mob = await page.evaluate(() => { const r = document.querySelector("nav.rail").getBoundingClientRect(); const d = document.querySelector("main.detail").getBoundingClientRect(); const a = document.getElementById("answer"); a.scrollIntoView(); const ar = a.getBoundingClientRect(); return {hscroll: document.scrollingElement.scrollWidth > innerWidth, stacked: d.bottom <= r.top + 1, answer: ar.height > 0 && ar.top < innerHeight && ar.bottom > 0}; });
     ok("mobile: panes stack with the question first, no horizontal scroll, answer pane reachable", !mob.hscroll && mob.stacked && mob.answer, JSON.stringify(mob));
     await page.setViewportSize({width: 1400, height: 860}); await page.waitForTimeout(300);
     ok("AC36: page never scrolls at 1400 by 860", await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 1 && document.scrollingElement.scrollWidth <= innerWidth));
@@ -515,8 +510,7 @@ const a = document.getElementById("answer"); a.scrollIntoView(); const ar = a.ge
     ok("Ctrl+Enter saves nothing behind the open Accept all dialog", (await events()).length === n3 && await page.evaluate(() => document.getElementById("dlg").open), await armed());
   }
   if (PHASE === 2) {
-    await shown(m => { const h = document.querySelector("#dscroll .dhead h3");
-const c = document.getElementById("conflict"); return !!h && !!c && !h.textContent.includes(m) && !c.hidden; }, Q_MARK, 15000);
+    await shown(m => { const h = document.querySelector("#dscroll .dhead h3"); const c = document.getElementById("conflict"); return !!h && !!c && !h.textContent.includes(m) && !c.hidden; }, Q_MARK, 15000);
     const accepted = async () => { const t0 = await page.textContent("#toast"); await page.click("#dlgOk"); await shown(t => { const x = document.getElementById("toast").textContent; return x !== t && /Accepted|Not accepted/.test(x); }, t0); };
     ok("R-J: no anchors when emojiMarkers is false", !(await page.textContent("#dscroll .dhead h3")).includes(Q_MARK) && (await recHead()) === "Recommendation (Rec)", await recHead());
     const early = await page.evaluate(() => { const c = document.getElementById("conflict"); return {hidden: c.hidden, text: c.textContent}; });

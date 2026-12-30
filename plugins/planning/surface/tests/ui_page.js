@@ -38,8 +38,7 @@ async page => {
     await resize(1440, 900);
 
     await pick("Q1");
-    const rs = await page.evaluate(() => { const c = document.getElementById("roundRestate");
-const h = document.querySelector("#dscroll .dhead");
+    const rs = await page.evaluate(() => { const c = document.getElementById("roundRestate"); const h = document.querySelector("#dscroll .dhead");
       return {text: c ? c.textContent.replace(/\s+/g, " ").trim() : "", above: !!c && !!h && !!(c.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING), refs: c ? c.querySelectorAll("button.ref").length : 0}; });
     ok("G7: the round's restate card is above the first question, with its open branches", /Nothing is decided yet/.test(rs.text) && rs.above && rs.refs === 9, JSON.stringify(rs));
     await pick("Q2");
@@ -48,24 +47,20 @@ const h = document.querySelector("#dscroll .dhead");
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       await resize(w, h);
       await pick("Q1");
-      const src = await page.evaluate(() => { const s = document.querySelector("#dscroll details.src");
-const r = document.querySelector("#dscroll .recbox");
-const m = document.querySelector("#dscroll #more");
+      const src = await page.evaluate(() => { const s = document.querySelector("#dscroll details.src"); const r = document.querySelector("#dscroll .recbox"); const m = document.querySelector("#dscroll #more");
         return {open: !!s && s.open, text: s ? s.textContent.replace(/\s+/g, " ").trim() : "", above: !!s && !!r && !!(s.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING), moreHasQuote: !!m && /weekday/.test(m.textContent), moreKeepsRest: !!m && /bars weekend/.test(m.textContent)}; });
       ok("Q1's Source text quote is open and above the recommendation at " + w + " px, with the rest of facts under Details", src.open && src.above && /^Source text ?Releases ship on a weekday\.$/.test(src.text) && !src.moreHasQuote && src.moreKeepsRest, JSON.stringify(src));
       await pick("Q2");
       const none = await page.evaluate(() => ({src: document.querySelectorAll("#dscroll details.src").length, more: document.querySelectorAll("#dscroll #more").length}));
       ok("Q2, with no source text, renders no Source text block at " + w + " px", none.src === 0 && none.more === 1, JSON.stringify(none));
       await pick("Q10");
-      const two = await page.evaluate(() => { const s = document.querySelector("#dscroll details.src");
-const m = document.querySelector("#dscroll #more");
+      const two = await page.evaluate(() => { const s = document.querySelector("#dscroll details.src"); const m = document.querySelector("#dscroll #more");
         return {src: s ? s.textContent.replace(/\s+/g, " ").trim() : "", more: m ? m.textContent.replace(/\s+/g, " ").trim() : ""}; });
       ok("Q10's two-paragraph Source quote stays whole, with only the rest under Details at " + w + " px", /^Source text ?First paragraph\. ?Second paragraph\.$/.test(two.src) && /Rest\./.test(two.more) && !/paragraph/.test(two.more), JSON.stringify(two));
     }
     await resize(1440, 900);
 
-    const details = () => page.evaluate(() => { const b = document.getElementById("moreBtn");
-const m = document.getElementById("more"); return {expanded: b && b.getAttribute("aria-expanded"), shown: !!m && !m.hidden}; });
+    const details = () => page.evaluate(() => { const b = document.getElementById("moreBtn"); const m = document.getElementById("more"); return {expanded: b && b.getAttribute("aria-expanded"), shown: !!m && !m.hidden}; });
     await pick("Q1");
     const d0 = await details();
     ok("#11014: Q1, unanswered, shows Details open with no stored choice", d0.expanded === "true" && d0.shown, JSON.stringify(d0));
@@ -143,8 +138,7 @@ const m = document.getElementById("more"); return {expanded: b && b.getAttribute
 
     const toggle = panel => page.evaluate(p => document.querySelector('.strip [data-panel="' + p + '"]').click(), panel);
     const onOneLine = () => page.evaluate(() => {
-      const lines = el => { const r = document.createRange(); r.selectNodeContents(el); let n = 0;
-let bottom = Number.NEGATIVE_INFINITY; for (const x of [...r.getClientRects()].sort((a, b) => a.top - b.top)) { if (x.top >= bottom - 1) n++; bottom = Math.max(bottom, x.bottom); } return n; };
+      const lines = el => { const r = document.createRange(); r.selectNodeContents(el); let n = 0; let bottom = Number.NEGATIVE_INFINITY; for (const x of [...r.getClientRects()].sort((a, b) => a.top - b.top)) { if (x.top >= bottom - 1) n++; bottom = Math.max(bottom, x.bottom); } return n; };
       const chips = [...document.querySelectorAll("aside.fly.open .ref b, aside.fly.open .rrange")];
       return {n: chips.length, split: chips.filter(c => lines(c) > 1).map(c => c.textContent), page: document.scrollingElement.scrollWidth - innerWidth};
     });
@@ -221,12 +215,8 @@ let bottom = Number.NEGATIVE_INFINITY; for (const x of [...r.getClientRects()].s
       if (await tab.$eval('.rail-list .qbtn[data-q="' + id + '"]', el => !el.offsetParent).catch(() => false)) await tab.click('.sec:has(.qbtn[data-q="' + id + '"]) .sec-h');
       await tab.click('.rail-list .qbtn[data-q="' + id + '"]'); await tab.waitForTimeout(250);
     };
-    const cue = () => tab.evaluate(() => { const c = document.getElementById("choices");
-const s = getComputedStyle(c); return {rows: c.querySelectorAll(".choice").length, hidden: c.scrollHeight > c.clientHeight + 1, mask: s.maskImage || s.webkitMaskImage}; });
-    const recFit = () => tab.evaluate(() => { const c = document.getElementById("choices");
-const r = c.querySelector(".choice.rec");
-const t = r.querySelector(".t");
-const all = document.getElementById("recAll");
+    const cue = () => tab.evaluate(() => { const c = document.getElementById("choices"); const s = getComputedStyle(c); return {rows: c.querySelectorAll(".choice").length, hidden: c.scrollHeight > c.clientHeight + 1, mask: s.maskImage || s.webkitMaskImage}; });
+    const recFit = () => tab.evaluate(() => { const c = document.getElementById("choices"); const r = c.querySelector(".choice.rec"); const t = r.querySelector(".t"); const all = document.getElementById("recAll");
       return {row: Math.round(r.getBoundingClientRect().height), list: c.clientHeight, clamped: t.scrollHeight > t.clientHeight + 1, readAll: !!all && !all.hidden}; });
     await tpick("Q1");
     const rest = await cue();
@@ -243,8 +233,7 @@ const all = document.getElementById("recAll");
     await tab.click("#flyClose"); await tab.waitForTimeout(150);
     ok("#11649: at 1280x720 a Rec row at the 500-character cap fits the Decide list, with or without a side panel, and offers Read all", recAlone.clamped && recAlone.readAll && recAlone.row <= recAlone.list && recPanel.readAll && recPanel.row <= recPanel.list, JSON.stringify({recAlone, recPanel}));
     await tab.click("#recAll"); await tab.waitForTimeout(150);
-    const read = await tab.evaluate(want => { const d = document.getElementById("recDlg");
-const r = d.getBoundingClientRect(); return {open: d.open, whole: document.getElementById("recBody").textContent === want, scrolls: d.scrollHeight > d.clientHeight + 1, inView: r.top >= 0 && r.bottom <= innerHeight}; }, REC);
+    const read = await tab.evaluate(want => { const d = document.getElementById("recDlg"); const r = d.getBoundingClientRect(); return {open: d.open, whole: document.getElementById("recBody").textContent === want, scrolls: d.scrollHeight > d.clientHeight + 1, inView: r.top >= 0 && r.bottom <= innerHeight}; }, REC);
     await tab.keyboard.press("Escape"); await tab.waitForTimeout(150);
     const shut = await tab.$eval("#recDlg", d => !d.open);
     ok("#11649: Read all shows the whole recommendation in a dialog read without scrolling, and Escape closes it", read.open && read.whole && !read.scrolls && read.inView && shut, JSON.stringify({read, shut}));
@@ -340,8 +329,7 @@ const r = d.getBoundingClientRect(); return {open: d.open, whole: document.getEl
     const long = await body();
     ok("a 600-word note leaves the question body the share it had, with the recommendation in view", long.share >= short.share - 0.02 && long.top === 0 && long.rec, JSON.stringify({short, long}));
     await resize(1280, 560);
-    const panel = await page.evaluate(() => { const a = document.getElementById("answer"); const s = a.querySelector("[data-save]"); if (!s) return {save: false}; s.scrollIntoView({block: "nearest"}); const b = a.getBoundingClientRect();
-const r = s.getBoundingClientRect(); return {save: true, scrollH: a.scrollHeight, clientH: a.clientHeight, overflowY: getComputedStyle(a).overflowY, panel: [b.top, b.bottom], btn: [r.top, r.bottom]}; });
+    const panel = await page.evaluate(() => { const a = document.getElementById("answer"); const s = a.querySelector("[data-save]"); if (!s) return {save: false}; s.scrollIntoView({block: "nearest"}); const b = a.getBoundingClientRect(); const r = s.getBoundingClientRect(); return {save: true, scrollH: a.scrollHeight, clientH: a.clientHeight, overflowY: getComputedStyle(a).overflowY, panel: [b.top, b.bottom], btn: [r.top, r.bottom]}; });
     ok("the answer panel scrolls inside its limit and Save is reachable in it", panel.save && panel.scrollH > panel.clientH && ["auto", "scroll"].includes(panel.overflowY) && panel.btn[0] >= panel.panel[0] - 1 && panel.btn[1] <= panel.panel[1] + 1, JSON.stringify(panel));
     await resize(1280, 800);
     await page.evaluate(() => { const c = document.getElementById("conflict"); c.hidden = false; c.innerHTML = "<p>" + "The question changed while you answered. ".repeat(60) + "</p>"; });
@@ -391,8 +379,7 @@ const r = s.getBoundingClientRect(); return {save: true, scrollH: a.scrollHeight
     const near = await page.$eval("#noteCount", el => ({text: el.textContent, shown: el.getClientRects().length > 0}));
     ok("the counter is hidden below three quarters of the limit and shows the count from there", below.text === "" && !below.shown && near.text === "15000 / 20000" && near.shown, JSON.stringify({below, near}));
     await page.fill("#note", Array.from({length: 60}, (_, i) => "line " + i).join("\n")); await page.waitForTimeout(150);
-    const grown = await page.evaluate(() => { const t = document.getElementById("note");
-const p = document.querySelector("main.detail"); return {h: t.offsetHeight, pane: p.clientHeight, over: getComputedStyle(t).overflowY, line: Number.parseFloat(getComputedStyle(t).lineHeight)}; });
+    const grown = await page.evaluate(() => { const t = document.getElementById("note"); const p = document.querySelector("main.detail"); return {h: t.offsetHeight, pane: p.clientHeight, over: getComputedStyle(t).overflowY, line: Number.parseFloat(getComputedStyle(t).lineHeight)}; });
     ok("a long note grows up to 40% of the question pane, then scrolls inside", grown.h > 3 * grown.line && grown.h <= grown.pane * 0.4 + 2 && grown.over === "auto", JSON.stringify(grown));
     await page.fill("#note", ""); await page.click("#qhead"); await page.keyboard.press("1");
     await page.click("#note"); await page.keyboard.type("Fine by me."); const n0 = (await events()).length;
@@ -411,8 +398,7 @@ const p = document.querySelector("main.detail"); return {h: t.offsetHeight, pane
     await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await until(() => !document.getElementById("fly").classList.contains("open"), null, 4000);
     await resize(390, 844, 300);
     await pick("Q1"); await page.click("#note"); await page.waitForTimeout(100);
-    const pin = await page.evaluate(() => { const a = document.querySelector(".app");
-const cs = getComputedStyle(a); return {pos: cs.position, h: Math.round(a.getBoundingClientRect().height), vv: Math.round(visualViewport.height), page: document.scrollingElement.scrollHeight - innerHeight, scrolls: a.scrollHeight > a.clientHeight}; });
+    const pin = await page.evaluate(() => { const a = document.querySelector(".app"); const cs = getComputedStyle(a); return {pos: cs.position, h: Math.round(a.getBoundingClientRect().height), vv: Math.round(visualViewport.height), page: document.scrollingElement.scrollHeight - innerHeight, scrolls: a.scrollHeight > a.clientHeight}; });
     ok("at 390 px the page is pinned to the visual viewport and scrolls inside it, not the document", pin.pos === "fixed" && Math.abs(pin.h - pin.vv) <= 1 && pin.page <= 1 && pin.scrolls, JSON.stringify(pin));
     const kb = await page.evaluate(async () => {
       const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));

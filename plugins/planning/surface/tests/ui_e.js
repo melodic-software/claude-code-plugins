@@ -5,8 +5,7 @@ async page => {
   const labels = () => page.$$eval("#choices .choice b", els => els.map(e => e.textContent));
   const pick = pickWith(untilPicked);
   const nudgeVisible = () => page.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
-  const patched = change => async route => { const res = await route.fetch();
-const body = await res.json(); change(body); await route.fulfill({response: res, json: body}); };
+  const patched = change => async route => { const res = await route.fetch(); const body = await res.json(); change(body); await route.fulfill({response: res, json: body}); };
   const setMeta = (body, fields) => { body.questions.meta = {...body.questions.meta, ...fields}; };
   const setE1 = (body, fields) => Object.assign(body.questions.questions.find(q => q.id === "E1"), fields);
   try {
@@ -109,8 +108,7 @@ const body = await res.json(); change(body); await route.fulfill({response: res,
 
   await page.keyboard.press("Escape");
   await page.focus('.seg [data-view="rounds"]');
-  const ring = await page.evaluate(() => { const b = document.querySelector('.seg [data-view="rounds"]');
-const s = getComputedStyle(b); return {visible: b.matches(":focus-visible"), offset: Number.parseFloat(s.outlineOffset), width: Number.parseFloat(s.outlineWidth), overflow: getComputedStyle(b.parentElement).overflow}; });
+  const ring = await page.evaluate(() => { const b = document.querySelector('.seg [data-view="rounds"]'); const s = getComputedStyle(b); return {visible: b.matches(":focus-visible"), offset: Number.parseFloat(s.outlineOffset), width: Number.parseFloat(s.outlineWidth), overflow: getComputedStyle(b.parentElement).overflow}; });
   ok("a focused View button draws its whole ring inside the clipped frame", ring.visible && ring.width > 0 && (ring.overflow !== "hidden" || ring.offset + ring.width <= 0), JSON.stringify(ring));
 
   await pick("E2");

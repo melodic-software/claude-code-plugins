@@ -91,8 +91,7 @@ async function main() {
     ok("the owner sees it as Gus's own option", await chipIs(owner, "Pay on delivery", "Their own option"),
       await chipOn(owner, "Pay on delivery"));
     ok("the owner gets no Lock this one on Something else…, but does on a real option",
-      await until(owner, () => { const o = document.querySelector(".vf-opt.vf-opt-other .vf-optlock");
-const r = document.querySelector(".vf-opt:not(.vf-opt-other) .vf-optlock"); return !!o && o.hidden && !!r && !r.hidden; }));
+      await until(owner, () => { const o = document.querySelector(".vf-opt.vf-opt-other .vf-optlock"); const r = document.querySelector(".vf-opt:not(.vf-opt-other) .vf-optlock"); return !!o && o.hidden && !!r && !r.hidden; }));
 
     await go(pia, "Which default payment method?");
     await pia.locator(".vf-opt", { hasText: "Card" }).locator(".vf-optchoose").tap();
@@ -283,8 +282,7 @@ const r = document.querySelector(".vf-opt:not(.vf-opt-other) .vf-optlock"); retu
     const tabs = await tabTop();
     ok("phone, picture options: both Choose buttons are above the tab bar at first view", firstStill && chooseBottoms.length === 2 && chooseBottoms.every(b => b <= tabs),
       `${chooseBottoms} vs tab bar ${tabs}${firstStill ? "" : ", not settled"}`);
-    const markIn = async page => { const still = await settled(page, { rects: true });
-const m = await page.evaluate(() => {
+    const markIn = async page => { const still = await settled(page, { rects: true }); const m = await page.evaluate(() => {
       const f = document.querySelector(".vf-confirm-fig");
       const r = e => e.getBoundingClientRect();
       const box = r(f.querySelector(".vf-confirm-box"));
