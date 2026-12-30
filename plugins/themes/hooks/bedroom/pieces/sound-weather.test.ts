@@ -20,19 +20,21 @@ import {
   engineTick,
   forcedDelayS,
   gainOf,
-  HURRIED_MS,
-  PICTURE_LAG_MS,
-  START_FADE_MS,
-  shownOf,
   strikeDelayS,
   TAKEN_MS,
   THUNDER_LIFT,
   thunderFor,
   thunderOf,
   WATCH_MS,
-  WEATHER_EASE_MS,
 } from "./sound.js";
 import { BANK, lengthOf } from "./sound-bank.js";
+import {
+  HURRIED_MS,
+  PICTURE_LAG_MS,
+  START_FADE_MS,
+  shownOf,
+  WEATHER_EASE_MS,
+} from "./sound-beds.js";
 import { mixerHost } from "./sound-mixer-testing.js";
 import {
   type FakeMixer,

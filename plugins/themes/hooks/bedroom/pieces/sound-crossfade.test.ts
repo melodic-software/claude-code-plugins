@@ -2,21 +2,18 @@ import { expect, test } from "claude-code/testing";
 
 import { rebuild } from "../core/values.js";
 import { BUILT } from "./index.js";
+import { bedName, engineCommand, gainOf, WATCH_MS } from "./sound.js";
+import { BANK } from "./sound-bank.js";
 import {
-  bedName,
   EVENING_FADE_MS,
   EVENING_LEVEL,
-  engineCommand,
-  gainOf,
   HURRIED_MS,
   NIGHT_LEVEL,
   PICTURE_LAG_MS,
   PREDAWN_LEVEL,
   START_FADE_MS,
   SUN_FADE_MS,
-  WATCH_MS,
-} from "./sound.js";
-import { BANK } from "./sound-bank.js";
+} from "./sound-beds.js";
 import {
   CRICKETS,
   intoRow,

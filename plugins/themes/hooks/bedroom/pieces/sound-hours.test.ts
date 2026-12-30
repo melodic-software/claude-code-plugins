@@ -3,21 +3,18 @@ import { expect, test } from "claude-code/testing";
 import { savedOf } from "../core/saved.js";
 import { PHASES } from "../core/settings.js";
 import { BUILT } from "./index.js";
+import { engineCommand, gainOf, PICK_FADE_MS, WATCH_MS } from "./sound.js";
+import { BANK, chosenName } from "./sound-bank.js";
 import {
   BUILD_FROM_MIN,
   BUILD_LEVEL,
   bedOf,
   EVENING_LEVEL,
-  engineCommand,
-  gainOf,
   levelOf,
   NIGHT_LEVEL,
-  PICK_FADE_MS,
   PREDAWN_LEVEL,
   START_FADE_MS,
-  WATCH_MS,
-} from "./sound.js";
-import { BANK, chosenName } from "./sound-bank.js";
+} from "./sound-beds.js";
 import { CRICKETS, KATYDIDS, onWindows, quiet, ranBy, sky, stand } from "./sound-testing.js";
 import { rowStarts, seasonOf } from "./time.js";
 

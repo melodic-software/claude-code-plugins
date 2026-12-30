@@ -125,6 +125,11 @@ async function expectText(ui: Pick<Card, "find">, text: string): Promise<void> {
   expect((await ui.find({ type: "Text", text }))?.text).toBe(text);
 }
 
+async function expectKeys(ui: Pick<Card, "find">, row: string, keys: string[]): Promise<void> {
+  const drawn = JSON.stringify(await ui.find({ key: row }));
+  for (const key of keys) expect(drawn).toContain(`"key":"${key}"`);
+}
+
 async function showTitles(ui: {
   find: (q: { key: string }) => Promise<unknown>;
   press: (q: { key: string }) => Promise<unknown>;
@@ -168,49 +173,59 @@ test(
   },
 );
 
+type Drawn = {
+  type?: string;
+  props?: {
+    label?: string;
+    placeholder?: string;
+    submitLabel?: string;
+    children?: unknown;
+    columnGap?: unknown;
+  };
+  text?: unknown;
+  children?: unknown;
+};
+
+function fieldWidth({ label, placeholder, submitLabel }: NonNullable<Drawn["props"]>): number {
+  return fieldPx(
+    String(label ?? "").length,
+    Number(/up to (\d+)/.exec(String(placeholder ?? ""))?.[1] ?? 0),
+    String(submitLabel ?? "").length,
+  );
+}
+
+// Invariant: undefined stands for a node that holds others, an empty list for a text without words of its own.
+function leafWidths({ type, props = {}, text }: Drawn): number[] | undefined {
+  if (type === "Button") return [30 + 8.5 * String(props.label ?? "").length];
+  if (type === "Input") return [fieldWidth(props)];
+  if (type !== "Text") return undefined;
+  const { children } = props;
+  if (children !== undefined && typeof children !== "string") return [];
+  return [8.5 * String(text ?? children ?? "").length];
+}
+
 function widthOf(row: unknown): number {
-  let px = 0;
-  let items = 0;
+  const leaves: number[] = [];
   let groups = 0;
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) {
-      for (const child of node) walk(child);
+      node.forEach(walk);
       return;
     }
     if (typeof node !== "object" || node === null) return;
-    const n = node as {
-      type?: string;
-      props?: { label?: unknown; children?: unknown; columnGap?: unknown };
-      text?: unknown;
-      children?: unknown;
-    };
-    if (n.type === "Button") {
-      px += 30 + 8.5 * String(n.props?.label ?? "").length;
-      items += 1;
+    const drawn = node as Drawn;
+    const widths = leafWidths(drawn);
+    if (widths !== undefined) {
+      leaves.push(...widths);
       return;
     }
-    if (n.type === "Input") {
-      const input = n.props as { label?: string; placeholder?: string; submitLabel?: string };
-      px += fieldPx(
-        String(input.label ?? "").length,
-        Number(/up to (\d+)/.exec(String(input.placeholder ?? ""))?.[1] ?? 0),
-        String(input.submitLabel ?? "").length,
-      );
-      items += 1;
-      return;
-    }
-    if (n.type === "Text") {
-      if (n.props?.children !== undefined && typeof n.props.children !== "string") return;
-      px += 8.5 * String(n.text ?? n.props?.children ?? "").length;
-      items += 1;
-      return;
-    }
-    if (n.type === "Box" && n.props?.columnGap === "lg") groups += 1;
-    walk(n.props?.children);
-    walk(n.children);
+    if (drawn.type === "Box" && drawn.props?.columnGap === "lg") groups += 1;
+    walk(drawn.props?.children);
+    walk(drawn.children);
   };
   walk(row);
-  return px + 14 * Math.max(0, items - 1) + 26 * groups;
+  const px = leaves.reduce((sum, width) => sum + width, 0);
+  return px + 14 * Math.max(0, leaves.length - 1) + 26 * groups;
 }
 const INSIDE_PX = 1105;
 const fieldPx = (label: number, longest: number, submit: number): number =>
@@ -234,11 +249,8 @@ test(
     expect(await ui.find({ key: "toggle-shader" })).toBeUndefined();
     expect(JSON.stringify(await rowsOf())).not.toContain("shader");
 
-    const head = JSON.stringify(await ui.find({ key: "head" }));
-    for (const key of ["theme", "reset", "calibrate", "titles", "close"])
-      expect(head).toContain(`"key":"${key}"`);
-    const look = JSON.stringify(await ui.find({ key: "look" }));
-    for (const key of [
+    await expectKeys(ui, "head", ["theme", "reset", "calibrate", "titles", "close"]);
+    await expectKeys(ui, "look", [
       "dim-down",
       "dim-up",
       "glass-down",
@@ -247,11 +259,14 @@ test(
       "blur-up",
       "toggle-signal",
       "toggle-hall",
-    ])
-      expect(look).toContain(`"key":"${key}"`);
-    const sound = JSON.stringify(await ui.find({ key: "sound" }));
-    for (const key of ["toggle-sound", "volume-down", "volume-up", "sounds", "said-box"])
-      expect(sound).toContain(`"key":"${key}"`);
+    ]);
+    await expectKeys(ui, "sound", [
+      "toggle-sound",
+      "volume-down",
+      "volume-up",
+      "sounds",
+      "said-box",
+    ]);
     await expectText(ui, "bed: off");
     expect(widthOf(await ui.find({ key: "sound-controls" })) <= INSIDE_PX - 300).toBe(true);
 

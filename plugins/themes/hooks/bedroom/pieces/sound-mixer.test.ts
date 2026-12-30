@@ -12,19 +12,16 @@ import {
   follow,
   gainOf,
   HANDOVER_MS,
-  HURRIED_MS,
   hooks,
-  NIGHT_LEVEL,
   OFF_FADE_MS,
-  PICTURE_LAG_MS,
   purr,
   RETRY_MS,
   SILENT_MS,
-  START_FADE_MS,
   thunderFor,
   WATCH_MS,
 } from "./sound.js";
 import { BANK, OBJECTS, PURR } from "./sound-bank.js";
+import { HURRIED_MS, NIGHT_LEVEL, PICTURE_LAG_MS, START_FADE_MS } from "./sound-beds.js";
 import {
   BEAT_MS,
   encodedOf,
