@@ -23,7 +23,7 @@ if (!DIFF_BASE) {
     next: 'Resolve the review diff base (/review:fanout "Shared inputs") and launch again with args.diffBase.',
   }
 }
-if (!/^[A-Za-z0-9._\/@^~:{}-]+$/.test(DIFF_BASE) || DIFF_BASE.startsWith('-')) {
+if (!/^[A-Za-z0-9._/@^~:{}-]+$/.test(DIFF_BASE) || DIFF_BASE.startsWith('-')) {
   log('diffBase ' + JSON.stringify(DIFF_BASE.slice(0, 80)) + ' is not a git ref: nothing was dispatched')
   return { error: 'bad-diff-base', next: 'Pass the resolved ref or commit id as args.diffBase.' }
 }

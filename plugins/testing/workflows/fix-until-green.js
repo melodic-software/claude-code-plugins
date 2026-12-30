@@ -274,7 +274,13 @@ function groupFailures(failures) {
   const parent = new Map()
   const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x) } return x }
   const add = x => { if (!parent.has(x)) parent.set(x, x) }
-  const union = (a, b) => { add(a); add(b); const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb) }
+  const union = (a, b) => {
+    add(a)
+    add(b)
+    const ra = find(a)
+    const rb = find(b)
+    if (ra !== rb) parent.set(ra, rb)
+  }
   const suspectsOf = f => [...f.suspects, ...(extra.get(f.file) || [])]
   for (const f of failures) {
     add(f.file)
@@ -488,8 +494,8 @@ if (green && testEdits.length) {
   if (!b) stoppedBecause = 'runner-failed'
   else if (tree) stoppedBecause = tree
   else if (!b.passed && b.environmentFailure) stoppedBecause = 'base-rerun-env-failed'
-  else if (!b.passed) stoppedBecause = 'green-needs-test-edits'
-  else green = true
+  else if (b.passed) green = true
+  else stoppedBecause = 'green-needs-test-edits'
 }
 
 return {
