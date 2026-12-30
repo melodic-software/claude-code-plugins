@@ -499,6 +499,13 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
         .ruleId,
       "reset-hard",
     );
+    for (const command of ["iex; git reset --hard", "Invoke-Expression; git reset --hard"]) {
+      assert.equal(
+        evalPs(command, { allow: "ps-unparsable-dynamic-invocation" }).ruleId,
+        "reset-hard",
+        command,
+      );
+    }
     assert.equal(
       evalPs("iex 'Write-Host hi'", { allow: "ps-unparsable-dynamic-invocation" }).decision,
       "allow",

@@ -1258,15 +1258,14 @@ run_pwsh "PS #2664: wrong sink-shape token does not open --% path (still blocked
 run_pwsh "PS #2664: sink-shape allow does not waive a parsable reset --hard" \
   "git reset --hard" 2 \
   "$ALLOW=ps-unparsable-dynamic-invocation"
-run_pwsh "PS #2667: allowlisted iex does not waive visible reset --hard sibling" \
-  "Invoke-Expression 'Write-Host harmless'; git reset --hard" 2 \
-  "$ALLOW=ps-unparsable-dynamic-invocation"
-run_pwsh "PS #2667: allowlisted scriptblock does not waive visible reset --hard sibling" \
-  "{ Write-Host hi }; git reset --hard" 2 \
-  "$ALLOW=ps-unparsable-special-construct"
-run_pwsh "PS #2667: allowlisted launcher does not waive visible reset --hard sibling" \
-  "Start-Process notepad; git reset --hard" 2 \
-  "$ALLOW=ps-unparsable-launcher"
+while IFS='|' read -r -u 3 token cmd; do
+  run_pwsh "PS #2667: allowed $token does not waive the visible git call: $cmd" "$cmd" 2 "$ALLOW=ps-unparsable-$token"
+done 3<<'ROWS'
+dynamic-invocation|Invoke-Expression 'Write-Host harmless'; git reset --hard
+dynamic-invocation|Invoke-Expression; git reset --hard
+special-construct|{ Write-Host hi }; git reset --hard
+launcher|Start-Process notepad; git reset --hard
+ROWS
 run_pwsh "PS #2667: sink allow + reset-hard allow opens iex;reset compound" \
   "Invoke-Expression 'Write-Host harmless'; git reset --hard" 0 \
   "$ALLOW=ps-unparsable-dynamic-invocation,reset-hard"

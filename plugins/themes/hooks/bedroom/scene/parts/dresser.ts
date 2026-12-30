@@ -1,7 +1,10 @@
 import {
+  choose,
   DEFAULT_STATE,
+  type Four,
   f,
   fShort as fz,
+  joinParts,
   num2 as num,
   type Part,
   path,
@@ -29,9 +32,8 @@ const M = ' class="dresser-m"';
 
 const box = (x: number, y: number, w: number, h: number): string =>
   `M${f(x)},${f(y)}h${f(w)}v${f(h)}h-${f(w)}z`;
-const rect = (x: number, y: number, w: number, h: number, fill: string, extra = ""): string =>
-  path(box(x, y, w, h), fill, extra);
-const ell = (cx: number, cy: number, rx: number, ry: number, fill: string, extra = ""): string =>
+const rect = (area: Four, fill: string, extra = ""): string => path(box(...area), fill, extra);
+const ell = ([cx, cy, rx, ry]: Four, fill: string, extra = ""): string =>
   `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}"${fill && ` fill="${fill}"`}${extra}/>`;
 const op = (a: number): string => ` opacity="${num(a)}"`;
 const lin = (id: string, coords: string, list: Stop[]): string =>
@@ -48,7 +50,7 @@ const open = (x: number, y: number): Pt => {
 const blur = (id: string, sd: number, m: number): string =>
   `<filter id="dresser-${id}" x="-${num(m)}" y="-${num(m)}" width="${1 + 2 * m}" height="${1 + 2 * m}"><feGaussianBlur stdDeviation="${sd}"/></filter>`;
 
-const grain = (id: string, w: number, h: number, freq: string, seed: number, k: number): string =>
+const grain = (id: string, [w, h]: Pt, freq: string, seed: number, k: number): string =>
   `<filter id="dresser-${id}f" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="3" seed="${seed}" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .3 0 0 0 0 .15 0 0 0 0 .05 ${k} 0 0 0 -${f(k * 0.42)}"/></filter>` +
   `<pattern id="dresser-${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse"><rect width="${w}" height="${h}" filter="url(#dresser-${id}f)"/></pattern>`;
 
@@ -67,11 +69,11 @@ function knob(ink: Ink, cx: number, cy: number, glint: number, light: boolean): 
   const dx = TV[0] - cx;
   const dy = TV[1] - cy;
   const d = Math.hypot(dx, dy);
-  ink.glints += ell(cx + (dx / d) * 2, cy - 4.3, 3, 1, "", op(glint));
-  ink.shine += ell(cx - 2, cy - 2.4, 2.4, 1.7, "");
+  ink.glints += ell([cx + (dx / d) * 2, cy - 4.3, 3, 1], "", op(glint));
+  ink.shine += ell([cx - 2, cy - 2.4, 2.4, 1.7], "");
   ink.shadows += light
-    ? ell(cx + 2, cy + 4.5, r * 1.6, r * 1.2, "")
-    : ell(cx - (dx / d) * 1.2, cy + 3, r * 1.45, r * 1.05, "");
+    ? ell([cx + 2, cy + 4.5, r * 1.6, r * 1.2], "")
+    : ell([cx - (dx / d) * 1.2, cy + 3, r * 1.45, r * 1.05], "");
   ink.knobs += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${r}"/>`;
 }
 
@@ -92,18 +94,22 @@ function drawer(
   const ky = (y0 + y1) / 2 - 2;
   ink.lips += `M${f(x0)},${f(y0)}h${f(w)}v1.2h-${f(w)}z`;
   const h = y1 - y0;
-  const L = (x: number, y: number, W: number, H: number, t: number, s: number): string =>
+  const L = ([x, y, W, H]: Four, t: number, s: number): string =>
     `M${f(x)},${f(y)}h${f(W)}v${f(t)}h-${f(W - s)}v${f(H - t)}h-${f(s)}z`;
-  const R = (x: number, y: number, W: number, H: number, t: number, s: number): string =>
+  const R = ([x, y, W, H]: Four, t: number, s: number): string =>
     `M${f(x + W)},${f(y)}v${f(H)}h-${f(W)}v-${f(t)}h${f(W - s)}v-${f(H - t)}z`;
-  ink.hi += L(x0, y0, w, h, 1.4, 1.2) + L(x0 + 7, y0 + 7, w - 14, h - 14, 1.2, 1.2);
-  ink.lo += R(x0, y0, w, h, 1.6, 1.4) + R(x0 + 7, y0 + 7, w - 14, h - 14, 1.2, 1.2);
+  ink.hi += L([x0, y0, w, h], 1.4, 1.2) + L([x0 + 7, y0 + 7, w - 14, h - 14], 1.2, 1.2);
+  ink.lo += R([x0, y0, w, h], 1.6, 1.4) + R([x0 + 7, y0 + 7, w - 14, h - 14], 1.2, 1.2);
   const k = unit(row * 2 + col, 5);
   knob(ink, kx, ky, glint, light);
   return (
-    rect(x0, y0, w, y1 - y0, u(`g${(row + col) % 2 ? "b" : "a"}`)) +
-    rect(x0, y0, w, y1 - y0, k > 0.5 ? "#fff4e0" : "#2a1406", op(0.03 + Math.abs(k - 0.5) * 0.12)) +
-    rect(x0, y1, w, 3, u("os"))
+    rect([x0, y0, w, y1 - y0], u(`g${(row + col) % 2 ? "b" : "a"}`)) +
+    rect(
+      [x0, y0, w, y1 - y0],
+      k > 0.5 ? "#fff4e0" : "#2a1406",
+      op(0.03 + Math.abs(k - 0.5) * 0.12),
+    ) +
+    rect([x0, y1, w, 3], u("os"))
   );
 }
 
@@ -128,7 +134,7 @@ const PICKUPS = "M-3.5,-8h7v1.2h-7zM-3.5,-3h7v1.2h-7zM-3.5,2.5l7,-1.3v1.2l-7,1.3
 type Finish = readonly [body: string, guard: string, neck: string, board: string];
 const guitar = (t: string, c: Finish): string =>
   `<g${t && ` transform="${t}"`}><use href="#dresser-gB" fill="${c[0]}"/><use href="#dresser-gP" fill="${c[1]}"/><use href="#dresser-gK" fill="#121012"/>` +
-  `${rect(-2, -54, 4, 42, c[2])}${rect(-1.6, -53, 3.2, 40, c[3])}<use href="#dresser-gH" fill="${c[2]}"/></g>`;
+  `${rect([-2, -54, 4, 42], c[2])}${rect([-1.6, -53, 3.2, 40], c[3])}<use href="#dresser-gH" fill="${c[2]}"/></g>`;
 
 const GG =
   "M0,0C-36,0 -64,-16 -64,-50C-64,-74 -51,-84 -51,-104C-51,-122 -58,-140 -54,-160C-52,-172 -48,-183 -40,-183C-33,-183 -31,-175 -29,-168C-25,-158 -19,-154 -12,-154L12,-152C19,-152 26,-156 30,-162C33,-168 41,-170 42,-162C43,-150 46,-118 51,-100C56,-86 63,-74 63,-48C63,-16 36,0 0,0Z";
@@ -201,16 +207,16 @@ function concertArt(): string {
   let crowd = "M0,150V145";
   for (let k = 0; k < 9; k++) crowd += `a5.45,${f(4 + unit(k, 3) * 3)} 0 0 1 10.9,0`;
   return (
-    rect(0, 0, 98, 150, u("p1")) +
+    rect([0, 0, 98, 150], u("p1")) +
     path(rays, "#f8e2a4", op(0.2)) +
-    rect(0, 124, 98, 26, "#6a3c2c") +
+    rect([0, 124, 98, 26], "#6a3c2c") +
     path(crowd + "V150Z", "#2a1824") +
     path("M44,104L41,129L45.5,129L49,108L51,108L54.5,129L59,129L56,104Z", K) +
     path("M42.5,79Q50,76 57.5,79L58.5,105L41.5,105Z", K) +
     guitar("translate(55 99) rotate(-62.5) scale(-.4 .4)", [K, K, K, K]) +
     stroke("M44,81L37,88L31,86M56,81L60,90L56,97", K, 4.4) +
     `<circle cx="50" cy="71" r="7" fill="${K}"/>` +
-    ell(50, 73.5, 3.4, 4.4, K) +
+    ell([50, 73.5, 3.4, 4.4], K) +
     stroke("M30.5,85.5h0M56,98h0", K, 3)
   );
 }
@@ -222,10 +228,10 @@ function pulloutArt(): string {
     path("M66.1,0h.6v184h-.6zM0,92.1h132v.6h-132z", "#000", op(0.15)) +
     path("M65.6,38h.9v5h-.9zM65.6,141h.9v5h-.9z", "#a8a8a4");
   return (
-    rect(0, 0, 132, 184, u("p2")) +
-    ell(68, 72, 62, 84, u("sp")) +
-    rect(0, 148, 132, 36, "#3e2c26") +
-    ell(66, 152, 30, 4, "#0e0a0c", op(0.6)) +
+    rect([0, 0, 132, 184], u("p2")) +
+    ell([68, 72, 62, 84], u("sp")) +
+    rect([0, 148, 132, 36], "#3e2c26") +
+    ell([66, 152, 30, 4], "#0e0a0c", op(0.6)) +
     stroke("M55,153L66,139L77,153M66,139V70", "#141216", 1.8) +
     guitar("translate(66 118) rotate(-3) scale(1.05)", SUN) +
     stroke("M62,67h8", "#141216", 2) +
@@ -299,7 +305,7 @@ function poster(p: Poster, i: number, st: State, lm: string[]): string {
   );
 }
 
-export function part(st: State = DEFAULT_STATE): Part {
+const paint = (state: State) => {
   const ink: Ink = {
     glints: "",
     shine: "",
@@ -309,8 +315,9 @@ export function part(st: State = DEFAULT_STATE): Part {
     shadows: "",
     knobs: "",
   };
-  const { light } = st;
-  const tv = st.tv && !light;
+  const { light } = state;
+  const k = choose(light);
+  const tv = state.tv && !light;
   const side: Pt[] = [
     [1067.2, 591.4],
     [FX, FY],
@@ -327,24 +334,30 @@ export function part(st: State = DEFAULT_STATE): Part {
   const [ty0, ty1, topGlint] = ROWS[0];
   const [ox0, oy0] = open(rx0, ty0);
   const [ox1, oy1] = open(rx1, ty1);
+  return { ink, k, light, ox0, ox1, oy0, oy1, rx0, rx1, side, state, top, topGlint, tv, ty0, ty1 };
+};
 
-  let defs =
-    grain("ga", 256, 128, ".008 .24", 7, 1.9) +
+type Paint = ReturnType<typeof paint>;
+
+function woodDefs({ k, side, tv }: Paint): Part {
+  const defs =
+    grain("ga", [256, 128], ".008 .24", 7, 1.9) +
     `<pattern id="dresser-gb" href="#dresser-ga" patternTransform="translate(97 41)"/>` +
-    grain("gv", 64, 256, ".12 .008", 3, 1.6) +
+    grain("gv", [64, 256], ".12 .008", 3, 1.6) +
     `<path id="dresser-gB" d="${BODY}"/><path id="dresser-gP" d="${GUARD}"/><path id="dresser-gH" d="${HEAD}"/><path id="dresser-gK" d="${PICKUPS}"/>` +
     `<path id="dresser-gG" d="${pj(GG)}"/><path id="dresser-gR" d="${pj(GR, 0.1)}"/><path id="dresser-gD" d="${pj(GD, 0.2)}"/><path id="dresser-gF" d="${pj(GF, 0.45)}"/>` +
     `<path id="dresser-gp" d="M-12,-3.5h24c4.5,0 4.5,7 0,7h-24c-4.5,0 -4.5,-7 0,-7z"/><clipPath id="dresser-gx"><polygon points="${pts(side)}"/></clipPath><clipPath id="dresser-gf"><use href="#dresser-gF"/></clipPath>` +
-    (light
-      ? lin("gz", 'x2="1"', [
-          [0, "#fff4e0", 0],
-          [0.2, "#fff4e0", 0.2],
-          [0.38, "#fff4e0", 0],
-        ])
-      : "") +
+    k(
+      "",
+      lin("gz", 'x2="1"', [
+        [0, "#fff4e0", 0],
+        [0.2, "#fff4e0", 0.2],
+        [0.38, "#fff4e0", 0],
+      ]),
+    ) +
     lin("gw", 'x2="1"', [
       [0.5, "#fff0d8", 0],
-      [1, light ? "#fff0d8" : tv ? "#3c4a8c" : "#384060", light ? 0.65 : 0.28],
+      [1, k(tv ? "#3c4a8c" : "#384060", "#fff0d8"), k(0.28, 0.65)],
     ]) +
     rad("ks", "", [
       [0, "#000000", 0.6],
@@ -367,15 +380,16 @@ export function part(st: State = DEFAULT_STATE): Part {
     lin(
       "ar",
       V,
-      light
-        ? [
-            [0, "#0a0706", 0.8],
-            [1, "#2a2420"],
-          ]
-        : [
-            [0, "#0a0706"],
-            [1, "#4a4440"],
-          ],
+      k(
+        [
+          [0, "#0a0706"],
+          [1, "#4a4440"],
+        ],
+        [
+          [0, "#0a0706", 0.8],
+          [1, "#2a2420"],
+        ],
+      ),
     ) +
     lin("cl", V, [
       [0, "#1a1c22"],
@@ -392,21 +406,22 @@ export function part(st: State = DEFAULT_STATE): Part {
       [1, "#010205", 0],
     ]) +
     lin("rw", 'x2=".42"', [
-      [0, "#010205", light ? 0.45 : 0.55],
+      [0, "#010205", k(0.55, 0.45)],
       [1, "#010205", 0],
     ]) +
     lin(
       "pc",
       V,
-      light
-        ? [
-            [0, "#b4a690"],
-            [1, "#7a6e5e"],
-          ]
-        : [
-            [0, "#0e1222"],
-            [1, tv ? "#20264a" : "#141830"],
-          ],
+      k(
+        [
+          [0, "#0e1222"],
+          [1, tv ? "#20264a" : "#141830"],
+        ],
+        [
+          [0, "#b4a690"],
+          [1, "#7a6e5e"],
+        ],
+      ),
     ) +
     rad("p1", `${US} cx="49" cy="96" r="96"`, [
       [0, "#f0c470"],
@@ -433,8 +448,12 @@ export function part(st: State = DEFAULT_STATE): Part {
     blur("pa", 0.8, 0.03) +
     blur("bl", 6, 0.25) +
     blur("gs", 3, 0.15) +
-    (light ? "" : blur("ab", 4, 0.4));
+    k(blur("ab", 4, 0.4), "");
+  return { defs };
+}
 
+function lightDefs({ light, tv }: Paint): Part {
+  let defs = "";
   if (light) {
     defs +=
       lin("lf", 'x2=".45" y2="1"', [
@@ -505,30 +524,37 @@ export function part(st: State = DEFAULT_STATE): Part {
         [1, "#5064c4", 0],
       ]);
   }
+  return { defs };
+}
 
-  const under = light
-    ? poly(
-        [
-          [1067, 594],
-          [1067, 850],
-          [1062, 851],
-          [1064, 596],
-        ],
-        u("ao"),
-        op(0.4),
-      )
-    : poly(
-        [
-          [1067, 594],
-          [1067, 850],
-          [1040, 852],
-          [1052, 596],
-        ],
-        u("ao"),
-        ` filter="${u("ab")}"`,
-      );
+function wallShade({ k }: Paint): Part {
+  const under = k(
+    poly(
+      [
+        [1067, 594],
+        [1067, 850],
+        [1040, 852],
+        [1052, 596],
+      ],
+      u("ao"),
+      ` filter="${u("ab")}"`,
+    ),
+    poly(
+      [
+        [1067, 594],
+        [1067, 850],
+        [1062, 851],
+        [1064, 596],
+      ],
+      u("ao"),
+      op(0.4),
+    ),
+  );
+  return { under };
+}
 
-  let body =
+function floorShadow(): Part {
+  const body =
     poly(
       [
         [1040, 848],
@@ -559,16 +585,18 @@ export function part(st: State = DEFAULT_STATE): Part {
       u("rw"),
       ` filter="${u("bl")}"`,
     );
+  return { body };
+}
 
-  const lm = [`fill="${light ? u("lp") : "#141a30"}"`];
+function posters({ k, state, tv }: Paint): Part {
+  let body = "";
+  const lm = [`fill="${k("#141a30", u("lp"))}"`];
   if (tv) lm.push(`fill="${u("l1p")}"`);
   const pin = (x: number, yy: number): string =>
-    (light
-      ? `<circle cx="${f(x + 0.8)}" cy="${f(yy + 1.2)}" r="1.8" fill="#01020a"${op(0.45)}/>`
-      : "") +
-    `<circle cx="${f(x)}" cy="${f(yy)}" r="1.5" fill="${light ? "#a8362e" : tv ? "#2a3058" : "#151830"}"/>`;
+    k("", `<circle cx="${f(x + 0.8)}" cy="${f(yy + 1.2)}" r="1.8" fill="#01020a"${op(0.45)}/>`) +
+    `<circle cx="${f(x)}" cy="${f(yy)}" r="1.5" fill="${k(tv ? "#2a3058" : "#151830", "#a8362e")}"/>`;
   const tape = (x: number, yy: number, a: number): string =>
-    `<path d="M-6,-2.2h12v4.4h-12z" fill="${light ? "#ece0b0" : tv ? "#5a64a0" : "#2a2e48"}"${op(light ? 0.4 : 0.2)} transform="translate(${f(x)} ${f(yy)}) rotate(${a})"/>`;
+    `<path d="M-6,-2.2h12v4.4h-12z" fill="${k(tv ? "#5a64a0" : "#2a2e48", "#ece0b0")}"${op(k(0.2, 0.4))} transform="translate(${f(x)} ${f(yy)}) rotate(${a})"/>`;
   body += poster(
     {
       x: 1136,
@@ -582,7 +610,7 @@ export function part(st: State = DEFAULT_STATE): Part {
       mounts: pin(1140, 204) + pin(1230, 203.5) + pin(1140, 346),
     },
     0,
-    st,
+    state,
     lm,
   );
   body += poster(
@@ -598,10 +626,31 @@ export function part(st: State = DEFAULT_STATE): Part {
       mounts: tape(1381, 169, 40) + tape(1381, 351, -40) + tape(1251, 351, 40),
     },
     1,
-    st,
+    state,
     lm,
   );
+  return { body };
+}
 
+function chest({
+  ink,
+  k,
+  light,
+  ox0,
+  ox1,
+  oy0,
+  oy1,
+  rx0,
+  rx1,
+  side,
+  top,
+  topGlint,
+  tv,
+  ty0,
+  ty1,
+}: Paint): Part {
+  let defs = "";
+  let body = "";
   let alb = poly(side, OAK) + poly(side, u("gv"), op(0.6));
   alb += poly(
     [
@@ -612,7 +661,7 @@ export function part(st: State = DEFAULT_STATE): Part {
     ],
     "#060406",
   );
-  alb += rect(FX, FY, FW, FH, OAK) + rect(FX, FY, FW, FH, u("ga"));
+  alb += rect([FX, FY, FW, FH], OAK) + rect([FX, FY, FW, FH], u("ga"));
   alb += path(
     "M1112,615h286v3h-286zM1112,694.5h286v3h-286zM1112,778h286v3h-286zM1112,864h286v3h-286zM1253.5,618h3v246h-3z",
     "#3a2414",
@@ -623,8 +672,8 @@ export function part(st: State = DEFAULT_STATE): Part {
       alb += drawer({ bounds: [x0, y0, x1, y1], row: r, col: c, glint, light }, ink);
     }
   }
-  alb += rect(rx0, ty0, rx1 - rx0, ty1 - ty0, "#020203");
-  alb += rect(ox0, oy1, ox1 - ox0, 7, u("oh"));
+  alb += rect([rx0, ty0, rx1 - rx0, ty1 - ty0], "#020203");
+  alb += rect([ox0, oy1, ox1 - ox0, 7], u("oh"));
   alb += poly(
     [
       [rx0, ty0],
@@ -635,7 +684,7 @@ export function part(st: State = DEFAULT_STATE): Part {
     "#6a4426",
   );
   alb +=
-    rect(ox0, oy0, ox1 - ox0, oy1 - oy0, OAK) +
+    rect([ox0, oy0, ox1 - ox0, oy1 - oy0], OAK) +
     drawer({ bounds: [ox0, oy0, ox1, oy1], row: 0, col: 1, glint: topGlint, light }, ink);
   const cloth = `M${f(ox0 + 18)},${f(oy0 - 1.6)}c8,-.6 19,-.4 27,.3c1.5,3 1,8 -.5,12.5c-6,1.5 -13,.6 -17,-2.5c-2.5,-.2 -4.5,-1.2 -5.5,-2.6c-1.5,-2 -3,-5 -4,-7.8z`;
   defs += `<path id="dresser-cs" d="${cloth}"/>`;
@@ -647,25 +696,25 @@ export function part(st: State = DEFAULT_STATE): Part {
       0.8,
     );
   alb += `<g fill="${u("ks")}">${ink.shadows}</g><g fill="${u("kn")}">${ink.knobs}</g>`;
-  alb += rect(FX, FY, FW, 9, u("gb"));
-  alb += rect(1112, 615, 286, 4, "#020203", op(light ? 0.55 : 0.7));
-  alb += rect(FX, 875, FW, 2, "#030304", op(0.7));
-  alb += rect(FX, 877, FW, 29, u("ga"));
+  alb += rect([FX, FY, FW, 9], u("gb"));
+  alb += rect([1112, 615, 286, 4], "#020203", op(k(0.7, 0.55)));
+  alb += rect([FX, 875, FW, 2], "#030304", op(0.7));
+  alb += rect([FX, 877, FW, 29], u("ga"));
   alb += path(
     "M1131,906C1131,900 1134,896 1141,896Q1255,890 1369,896C1376,896 1379,900 1379,906Z",
     u("ar"),
-    light ? ` filter="${u("ap")}"` : "",
+    k("", ` filter="${u("ap")}"`),
   );
-  if (!light) alb += rect(FX, 904, FW, 2, "#010103", op(0.8));
+  if (!light) alb += rect([FX, 904, FW, 2], "#010103", op(0.8));
   alb += poly(top, OAK) + poly(top, u("ga"), op(0.7));
-  alb += rect(1067, 591, 250, 1.2, "#020206", op(0.8));
+  alb += rect([1067, 591, 250, 1.2], "#020206", op(0.8));
 
   let map =
     poly(side, u("ls")) +
-    poly(top, light ? u("lt") : "#1c2036") +
-    rect(FX, FY, FW, FH, u("lf")) +
-    rect(1399.5, oy0, ox1 - 1399.5, oy1 - oy0, light ? "#a68e77" : "#1a1e30");
-  if (tv) map += `${poly(top, u("l1t"))}${rect(FX, FY, FW, FH, u("l1f"))}`;
+    poly(top, k("#1c2036", u("lt"))) +
+    rect([FX, FY, FW, FH], u("lf")) +
+    rect([1399.5, oy0, ox1 - 1399.5, oy1 - oy0], k("#1a1e30", "#a68e77"));
+  if (tv) map += `${poly(top, u("l1t"))}${rect([FX, FY, FW, FH], u("l1f"))}`;
   body += alb + `<g${M}>${map}</g>`;
 
   if (tv) body += `${path(ink.lips, u("l1l"))}<g fill="${u("kh")}">${ink.glints}</g>`;
@@ -674,9 +723,9 @@ export function part(st: State = DEFAULT_STATE): Part {
       path(ink.hi, "#ffe2ac", op(0.2)) +
       path(ink.lo, "#1a0c04", op(0.3)) +
       `<g fill="${u("kw")}">${ink.shine}</g>`;
-    body += rect(1112, 619, 286, 5, u("os"), op(0.5));
+    body += rect([1112, 619, 286, 5], u("os"), op(0.5));
   } else {
-    body += rect(1109, FY + 2, 1, 92, u("sc"));
+    body += rect([1109, FY + 2, 1, 92], u("sc"));
     body += poly(
       [
         [1067.2, 591.4],
@@ -689,8 +738,12 @@ export function part(st: State = DEFAULT_STATE): Part {
       u("qz"),
     );
   }
+  return { defs, body };
+}
 
-  const k = (d: string, l: string): string => (light ? l : d);
+function guitarPart({ k, tv }: Paint): Part {
+  let defs = "";
+  let body = "";
   const CH = k("#454c6e", "#d6d4ce");
   const use = (id: string, fill: string, extra = ""): string =>
     `<use href="#dresser-${id}" fill="${fill}"${extra}/>`;
@@ -732,22 +785,23 @@ export function part(st: State = DEFAULT_STATE): Part {
     strs += `M${fz(i * 4.2 - 10.5)},${[-45, -47, -49, -47, -49, -51][i]}L${fz(i * 2.8 - 7)},-305L-6,${-315 - 9 * i}`;
   const POSTS = "M-6,-315h0m0,-9h0m0,-9h0m0,-9h0m0,-9h0m0,-9h0";
   const [gx, gy] = g3(0, 0);
-  body += ell(gx + (light ? 6 : 0), gy - 1, 28, 6, u("ks"));
-  body += `<g clip-path="${u("gx")}" fill="#010205"><g filter="${u("gs")}"${op(light ? 0.55 : 0.4)} transform="translate(${light ? "10 2" : "7 0"})"><use href="#dresser-gG"/><use href="#dresser-gF"/><use href="#dresser-gD"/></g></g>`;
+  body += ell([gx + k(0, 6), gy - 1, 28, 6], u("ks"));
+  body += `<g clip-path="${u("gx")}" fill="#010205"><g filter="${u("gs")}"${op(k(0.4, 0.55))} transform="translate(${k("7 0", "10 2")})"><use href="#dresser-gG"/><use href="#dresser-gF"/><use href="#dresser-gD"/></g></g>`;
   body +=
     `<g fill="${k(tv ? "#0a0c1a" : "#08080c", "#100e12")}">` +
     [1, 2, 3, 4, 5, 6, 7, 8]
       .map((i) => `<use href="#dresser-gG" x="${num(hv[0] * i * -0.22)}"/>`)
       .join("") +
-    (light
-      ? `<use href="#dresser-gG" x="${num(hv[0] * -1.7)}" fill="none" stroke="${u("gw")}" stroke-width=".9"/>`
-      : "") +
+    k(
+      "",
+      `<use href="#dresser-gG" x="${num(hv[0] * -1.7)}" fill="none" stroke="${u("gw")}" stroke-width=".9"/>`,
+    ) +
     `</g>` +
     `<path d="${pl([[g3(8, -305, 0.45), g3(11, -152, 0.45), g3(5, -152, -0.35), g3(3, -305, -0.35)]])}z" fill="${k("#1a1824", "#9c6a36")}"/>` +
     use("gG", k("#1c2034", "#6a6058"), ' transform="translate(-.7 -.5)"') +
     use("gG", k("#0a0a10", "#131115")) +
-    (light ? use("gG", u("gz")) : "") +
-    `<use href="#dresser-gG" fill="none" stroke="${u("gw")}" stroke-width="${light ? 1.3 : 0.8}"/>` +
+    k("", use("gG", u("gz"))) +
+    `<use href="#dresser-gG" fill="none" stroke="${u("gw")}" stroke-width="${k(0.8, 1.3)}"/>` +
     use("gR", k("#2a2e42", "#b4a486"), ` stroke="${k("#08080c", "#3a3028")}" stroke-width=".5"`) +
     `<g transform="${fit(-80, 0)}">` +
     `<use href="#dresser-gq" y="-112"/><use href="#dresser-gq" y="-89"/><use href="#dresser-gq" transform="translate(0 -65) rotate(8)"/>` +
@@ -769,16 +823,26 @@ export function part(st: State = DEFAULT_STATE): Part {
     `<g transform="${fit(-210, 0.47)}">` +
     stroke(dots, k("#3a3e52", "#e8e0cc"), 2.2) +
     stroke("M-8,-305h16", k("#3a3e52", "#e8e2cc"), 1.6) +
-    stroke(strs, k("#5a6288", "#e2ded6"), 0.7, op(light ? 0.8 : 0.6)) +
+    stroke(strs, k("#5a6288", "#e2ded6"), 0.7, op(k(0.6, 0.8))) +
     stroke(POSTS, CH, 3.4) +
     `</g>` +
     stroke(pl([[g3(0, 4, -0.9)], [g3(-40, -186, -0.9)]], "h0"), CH, 2.2);
+  return { defs, body };
+}
 
-  return {
-    style:
-      ".dresser-m{mix-blend-mode:multiply}.dresser-s{fill:none;stroke-linecap:round;stroke-linejoin:round}",
-    defs,
-    under,
-    body,
-  };
+export function part(state: State = DEFAULT_STATE): Part {
+  const p = paint(state);
+  return joinParts([
+    {
+      style:
+        ".dresser-m{mix-blend-mode:multiply}.dresser-s{fill:none;stroke-linecap:round;stroke-linejoin:round}",
+    },
+    woodDefs(p),
+    lightDefs(p),
+    wallShade(p),
+    floorShadow(),
+    posters(p),
+    chest(p),
+    guitarPart(p),
+  ]);
 }
