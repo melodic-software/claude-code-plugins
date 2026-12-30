@@ -17,8 +17,6 @@ def _ve() -> ModuleType:
 
 
 WORKFLOW_PATH = ".github/workflows/pr-verify.yml"
-CHECKS_WORKFLOW = "pr-require-checks.yml"
-DRAFT_STEP = "Note a draft"
 TRUSTED_ACTORS_PATH = ".github/standards/trusted-actors/trusted-actors.json"
 TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105  # false-positive: the name of a variable
 LISTING_ENV = "BABYSIT_VERIFY_LISTING"
@@ -303,7 +301,6 @@ __all__ = [
     "BRIEF_HOLD_RE",
     "CALLER_ENV",
     "CAPPED_CLOSE_RE",
-    "CHECKS_WORKFLOW",
     "CLOSE_REASONS",
     "CLOSE_VERIFY",
     "CLOSING_QUERY",
@@ -317,7 +314,6 @@ __all__ = [
     "DEADLINE_ENV",
     "DEADLINE_MARGIN_SECONDS",
     "DEADLINE_UNREADABLE",
-    "DRAFT_STEP",
     "DRIFT_MARKER_RE",
     "EARLIER_FAIL",
     "EARLY_DELETION_LEAD",

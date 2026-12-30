@@ -13,10 +13,8 @@ from types import ModuleType
 from typing import Any
 
 from babysit_gh import READ_FLOOR_REFUSAL
-from babysit_util import is_json_array, is_json_object, json_array, json_object
+from babysit_util import is_json_object, json_object
 from babysit_verify_evidence_constants import (
-    CHECKS_WORKFLOW,
-    DRAFT_STEP,
     WORKFLOW_PATH,
 )
 from babysit_verify_evidence_models import (
@@ -24,7 +22,6 @@ from babysit_verify_evidence_models import (
     CARRIED_RECORD_SECTION,
     CARRIED_RUN_SECTION,
     COUNTED,
-    DRAFT_JUDGMENT_SECTION,
     FOREIGN,
     ORIGIN,
     RECORD_SECTION,
@@ -259,90 +256,6 @@ class _ReaderRecordsMixin:
             return pm._time(self._created[run_id])
         except pm.PostMergeReadError:
             return None
-
-    def _draft_judged(self, sha: str, run_id: int) -> bool:
-        rc = _ve().run_cache
-        key = (sha, run_id)
-        if key not in self._draft_judgments:
-            shared_key = f"{self.repo}|{sha}|{run_id}"
-            judged = rc.get(DRAFT_JUDGMENT_SECTION, shared_key, None)
-            if judged is not False:
-                try:
-                    judged = self._judged_a_draft(sha, run_id)
-                except _UnreadableError:
-                    judged = False
-                else:
-                    if not judged:
-                        rc.put(DRAFT_JUDGMENT_SECTION, shared_key, False)
-            self._draft_judgments[key] = judged
-        return self._draft_judgments[key]
-
-    def _judged_a_draft(self, sha: str, run_id: int) -> bool:
-        pm = _ve().postmerge
-        listed = json_object(
-            self._actions(
-                [
-                    "api",
-                    f"repos/{self.repo}/actions/workflows/{CHECKS_WORKFLOW}/runs"
-                    f"?head_sha={sha}&event=pull_request&per_page=100",
-                ],
-                f"checks runs at {sha[:12]}",
-            )
-        )
-        runs = listed.get("workflow_runs")
-        if not is_json_array(runs) or listed.get("total_count") != len(runs):
-            raise _UnreadableError(
-                f"the checks runs at {sha[:12]} could not be listed whole"
-            )
-        created = self._fresh_created(run_id)
-        if created is None:
-            raise _UnreadableError(f"run {run_id}'s creation time could not be read")
-        try:
-            before = [
-                checks.get("id")
-                for checks in map(json_object, runs)
-                if pm._time(checks.get("created_at")) < created
-            ]
-        except pm.PostMergeReadError as exc:
-            raise _UnreadableError(
-                f"a checks run at {sha[:12]} has no readable creation time"
-            ) from exc
-        return bool(before) and all(self._draft_run(i) for i in before)
-
-    def _draft_run(self, run_id: Any) -> bool:
-        if type(run_id) is not int:
-            raise _UnreadableError(f"a checks run lists the id {run_id!r}")
-        if run_id not in self._draft_runs:
-            listed = json_object(
-                self._actions(
-                    [
-                        "api",
-                        f"repos/{self.repo}/actions/runs/{run_id}/jobs"
-                        "?filter=latest&per_page=100",
-                    ],
-                    f"jobs of run {run_id}",
-                )
-            )
-            jobs = listed.get("jobs")
-            if not is_json_array(jobs) or listed.get("total_count") != len(jobs):
-                raise _UnreadableError(
-                    f"the jobs of run {run_id} could not be read whole"
-                )
-            ci = _ve().merge_policy.gate_entries(list(map(json_object, jobs)))
-            listed_steps = json_array(ci[0].get("steps")) if len(ci) == 1 else []
-            steps = [
-                step
-                for step in map(json_object, listed_steps)
-                if step.get("name") == DRAFT_STEP
-            ]
-            conclusion = steps[0].get("conclusion") if len(steps) == 1 else None
-            if conclusion not in ("success", "skipped"):
-                raise _UnreadableError(
-                    f"run {run_id}'s draft state: ci-status lists no conclusion "
-                    f"for {DRAFT_STEP}"
-                )
-            self._draft_runs[run_id] = conclusion == "success"
-        return self._draft_runs[run_id]
 
 
 __all__ = ["_ReaderRecordsMixin"]

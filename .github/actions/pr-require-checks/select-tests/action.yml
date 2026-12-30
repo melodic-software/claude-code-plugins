@@ -19,19 +19,19 @@ outputs:
     value: ${{ steps.detect.outputs.docs_only != 'true' }}
   run_tests:
     description: Forwarded output `run_tests`.
-    value: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true }}
+    value: ${{ steps.detect.outputs.docs_only != 'true' }}
   run_bash:
     description: Forwarded output `run_bash`.
-    value: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.bash != 'false' }}
+    value: ${{ steps.detect.outputs.docs_only != 'true' && steps.plan.outputs.bash != 'false' }}
   run_python:
     description: Forwarded output `run_python`.
-    value: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.python != 'false' }}
+    value: ${{ steps.detect.outputs.docs_only != 'true' && steps.plan.outputs.python != 'false' }}
   run_node:
     description: Forwarded output `run_node`.
-    value: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.node != 'false' }}
+    value: ${{ steps.detect.outputs.docs_only != 'true' && steps.plan.outputs.node != 'false' }}
   run_shell:
     description: Forwarded output `run_shell`.
-    value: ${{ github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,') }}
+    value: ${{ !contains(steps.match.outputs.skipped, ',lint_shell,') }}
   shell_partitions:
     description: Forwarded output `shell_partitions`.
     value: ${{ steps.shell_shards.outputs.partitions }}
@@ -40,19 +40,19 @@ outputs:
     value: ${{ steps.base.outputs.ref == '' }}
   run_selection:
     description: Forwarded output `run_selection`.
-    value: ${{ steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.suites.outputs.any != 'false' }}
+    value: ${{ steps.base.outputs.ref != '' && steps.suites.outputs.any != 'false' }}
   run_workflows:
     description: Forwarded output `run_workflows`.
     value: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',workflows,') }}
   run_skill_checker:
     description: Forwarded output `run_skill_checker`.
-    value: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
+    value: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
   run_manifests:
     description: Forwarded output `run_manifests`.
     value: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}
   run_hook_budget_windows:
     description: Forwarded output `run_hook_budget_windows`.
-    value: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.hook_budget_scope.outputs.applies != 'false' }}
+    value: ${{ steps.detect.outputs.docs_only != 'true' && steps.hook_budget_scope.outputs.applies != 'false' }}
   lane_base:
     description: Forwarded output `lane_base`.
     value: ${{ steps.base.outputs.ref }}
@@ -159,7 +159,7 @@ runs:
     run: scripts/check-docs-only.sh "$DIFF_BASE"
   - name: Decide whether the Windows git-hook time budget applies
     id: hook_budget_scope
-    if: steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true
+    if: steps.detect.outputs.docs_only != 'true'
     continue-on-error: true
     env:
       DIFF_BASE: ${{ steps.base.outputs.ref }}
@@ -220,31 +220,31 @@ runs:
           plugins/**
   - name: Plan the shell lint partitions
     id: shell_shards
-    if: github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,')
+    if: ${{ !contains(steps.match.outputs.skipped, ',lint_shell,') }}
     env:
       DIFF_BASE: ${{ steps.base.outputs.ref }}
     shell: bash
     run: bash .github/scripts/pr-require-checks/plan-shell-shards.sh
   - name: Set up Python for the comment-only check
-    if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
+    if: steps.base.outputs.ref != '' && steps.detect.outputs.docs_only != 'true'
     uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Restore the pip cache for tree-sitter
     id: pip_cache
-    if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
+    if: steps.base.outputs.ref != '' && steps.detect.outputs.docs_only != 'true'
     uses: actions/cache/restore@v6
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
       restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
   - name: Install tree-sitter for the comment-only check
-    if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
+    if: steps.base.outputs.ref != '' && steps.detect.outputs.docs_only != 'true'
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh --tree-sitter
   - name: List the suites the change adds or changes
     id: suites
-    if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
+    if: steps.base.outputs.ref != ''
     env:
       DIFF_BASE: ${{ steps.base.outputs.ref }}
       DOCS_ONLY: ${{ steps.detect.outputs.docs_only }}
@@ -262,7 +262,7 @@ runs:
       bash .github/scripts/pr-require-checks/shard-toolchains.sh
   - name: Plan the test lanes
     id: plan
-    if: github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
+    if: steps.detect.outputs.docs_only != 'true'
     env:
       DIFF_BASE: ${{ steps.base.outputs.ref }}
     shell: bash

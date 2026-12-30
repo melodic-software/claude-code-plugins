@@ -28,17 +28,17 @@ DETECT_STEP_ID="detect"
 OUTPUT_NAME="run_full"
 OUTPUT_TABLE="\
 run_full${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' }}
-run_tests${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true }}
-run_bash${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.bash != 'false' }}
-run_python${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.python != 'false' }}
-run_node${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.node != 'false' }}
-run_shell${TAB}\${{ github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,') }}
+run_tests${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' }}
+run_bash${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && steps.plan.outputs.bash != 'false' }}
+run_python${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && steps.plan.outputs.python != 'false' }}
+run_node${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && steps.plan.outputs.node != 'false' }}
+run_shell${TAB}\${{ !contains(steps.match.outputs.skipped, ',lint_shell,') }}
 run_check_tests${TAB}\${{ steps.base.outputs.ref == '' }}
-run_selection${TAB}\${{ steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.suites.outputs.any != 'false' }}
+run_selection${TAB}\${{ steps.base.outputs.ref != '' && steps.suites.outputs.any != 'false' }}
 run_workflows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',workflows,') }}
-run_skill_checker${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
+run_skill_checker${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
 run_manifests${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}
-run_hook_budget_windows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.hook_budget_scope.outputs.applies != 'false' }}"
+run_hook_budget_windows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && steps.hook_budget_scope.outputs.applies != 'false' }}"
 DATA_TABLE="\
 lane_base${TAB}\${{ steps.base.outputs.ref }}
 standards_sha${TAB}\${{ steps.standards.outputs.sha }}
@@ -64,10 +64,9 @@ partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.node_partitions || '[\"no
 partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.selection_partitions || '[\"none\"]') }}"
 AGGREGATE_JOB="ci-status"
 LANE_OPT_OUT="lane-coverage-ok:"
-JOB_GATE_DRAFT="\${{ github.event.pull_request.draft != true }}"
-JOB_GATE_DRAFT_GUARDED="\${{ !cancelled() && needs.${RESOLVER_JOB}.result == 'success' && github.event.pull_request.draft != true }}"
-job_gate_skip() { printf '%s' "\${{ github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
-job_gate_skip_guarded() { printf '%s' "\${{ !cancelled() && needs.${RESOLVER_JOB}.result == 'success' && github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
+JOB_GATE_GUARDED="\${{ !cancelled() && needs.${RESOLVER_JOB}.result == 'success' }}"
+job_gate_skip() { printf '%s' "\${{ needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
+job_gate_skip_guarded() { printf '%s' "\${{ !cancelled() && needs.${RESOLVER_JOB}.result == 'success' && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
 SKIP_CHECK_STEP_ID="lanes"
 SKIP_CHECKED_RESULTS="\${{ steps.${SKIP_CHECK_STEP_ID}.outputs.results }}"
 REFERENCE_PREFIX="needs.${RESOLVER_JOB}.outputs."
@@ -455,13 +454,13 @@ while IFS= read -r refjob; do
   is_required "$refjob" || continue
   while IFS="$TAB" read -r cjob ctext; do
     [[ "$cjob" == "$refjob" ]] || continue
-    [[ "$ctext" == "$JOB_GATE_DRAFT" || "$ctext" == "$JOB_GATE_DRAFT_GUARDED" ]] && continue
+    [[ "$ctext" == "$JOB_GATE_GUARDED" ]] && continue
     if lane="$(lane_to_row "$refjob")" && table_has "run_$lane" &&
       [[ "$ctext" == "$(job_gate_skip "$lane")" || "$ctext" == "$(job_gate_skip_guarded "$lane")" ]]; then
       skip_lanes+="$refjob"$'\n'
       continue
     fi
-    report "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job '$refjob' reads $OUTPUT_NAME, is reachable from ${AGGREGATE_JOB}.needs, and carries an unsanctioned job-level condition: if: $ctext. If that condition ever lets the job run when '$RESOLVER_JOB' did not succeed, $OUTPUT_NAME is the empty string, both sanctioned forms are false, and the lane reports success having run nothing. Gate the steps and let the needs edge decide whether the job runs at all. The only sanctioned job-level conditions here are exactly: $JOB_GATE_DRAFT, or on a job test-<x> (or lint-shell, row shell; check-tests, row check_tests; verify-test-scope, row selection) whose run_<x> row the table names: $(job_gate_skip '<x>')"
+    report "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job '$refjob' reads $OUTPUT_NAME, is reachable from ${AGGREGATE_JOB}.needs, and carries an unsanctioned job-level condition: if: $ctext. If that condition ever lets the job run when '$RESOLVER_JOB' did not succeed, $OUTPUT_NAME is the empty string, both sanctioned forms are false, and the lane reports success having run nothing. Gate the steps and let the needs edge decide whether the job runs at all. The only sanctioned job-level conditions here are exactly: $JOB_GATE_GUARDED, or on a job test-<x> (or lint-shell, row shell; check-tests, row check_tests; verify-test-scope, row selection) whose run_<x> row the table names: $(job_gate_skip '<x>')"
   done <<<"$REC_JOBIF"
 done <<<"$gate_refjobs"
 
@@ -486,18 +485,17 @@ if [[ -n "$skip_lanes" ]]; then
   fi
 fi
 
-SKIP_AS_DRAFT="\${{ github.event.pull_request.draft && 'pass' || 'fail' }}"
 skipas_seen=0
 while IFS="$TAB" read -r sjob svalue; do
   [[ -n "$sjob" ]] || continue
   [[ "$sjob" == "$AGGREGATE_JOB" ]] || continue
   skipas_seen=1
-  [[ "$svalue" == "fail" || "$svalue" == "$SKIP_AS_DRAFT" ]] && continue
-  report "A SKIPPED LANE NEVER PASSES: job '$AGGREGATE_JOB' sets treat-skipped-as: $svalue. Use 'fail' or exactly $SKIP_AS_DRAFT."
+  [[ "$svalue" == "fail" ]] && continue
+  report "A SKIPPED LANE NEVER PASSES: job '$AGGREGATE_JOB' sets treat-skipped-as: $svalue. Use 'fail'."
 done <<<"$REC_SKIPAS"
 if [[ "$skipas_seen" -eq 0 ]] &&
-  awk -F '\t' -v j="$JOB_GATE_DRAFT" -v g="$JOB_GATE_DRAFT_GUARDED" '$2 == j || $2 == g { f = 1 } END { exit !f }' <<<"$REC_JOBIF"; then
-  report "A SKIPPED LANE NEVER PASSES: a lane carries the draft gate but job '$AGGREGATE_JOB' sets no treat-skipped-as, whose default passes a skip. Set it to 'fail' or exactly $SKIP_AS_DRAFT."
+  awk -F '\t' -v g="$JOB_GATE_GUARDED" '$2 == g { f = 1 } END { exit !f }' <<<"$REC_JOBIF"; then
+  report "A SKIPPED LANE NEVER PASSES: a lane can skip but job '$AGGREGATE_JOB' sets no treat-skipped-as, whose default passes a skip. Set it to 'fail'."
 fi
 
 while IFS= read -r okjob; do
