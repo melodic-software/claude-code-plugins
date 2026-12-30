@@ -59,9 +59,12 @@ const shipped = readBands(null).bands;
 const expected = (size: number, basis = size) => {
   const row = rows.filter((r) => r.window <= size).at(-1);
   return {
-    light: Math.min(row?.light_max_tokens ?? Infinity, pct(D.light_max_used_percentage, basis)),
+    light: Math.min(
+      row?.light_max_tokens ?? Number.POSITIVE_INFINITY,
+      pct(D.light_max_used_percentage, basis),
+    ),
     moderate: Math.min(
-      row?.moderate_max_tokens ?? Infinity,
+      row?.moderate_max_tokens ?? Number.POSITIVE_INFINITY,
       pct(D.moderate_max_used_percentage, basis),
     ),
     clampedToThreshold: false,

@@ -1,4 +1,5 @@
-import { expect, mock, test as kitTest, type TestBody, type TestOptions } from 'claude-code/testing'
+import type { PromptOrigin, SessionCompactTrigger, SessionEndReason, SessionMessage } from 'claude-code'
+import { type Engine, expect, mock, test as kitTest, type TestBody, type TestOptions } from 'claude-code/testing'
 import { ZONE_DEFAULTS } from './zone-defaults.js'
 
 declare function setTimeout(fn: () => void, ms: number): unknown
@@ -16,7 +17,7 @@ const SHIPPED_PERCENTS = {
   light_max_used_percentage: ZONE_DEFAULTS.light_max_used_percentage,
   moderate_max_used_percentage: ZONE_DEFAULTS.moderate_max_used_percentage,
 }
-const edgeOf = (pct: number, basis: number, cap = Infinity) => Math.min(cap, Math.floor((pct * basis) / 100))
+const edgeOf = (pct: number, basis: number, cap = Number.POSITIVE_INFINITY) => Math.min(cap, Math.floor((pct * basis) / 100))
 const shippedBands = (window: number, basis = window) => {
   const row = ROWS.filter(r => r.window <= window).at(-1)
   return {
@@ -84,8 +85,8 @@ type World = {
   surfacesFail?: boolean
 }
 
-const world = (stub: any, init: Partial<World> = {}, env: Record<string, string> = { HOME }, omit: string[] = []) => {
-  const on = (event: string, ...rest: unknown[]) => (omit.includes(event) ? undefined : stub(event, ...rest))
+const world = (stub: Parameters<TestBody>[1], init: Partial<World> = {}, env: Record<string, string> = { HOME }, omit: string[] = []) => {
+  const on = (event: string, ...rest: unknown[]) => (omit.includes(event) ? undefined : (stub as (event: string, ...rest: unknown[]) => unknown)(event, ...rest))
   const w: World = {
     percent: 30,
     tokens: undefined,
@@ -181,7 +182,7 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
   on('fs.write', async ($: unknown, e: { path: string; text?: string; content?: string; data?: string; init?: { ifVersion?: number }; ifVersion?: number }) => {
     const k = key(e.path)
     w.fsOps.push(`write:${k}`)
-    if (w.gate) await w.gate
+    if (w.gate !== undefined) await w.gate
     if (w.writeFail) throw new Error('EACCES: permission denied')
     const ifVersion = e.ifVersion ?? e.init?.ifVersion
     if (ifVersion === 0 && w.files[k] !== undefined) {
@@ -252,11 +253,11 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
   return { w, clock }
 }
 
-const bash = ($: any, agentId?: string) => $.tool.call({ tool: 'Bash', command: 'true', ...(agentId ? { agentId } : {}) })
-const write = ($: any, file_path = '/work/a.ts', agentId?: string) =>
+const bash = ($: Engine, agentId?: string) => $.tool.call({ tool: 'Bash', command: 'true', ...(agentId ? { agentId } : {}) })
+const write = ($: Engine, file_path = '/work/a.ts', agentId?: string) =>
   $.tool.call({ tool: 'Write', file_path, content: 'x', ...(agentId ? { agentId } : {}) })
-const prompt = ($: any, kind = 'sdk', extra: object = {}) => $.prompt.submit({ text: 'go', wait: false, origin: { kind }, ...extra })
-const bashThroughRetries = async ($: any, clock: { advance(ms: number): Promise<unknown> }) => {
+const prompt = ($: Engine, kind: PromptOrigin['kind'] = 'sdk', extra: object = {}) => $.prompt.submit({ text: 'go', wait: false, origin: { kind } as PromptOrigin, ...extra })
+const bashThroughRetries = async ($: Engine, clock: { advance(ms: number): Promise<unknown> }) => {
   const pending = bash($)
   for (let i = 0; i < 2; i += 1) {
     await Promise.resolve()
@@ -264,13 +265,13 @@ const bashThroughRetries = async ($: any, clock: { advance(ms: number): Promise<
   }
   return pending
 }
-const load = ($: any) => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
-const end = ($: any, reason: string, sessionId = 'sess-1') => $.session.end({ reason, sessionId, resume: { id: sessionId } } as any)
-const measure = ($: any, percent: number) =>
-  $.session.measure({ context: { window: 200_000, percent, tokens: percent * 2_000 }, rateLimits: [], changed: ['context'] } as any)
-const statusOf = async ($: any) => JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
-const finishTurn = ($: any) => $.turn.complete({ text: 'done', reason: 'answer' } as any)
-const heldTurn = async ($: any, w: World, percent = 60) => {
+const load = ($: Engine) => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+const end = ($: Engine, reason: SessionEndReason, sessionId = 'sess-1') => $.session.end({ reason, sessionId, resume: { id: sessionId } })
+const measure = ($: Engine, percent: number) =>
+  $.session.measure({ context: { window: 200_000, percent, tokens: percent * 2_000 }, rateLimits: [], changed: ['context'] })
+const statusOf = async ($: Engine) => JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' })).result))
+const finishTurn = ($: Engine) => $.turn.complete({ answer: 'done', durationMs: 0, isAborted: false, turnId: 'turn-1', reason: 'answer' })
+const heldTurn = async ($: Engine, w: World, percent = 60) => {
   await prompt($, 'composer')
   w.percent = percent
   await bash($)
@@ -282,7 +283,7 @@ const OPTIONS_BODY = OPTIONS.replace('context-usage: ', '')
 const REASSURANCE = 'context-usage: auto-compaction is on, so context use alone is no reason to stop or to trim the task itself; compacting or handing off stays a choice for you and the user.'
 const own = (context: readonly string[] | undefined) => (context ?? []).filter(c => c.startsWith('context-usage') && c !== OPTIONS)
 const options = (context: readonly string[] | undefined) => (context ?? []).filter(c => c === OPTIONS)
-const walk = async ($: any, w: World, steps: (number | undefined)[]) => {
+const walk = async ($: Engine, w: World, steps: (number | undefined)[]) => {
   const seen: string[][] = []
   for (const p of steps) {
     w.percent = p
@@ -290,7 +291,7 @@ const walk = async ($: any, w: World, steps: (number | undefined)[]) => {
   }
   return seen
 }
-const MESSAGES = [{ role: 'user', text: 'hello', toolUses: [] }]
+const MESSAGES: SessionMessage[] = [{ role: 'user', text: 'hello', toolUses: [] }]
 const BAND = {
   plugin: 'context-usage',
   component: 'AbovePrompt',
@@ -444,7 +445,7 @@ test(
         register(on) {
           on('tool.call', async ($, e, next) => {
             const result = await next(e)
-            return { ...result, context: [...(result.context ?? []), 'other-mod line'] } as any
+            return { ...result, context: [...(result.context ?? []), 'other-mod line'] } as typeof result
           })
         },
       },
@@ -695,7 +696,7 @@ test('threshold: published with its source, in the status tool and the /context-
   world(on, { window: LARGE_ROW.window, compactWindow: lowered, threshold, autoCompactSource: 'settings', percent: 9 })
   const answer = await statusOf($)
   expect([answer.auto_compact_threshold, answer.auto_compact_source, answer.basis_source]).toEqual([threshold, 'settings', 'auto_compact'])
-  const text = String((await $.command.run({ command: 'context-usage', args: '' } as any)).text)
+  const text = String((await cmd($)).text)
   expect(text).toContain(`Basis: auto_compact, window set by settings; auto-compaction at ${threshold} tokens`)
   expect(text).toContain(`a ${lowered}-token auto-compact window (of ${LARGE_ROW.window})`)
 })
@@ -942,7 +943,7 @@ test('switch: context_usage_hooks_enabled false sends no line', HOOKS_OFF, async
 })
 
 
-const compact = ($: any, trigger: string, extra: object = {}) => $.session.compact({ trigger, messages: MESSAGES, ...extra } as any)
+const compact = ($: Engine, trigger: SessionCompactTrigger, extra: object = {}) => $.session.compact({ trigger, messages: MESSAGES, ...extra })
 
 const UNAVAILABLE = 'context-usage: the context reading is unavailable after the compaction, until the next API response.'
 
@@ -1079,20 +1080,19 @@ test('/clear: nothing on the first prompt, and the new session starts a fresh cy
   expect((await walk($, w, [60])).flat()).toEqual([crossing('moderate')])
 })
 
-
 const FORMER_BLOCKING = { options: { zone_hook_mode: 'blocking', zone_gate_grace_calls: 0, zone_block_unattended: 'same-as-typed' } }
 
 test('no gate: the former blocking settings deny nothing in the heavy zone, typed or unattended, before or after a compaction', FORMER_BLOCKING, async ($, on) => {
   const { w } = world(on, { percent: 80 })
   zonesFile(w, { actions: { heavy: { action: 'block' } }, thresholds: [{ at_percent: 70, action: 'block' }] })
-  const tools = ['Write', 'Edit', 'NotebookEdit', 'Agent', 'Workflow']
-  for (const kind of ['composer', 'sdk']) {
+  const calls = [{ tool: 'Write', file_path: '/a.ts', content: 'x' }, { tool: 'Edit', file_path: '/a.ts', old_string: 'x', new_string: 'y' }, { tool: 'NotebookEdit', notebook_path: '/a.ipynb', new_source: 'x' }, { tool: 'Agent', description: 'x', prompt: 'x' }, { tool: 'Workflow', script: 'x' }] as const
+  for (const kind of ['composer', 'sdk'] as const) {
     await prompt($, kind)
-    for (const tool of tools) expect((await $.tool.call({ tool, file_path: '/a.ts', notebook_path: '/a.ipynb', prompt: 'x' } as any)).deny).toBeUndefined()
+    for (const call of calls) expect((await $.tool.call(call)).deny).toBeUndefined()
   }
   await compact($, 'manual')
   expect((await write($)).deny).toBeUndefined()
-  expect(w.ran).toEqual([...tools, ...tools, 'Write'])
+  expect(w.ran).toEqual([...calls, ...calls, { tool: 'Write' }].map(c => c.tool))
 })
 
 test('no gate: a block action in zones.json is ignored, so the heavy line is the bare crossing line', FORMER_BLOCKING, async ($, on) => {
@@ -1183,7 +1183,7 @@ const TOAST = (from: string, to: string) => `${from} → ${to} · continue, /com
 type Surface = 'terminal' | 'desktop' | 'vscode'
 const offer = (line: string) => `FYI, ${line} ${OPTIONS_BODY}`
 const BAND_ROW = /^context-usage: (-|([a-z]+(, compacted)? )?[\d.]+%)$/
-const notice = async ($: any, surface: Surface = 'terminal') => {
+const notice = async ($: Engine, surface: Surface = 'terminal') => {
   const ui = await $.ui.mount({ ...BAND, surface })
   const found = (await ui.findAll({ type: 'Text', text: /context-usage:/ })).filter((t: { text: string }) => !BAND_ROW.test(t.text))
   await ui.unmount()
@@ -1274,12 +1274,12 @@ test('operator mode: a typed turn with no drawing surface gets the automatic lin
   expect(own((await bash($)).context)).toEqual([crossing('moderate')])
 })
 
-const shownThenUntaken = async ($: any, w: World) => {
+const shownThenUntaken = async ($: Engine, w: World) => {
   await heldTurn($, w)
   expect(w.suggested).toHaveLength(1)
 }
 
-for (const kind of ['scheduled-trigger', 'task-notification', 'sdk']) {
+for (const kind of ['scheduled-trigger', 'task-notification', 'sdk'] as const) {
   test(`hand-off: a shown suggestion not taken reaches Claude at the next ${kind} turn, once, and clears the notice`, OPERATOR, async ($, on) => {
     const { w } = world(on)
     await shownThenUntaken($, w)
@@ -1447,8 +1447,8 @@ test('operator mode: a crossing held at the end of a turn is not offered beside 
 })
 
 for (const [via, read] of [
-  ['/context-usage', ($: any) => cmd($)],
-  ['the status tool', ($: any) => $.tool.call({ tool: 'mcp__context-usage__status' } as any)],
+  ['/context-usage', ($: Engine) => cmd($)],
+  ['the status tool', ($: Engine) => $.tool.call({ tool: 'mcp__context-usage__status' })],
 ] as const) {
   test(`menu: a crossing first read by ${via} reaches the person in that call, and Claude at the next carrier with no second toast`, async ($, on) => {
     const { w } = world(on)
@@ -1491,7 +1491,7 @@ test('menu: a crossing in automatic mode gives the person one transcript line an
   expect(lines.join(' ')).not.toContain('/compact')
 })
 
-const terminalTexts = async ($: any) => {
+const terminalTexts = async ($: Engine) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   const texts = (await ui.findAll({ type: 'Text' })).map((t: { text: string }) => t.text)
   await ui.unmount()
@@ -1514,10 +1514,10 @@ test('menu: on vscode a crossing draws one notice row with one prefix, cleared a
   expect(await notice($, 'vscode')).toBeUndefined()
 })
 
-const desktopRow = async ($: any) => {
+const desktopRow = async ($: Engine) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const texts = (await ui.findAll({ type: 'Text' })).map((t: { text: string }) => t.text)
-  const buttons = (await ui.findAll({ type: 'Button' })).map((b: { props: { label: string } }) => b.props.label)
+  const buttons = (await ui.findAll({ type: 'Button' })).map((b) => b.props.label)
   return { ui, texts, buttons }
 }
 
@@ -1585,7 +1585,7 @@ test('menu: a crossing in a compacted session names the compaction beside the zo
   expect(w.toasts).toEqual([TOAST('light', 'moderate (compacted)')])
 })
 
-const bandRow = async ($: any, surface: 'terminal' | 'desktop' = 'terminal') => {
+const bandRow = async ($: Engine, surface: 'terminal' | 'desktop' = 'terminal') => {
   const ui = await $.ui.mount({ ...BAND, surface })
   const found = await ui.find({ type: 'Text', text: BAND_ROW })
   const beneath = await ui.find({ type: 'Text', text: 'drawn beneath' })
@@ -1612,7 +1612,7 @@ test('band: off by default, so a terminal mount returns only what is drawn benea
   expect(await terminalTexts($)).toEqual(['drawn beneath'])
 })
 
-const cmd = ($: any, args = '') => $.command.run({ command: 'context-usage', args } as any)
+const cmd = ($: Engine, args = '') => $.command.run({ command: 'context-usage', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })
 
 test('command: band on, band off and a bare band toggle the row for the session', async ($, on) => {
   world(on)
@@ -1669,7 +1669,7 @@ for (const other of ['band', 'rate-limits']) {
     world(on)
     const seen: string[] = []
     on('command.run', ($: unknown, e: { command: string }) => (seen.push(e.command), { text: 'beneath' }))
-    expect((await $.command.run({ command: other, args: 'on' } as any)).text).toBe('beneath')
+    expect((await $.command.run({ command: other, args: 'on', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })).text).toBe('beneath')
     expect(seen).toEqual([other])
   })
 }
@@ -1684,7 +1684,7 @@ test('status tool: a refused registration is logged once, and lines, band and wr
   await end($, 'clear')
   await prompt($, 'composer')
   expect(w.debug.filter(l => l.includes('status tool'))).toHaveLength(1)
-  expect(w.debug.filter(l => l.includes('status tool'))[0]).toMatch(/^context-usage: the status tool could not register: /)
+  expect(w.debug.find(l => l.includes('status tool'))).toMatch(/^context-usage: the status tool could not register: /)
   expect((await walk($, w, [30, 80])).flat()).toEqual([crossing('heavy')])
   expect(w.writes.length).toBeGreaterThan(0)
   expect(w.runs).toEqual([])
@@ -1706,7 +1706,7 @@ test('/clear: the first prompt after it registers the status tool again when it 
   const registered: string[] = []
   let listed: string[] = ['mcp__context-usage__status']
   world(on, {}, { HOME }, ['tool.register', 'command.register', 'tool.list'])
-  on('tool.list', () => ({ value: listed.map(name => ({ name, description: "", mcp: undefined }) as any) }))
+  on('tool.list', () => ({ value: listed.map(name => ({ name, description: "", mcp: false })) }))
   on('tool.register', ($: unknown, e: { name: string }) => (registered.push(e.name), { value: { tool: e.name } }))
   on('command.register', ($: unknown, e: { name: string }) => (registered.push(`/${e.name}`), { value: { command: e.name } }))
   await prompt($, 'composer')
@@ -1721,7 +1721,7 @@ test('/clear: the first prompt after it registers the status tool again when it 
 
 test('pull tool: the latest figures and zone, with no line attached, whatever the switches', HOOKS_OFF, async ($, on) => {
   world(on, { percent: 60, output: 900 })
-  const answer = await $.tool.call({ tool: 'mcp__context-usage__status' } as any)
+  const answer = await $.tool.call({ tool: 'mcp__context-usage__status' })
   expect(answer.context).toBeUndefined()
   expect(JSON.parse(String(answer.result))).toEqual({
     source: 'the last API response',
@@ -1769,9 +1769,9 @@ const checkEnvelope = (e: Record<string, unknown>) => {
 test('telemetry: one zone-crossing-inject envelope per fire that sends lines, none on other calls', async ($, on) => {
   const { w } = world(on, {}, { HOME, HOOK_TELEMETRY_SINK: SINK })
   await walk($, w, [30, 31, 60, 62, 55])
-  await $.tool.call({ tool: 'Bash', command: 'true', tool_use_id: 'toolu_1' } as any)
+  await $.tool.call({ tool: 'Bash', command: 'true', tool_use_id: 'toolu_1' })
   w.percent = 80
-  await $.tool.call({ tool: 'Bash', command: 'true', tool_use_id: 'toolu_2' } as any)
+  await $.tool.call({ tool: 'Bash', command: 'true', tool_use_id: 'toolu_2' })
   const sent = envelopes(w)
   for (const e of sent) checkEnvelope(e)
   expect(sent.map(e => [e.hook, e.hook_event, e.status, e.session_id, e.data])).toEqual([
@@ -1842,7 +1842,7 @@ test('telemetry: no sink set, nothing dispatched', async ($, on) => {
 const TARGET = `${CTX}/sess-1.json`
 const bodies = (w: World) => w.writes.map(r => JSON.parse(r.text))
 const writtenPercents = (w: World) => bodies(w).map(b => b.context_window.used_percentage)
-const freshSeconds = (body: any) => (Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000
+const freshSeconds = (body: { valid_until: string; captured_at: string }) => (Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000
 
 test('snapshot: writes the snapshot body atomically via temp file + rename with zero child processes', async ($, on) => {
   const { w } = world(on)
@@ -2087,7 +2087,7 @@ test('snapshot: a session that never read its usage writes nothing at session.en
   expect(w.writes).toEqual([])
 })
 
-for (const reason of ['clear', 'resume', 'logout', 'prompt_input_exit', 'bypass_permissions_disabled', 'other']) {
+for (const reason of ['clear', 'resume', 'logout', 'prompt_input_exit', 'unload', 'other'] as const) {
   test(`snapshot: after session.end (${reason}) an empty reading for the same session leaves the populated file`, async ($, on) => {
     const { w } = world(on)
     await bash($)
