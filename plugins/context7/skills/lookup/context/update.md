@@ -38,6 +38,8 @@ bash "<skill-dir>/scripts/update.sh" --refresh-baseline
 
 This overwrites `vendor/find-docs/SKILL.md` (and `vendor/cli/SKILL.md`) with upstream at the resolved commit and stamps `synced:` and `upstream-version: upstash/context7@<commit>` in the skill frontmatter, so both baselines and the stamp name the same revision. It writes next to the script itself, so run it only in a working clone, never in the installed plugin cache.
 
+When the CLI version check names a newer release, maintainers also raise the exact version in the `npx` fallback of `SKILL.md`, after running it once.
+
 Upstash publishes no version for these files, so the commit is the record of what was reviewed, and the marketplace's vendor gate accepts a `vendor/` change only with a changed `upstream-version`.
 
 ## What to preserve when integrating upstream changes
