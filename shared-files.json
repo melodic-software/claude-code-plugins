@@ -7,7 +7,7 @@
   "homes": [
     {
       "repository": "https://github.com/melodic-software/standards",
-      "commit": "4aa62684ccf7aaf3932e5f3de37ddcb2fd4b235a",
+      "commit": "41c25001bc3a733bf761a60e5aaa7ad979a969f0",
       "to": ".shared-files/standards",
       "paths": [
         "components/issue-body-contract/contract.json",
@@ -17,7 +17,8 @@
         "components/path-detection/machine-path-patterns.sh",
         "components/trusted-actors/trusted-actors.json",
         "components/tsconfig/tsconfig.json",
-        "components/worktree-reap"
+        "components/worktree-reap",
+        "standards/engineering/code-comments.md"
       ]
     },
     {

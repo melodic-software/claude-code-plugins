@@ -23,6 +23,7 @@ lib/standards-checkout.sh plugins/code-tidying/lib/standards-checkout.sh
 .shared-files/standards/components/lefthook/comment-lint/shell_comments.py plugins/code-tidying/scripts/shell_comments.py
 .shared-files/standards/components/lefthook/comment-lint/todo_comments.py plugins/code-tidying/scripts/todo_comments.py
 .shared-files/standards/components/lefthook/comment-lint/workflow_permissions.py plugins/code-tidying/scripts/workflow_permissions.py
+.shared-files/standards/standards/engineering/code-comments.md plugins/code-tidying/skills/remove-comments/reference/keep-list.md
 .shared-files/standards/components/lefthook/guardrails/commit-msg-convention.sh plugins/guardrails/git-hooks/commit-msg-convention.sh
 .shared-files/standards/components/lefthook/guardrails/commit-ranges.awk plugins/guardrails/git-hooks/commit-ranges.awk
 .shared-files/standards/components/lefthook/guardrails/content-scan.sh plugins/guardrails/git-hooks/content-scan.sh
@@ -53,10 +54,12 @@ lib/standards-checkout.sh plugins/code-tidying/lib/standards-checkout.sh
 .shared-files/standards/components/worktree-reap/lib/worktree-reap-report.jq plugins/source-control/scripts/lib/worktree-reap-report.jq
 .shared-files/standards/components/worktree-reap/lib/worktree-reap-report.sh plugins/source-control/scripts/lib/worktree-reap-report.sh
 .shared-files/standards/components/worktree-reap/lib/worktree-recovery.sh plugins/source-control/scripts/lib/worktree-recovery.sh
+.shared-files/standards/components/worktree-reap/lib/worktree-retired-clones.sh plugins/source-control/scripts/lib/worktree-retired-clones.sh
 .shared-files/standards/components/worktree-reap/lib/worktree-verdicts.sh plugins/source-control/scripts/lib/worktree-verdicts.sh
 .shared-files/standards/components/worktree-reap/lib/worktree_in_use.py plugins/source-control/scripts/lib/worktree_in_use.py
 .shared-files/standards/components/worktree-reap/lib/worktree_in_use_proc.py plugins/source-control/scripts/lib/worktree_in_use_proc.py
 .shared-files/standards/components/worktree-reap/lib/worktree_reap_report.py plugins/source-control/scripts/lib/worktree_reap_report.py
+.shared-files/standards/components/worktree-reap/lib/worktree_retired_answer.py plugins/source-control/scripts/lib/worktree_retired_answer.py
 .shared-files/standards/components/worktree-reap/prune-gone-branches.sh plugins/source-control/scripts/prune-gone-branches.sh
 .shared-files/standards/components/worktree-reap/worktree-claim.sh plugins/source-control/scripts/worktree-claim.sh
 .shared-files/standards/components/worktree-reap/worktree-held-files.sh plugins/source-control/scripts/worktree-held-files.sh
