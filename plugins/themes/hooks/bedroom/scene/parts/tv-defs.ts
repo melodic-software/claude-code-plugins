@@ -20,7 +20,7 @@ const BLOOM_FILTER =
   '<filter id="tv-bf" x="-30%" y="-35%" width="160%" height="170%"><feGaussianBlur stdDeviation="6"/></filter>';
 
 export function sharedDefs({ fur, k }: Paint): Part {
-  let defs =
+  const defs =
     `<filter id="tv-nf" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="2 0 0 0 -.8 2 0 0 0 -.8 2.2 0 0 0 -.8 0 0 0 0 1"/></filter>` +
     `<pattern id="tv-g" width="128" height="128" patternUnits="userSpaceOnUse"><rect width="128" height="128" filter="url(#tv-nf)"/></pattern>` +
     `<filter id="tv-df" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".9" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .85 0 0 0 0 .9 0 0 0 0 1 6 0 0 0 -4.1"/></filter>` +

@@ -301,7 +301,7 @@ function sharedDefs({
   so,
   warm,
 }: Paint): Part {
-  let defs =
+  const defs =
     lin("sky", [0, 234, 0, 563], out.sky) +
     (out.glow > 0
       ? rad(

@@ -131,7 +131,7 @@ const paint = (state: State) => {
 type Paint = ReturnType<typeof paint>;
 
 function surfaces({ k }: Paint): Part {
-  let defs =
+  const defs =
     lin(
       "wall",
       [0, CEILING_Y, 0, FLOOR_Y],

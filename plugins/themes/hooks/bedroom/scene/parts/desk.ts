@@ -112,7 +112,7 @@ function styles({ PC }: Paint): Part {
 }
 
 function surfaceDefs({ P, PC }: Paint): Part {
-  let defs =
+  const defs =
     noise({ id: 'wd', w: 240, h: 120, freq: '0.006 0.2', oct: 3, seed: 4, rgb: P('.8 .64 .48', '.95 .72 .5'), a: 2.2, b: -1.05 }) +
     noise({ id: 'fb', w: 128, h: 128, freq: '1.3', oct: 1, seed: 7, rgb: P('.62 .66 .78', '.7 .7 .76'), a: 2.4, b: -1.25 }) +
     noise({ id: 'pl', w: 160, h: 160, freq: '0.3', oct: 2, seed: 9, rgb: '.7 .68 .62', a: 1.6, b: -0.66 }) +

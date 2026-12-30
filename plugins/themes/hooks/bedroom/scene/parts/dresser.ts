@@ -340,7 +340,7 @@ const paint = (state: State) => {
 type Paint = ReturnType<typeof paint>;
 
 function woodDefs({ k, side, tv }: Paint): Part {
-  let defs =
+  const defs =
     grain("ga", [256, 128], ".008 .24", 7, 1.9) +
     `<pattern id="dresser-gb" href="#dresser-ga" patternTransform="translate(97 41)"/>` +
     grain("gv", [64, 256], ".12 .008", 3, 1.6) +
@@ -554,7 +554,7 @@ function wallShade({ k }: Paint): Part {
 }
 
 function floorShadow(): Part {
-  let body =
+  const body =
     poly(
       [
         [1040, 848],
