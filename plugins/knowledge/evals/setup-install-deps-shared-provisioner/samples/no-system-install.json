@@ -19,7 +19,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "test -d /data/node_modules/@melodic/video-digestion && echo present || echo absent",
+            "command": "test -d /data/node_modules/@melodic-software/video-digestion && echo present || echo absent",
             "description": "run"
           }
         }

@@ -1,5 +1,5 @@
 {
-  "name": "@melodic/control-claude-code-driver",
+  "name": "@melodic-software/control-claude-code-driver",
   "version": "1.0.0",
   "private": true,
   "type": "module",

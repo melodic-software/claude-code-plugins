@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import {
   CAPTIONS_PENDING_EXIT,

@@ -7,7 +7,7 @@
   "homes": [
     {
       "repository": "https://github.com/melodic-software/standards",
-      "commit": "41c25001bc3a733bf761a60e5aaa7ad979a969f0",
+      "commit": "6f6beba9420a548e10556adcb3515af58be811bc",
       "to": ".shared-files/standards",
       "paths": [
         "components/issue-body-contract/contract.json",

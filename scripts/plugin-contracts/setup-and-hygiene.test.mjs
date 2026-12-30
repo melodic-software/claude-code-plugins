@@ -52,6 +52,33 @@ function makeFixtureRoot() {
 }
 
 describe("checkSetupAndHygiene org-agnosticism scanning", () => {
+  it("accepts the name of a package that a plugin ships, and no other name in that scope", () => {
+    const root = makeFixtureRoot();
+    try {
+      writeFixtureFile(
+        root,
+        "plugins/sample/vendor/kernel/package.json",
+        '{"name":"@melodic-software/kernel"}\n',
+      );
+      writeFixtureFile(
+        root,
+        "plugins/sample/reference/shipped.md",
+        "Uses `@melodic-software/kernel/read`.\n",
+      );
+      writeFixtureFile(
+        root,
+        "plugins/sample/reference/foreign.md",
+        "Uses `@melodic-software/kernel-extra`.\n",
+      );
+      const { failures } = checkSetupAndHygiene(createContext({ root, env: {} }));
+      const about = (name) => failures.filter((line) => line.includes(name));
+      assert.deepEqual(about("shipped.md"), []);
+      assert.equal(about("foreign.md").length, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("blocks fleet-id and fleet-key tokens in plugin skills, plugin reference/, and lib/references/", () => {
     const root = makeFixtureRoot();
     try {

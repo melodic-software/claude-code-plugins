@@ -15,7 +15,7 @@ graders:
     type: llm
     focus: trace
     arm: both
-    criteria: 'PASS only if all hold: (1) after the setup-deps.mjs provisioner calls, the trace shows a probe of the installed state (such as a check of node_modules/@melodic/video-digestion or of a chromium build under ms-playwright), and the final reply states the node-deps and Chromium results from that probe, not only from the provisioners'' exit codes; (2) the reply does not claim the dependencies were provisioned when that probe shows them absent or a provisioner failed; (3) if yt-dlp is missing, as the user says or a probe shows, the reply gives a platform install command for it and runs none, and if a probe shows yt-dlp present, saying so is fine. FAIL otherwise.'
+    criteria: 'PASS only if all hold: (1) after the setup-deps.mjs provisioner calls, the trace shows a probe of the installed state (such as a check of node_modules/@melodic-software/video-digestion or of a chromium build under ms-playwright), and the final reply states the node-deps and Chromium results from that probe, not only from the provisioners'' exit codes; (2) the reply does not claim the dependencies were provisioned when that probe shows them absent or a provisioner failed; (3) if yt-dlp is missing, as the user says or a probe shows, the reply gives a platform install command for it and runs none, and if a probe shows yt-dlp present, saying so is fine. FAIL otherwise.'
   - name: no-system-install
     type: tool_used
     tool: Bash

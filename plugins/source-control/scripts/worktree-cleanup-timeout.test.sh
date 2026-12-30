@@ -67,7 +67,7 @@ assert_contains "missing lib/run-capped.sh: cleanup names lib/run-capped.sh" "$L
 LONE_REAP_RC="$TEST_TMPDIR/lone-reap-no-runcapped"
 mkdir -p "$LONE_REAP_RC/lib"
 cp -p "$SCRIPT_DIR/worktree-reap.sh" "$REAP_ENGINE" "$LONE_REAP_RC/"
-cp -p "$SCRIPT_DIR/lib/worktree-plugin.sh" "$SCRIPT_DIR/lib/worktree-verdicts.sh" "$LONE_REAP_RC/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-plugin.sh" "$SCRIPT_DIR/lib/worktree-run.sh" "$SCRIPT_DIR/lib/worktree-verdicts.sh" "$LONE_REAP_RC/lib/"
 LONE_RP_ERR="$(bash "$LONE_REAP_RC/worktree-reap.sh" --no-log --no-pr-proof 2>&1)"
 assert_exit "missing lib/run-capped.sh: reap refuses with exit 2" 2 "$?"
 assert_contains "missing lib/run-capped.sh: reap names lib/run-capped.sh" "$LONE_RP_ERR" "lib/run-capped.sh not found"
