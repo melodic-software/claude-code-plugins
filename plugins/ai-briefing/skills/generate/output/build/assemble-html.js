@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 
 import { buildClientJs } from "./build-client-js.js";
 import { buildCss } from "./build-css.js";
-import { buildSections, escape } from "./build-sections.js";
+import { buildSections, escapeHtml } from "./build-sections.js";
 import { logoDataUri } from "./lib/logo-data.js";
 import { deckPath, loadSlidesData, meetingsDir } from "./lib/paths.js";
+import { print } from "./lib/print.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { meta, theme, slides, providerLogos } = await loadSlidesData();
@@ -43,7 +44,7 @@ function assembleDocument({ logoWhiteData, providerLogoSvg }) {
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="color-scheme" content="dark" />
-<title>${escape(meta.org)} — AI Meeting #${meta.meetingNumber}</title>
+<title>${escapeHtml(meta.org)} — AI Meeting #${meta.meetingNumber}</title>
 <style>${css}</style>
 </head>
 <body>
@@ -69,8 +70,8 @@ export async function assembleHtml() {
   await fs.mkdir(meetingsDir(), { recursive: true });
   await fs.writeFile(output, html, "utf-8");
   const stats = await fs.stat(output);
-  console.log(`HTML written: ${output}`);
-  console.log(`Sections:    ${groups.length}`);
-  console.log(`Slide source items: ${slides.length}`);
-  console.log(`Size: ${(stats.size / 1024).toFixed(1)} KB`);
+  print(`HTML written: ${output}`);
+  print(`Sections:    ${groups.length}`);
+  print(`Slide source items: ${slides.length}`);
+  print(`Size: ${(stats.size / 1024).toFixed(1)} KB`);
 }

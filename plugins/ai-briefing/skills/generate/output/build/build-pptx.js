@@ -8,6 +8,7 @@ import { brand as DEFAULT_BRAND } from "./brand.js";
 import { LEVEL_COLORS } from "./lib/level-colors.js";
 import { logoDataUri } from "./lib/logo-data.js";
 import { deckPath, loadSlidesData, meetingsDir } from "./lib/paths.js";
+import { print } from "./lib/print.js";
 import { isAllowedUrlScheme } from "./lib/url-policy.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -788,5 +789,5 @@ slides.forEach((s, i) => {
 
 await fs.mkdir(meetingsDir(), { recursive: true });
 await pres.writeFile({ fileName: OUTPUT });
-console.log(`PPTX written: ${OUTPUT}`);
-console.log(`Slide count: ${total}`);
+print(`PPTX written: ${OUTPUT}`);
+print(`Slide count: ${total}`);

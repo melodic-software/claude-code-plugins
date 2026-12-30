@@ -8,6 +8,7 @@ import { resolveBrand } from "./lib/brand-overlay.js";
 import { emitSlides } from "./lib/emit-slides.js";
 import { parseBriefing, ymdMatchToMs } from "./lib/parse-briefing.js";
 import { buildOutDir, configDir, meetingsDir, slidesDataPath, stateRoot } from "./lib/paths.js";
+import { print } from "./lib/print.js";
 import { resolveProviderLogos } from "./lib/provider-logos.js";
 import { validateDeck } from "./lib/schema.js";
 
@@ -52,7 +53,7 @@ function parseArgs(argv) {
   const out = {};
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i];
-    if (k === "--meeting-n") out.meetingN = parseInt(argv[++i], 10);
+    if (k === "--meeting-n") out.meetingN = Number.parseInt(argv[++i], 10);
     else if (k === "--briefing") out.briefing = argv[++i];
     else if (k === "--date") out.date = argv[++i];
     else if (k === "--out") out.out = argv[++i];
@@ -116,13 +117,13 @@ async function main() {
     ? path.resolve(args.briefing)
     : path.join(meetingsDir(), `meeting-${meetingNumber}.md`);
 
-  console.log(`Reading briefing:  ${briefingPath}`);
+  print(`Reading briefing:  ${briefingPath}`);
 
   await fs.mkdir(buildOutDir(), { recursive: true });
 
   const seenUrlDateMap = firstSeenDatesByUrl(state);
   const briefing = await parseBriefing(briefingPath, { seenUrlDateMap });
-  console.log(`Seen-items dates:  ${seenUrlDateMap.size} URL→date entries (final fallback)`);
+  print(`Seen-items dates:  ${seenUrlDateMap.size} URL→date entries (final fallback)`);
 
   let windowStr;
   if (briefing.meta.window) {
@@ -135,10 +136,10 @@ async function main() {
   }
 
   const logoResult = await resolveProviderLogos(PROVIDER_LOGOS);
-  console.log(
+  print(
     `Logos available: ${logoResult.available.length} | skipped: ${logoResult.skipped.length} | missing: ${logoResult.missing.length}`,
   );
-  if (logoResult.missing.length) console.log(`  Missing: ${logoResult.missing.join(", ")}`);
+  if (logoResult.missing.length) print(`  Missing: ${logoResult.missing.join(", ")}`);
 
   const meta = {
     meetingNumber,
@@ -159,11 +160,11 @@ async function main() {
   const outPath = args.out ? path.resolve(args.out) : slidesDataPath();
   await fs.writeFile(outPath, renderModule(deck), "utf-8");
 
-  console.log(`\nSlides emitted:    ${outPath}`);
-  console.log(`Slide count:       ${slides.length}`);
-  console.log(`Meeting #:         ${meetingNumber}`);
-  console.log(`Date:              ${dateStr}`);
-  console.log(`Window:            ${windowStr}`);
+  print(`\nSlides emitted:    ${outPath}`);
+  print(`Slide count:       ${slides.length}`);
+  print(`Meeting #:         ${meetingNumber}`);
+  print(`Date:              ${dateStr}`);
+  print(`Window:            ${windowStr}`);
 
   const SLIDE_BUDGET_WARN = 55;
   if (slides.length > SLIDE_BUDGET_WARN) {

@@ -56,3 +56,14 @@ test("parseBriefing tolerates malformed URLs in bullet sources", async () => {
     },
   );
 });
+
+test("parseBriefing names a briefing without a level-2 heading", async () => {
+  await withBriefing(
+    "# AI Briefing - Meeting #21\n\n- **News**: no section.\n",
+    async (briefingPath) => {
+      await assert.rejects(parseBriefing(briefingPath), {
+        message: `${briefingPath} has no level-2 heading, so it has no news to show.`,
+      });
+    },
+  );
+});

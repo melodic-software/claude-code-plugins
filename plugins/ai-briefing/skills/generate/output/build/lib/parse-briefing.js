@@ -19,21 +19,25 @@ function stripMetadataLabel(text, label) {
   return text.replace(new RegExp(`^${label}:\\s*`, "i"), "").trim();
 }
 
-function parseBulletParagraph(paragraph) {
-  const segs = [];
-  for (const child of paragraph.children ?? []) {
-    if (child.type === "strong") {
-      segs.push({ type: "strong", value: flattenInline(child.children) });
-    } else if (child.type === "text") {
-      segs.push({ type: "text", value: child.value });
-    } else if (child.type === "inlineCode") {
-      segs.push({ type: "text", value: `\`${child.value}\`` });
-    } else if (child.type === "link") {
-      segs.push({ type: "link", value: flattenInline(child.children), url: child.url });
-    } else if (child.type === "emphasis") {
-      segs.push({ type: "text", value: flattenInline(child.children) });
-    }
+function toSegment(child) {
+  switch (child.type) {
+    case "strong":
+      return { type: "strong", value: flattenInline(child.children) };
+    case "text":
+      return { type: "text", value: child.value };
+    case "inlineCode":
+      return { type: "text", value: `\`${child.value}\`` };
+    case "link":
+      return { type: "link", value: flattenInline(child.children), url: child.url };
+    case "emphasis":
+      return { type: "text", value: flattenInline(child.children) };
+    default:
+      return null;
   }
+}
+
+function parseBulletParagraph(paragraph) {
+  const segs = (paragraph.children ?? []).map(toSegment).filter((seg) => seg !== null);
 
   let headline = "";
   let bodyStart = 0;
@@ -123,55 +127,57 @@ function monthNameMatchToMs(match) {
   if (!match) return null;
   const monthName = match[1].toLowerCase();
   if (!(monthName in MONTHS)) return null;
-  const day = parseInt(match[2], 10);
-  const year = match[3] ? parseInt(match[3], 10) : new Date().getUTCFullYear();
+  const day = Number.parseInt(match[2], 10);
+  const year = match[3] ? Number.parseInt(match[3], 10) : new Date().getUTCFullYear();
   const ms = Date.UTC(year, MONTHS[monthName], day);
+  return isReasonablePubDate(ms) ? ms : null;
+}
+
+function slashMatchToMs(match) {
+  if (!match) return null;
+  const month = Number.parseInt(match[1], 10) - 1;
+  const day = Number.parseInt(match[2], 10);
+  let year = new Date().getUTCFullYear();
+  if (match[3]) {
+    year = Number.parseInt(match[3], 10);
+    if (year < 100) year += 2000;
+  }
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+  const ms = Date.UTC(year, month, day);
+  return isReasonablePubDate(ms) ? ms : null;
+}
+
+function isoMatchToMs(match) {
+  if (!match) return null;
+  const ms = ymdMatchToMs(match);
   return isReasonablePubDate(ms) ? ms : null;
 }
 
 function extractDate(body, headline) {
   const text = `${headline} ${body}`;
-
-  const paren = monthNameMatchToMs(
-    headline.match(/\(([A-Za-z]+)\s+(\d{1,2})(?:[\s-–]+\d{1,2})?(?:,\s*(\d{4}))?\)/),
+  return (
+    monthNameMatchToMs(PAREN_DATE.exec(headline)) ??
+    monthNameMatchToMs(NAMED_DATE.exec(text)) ??
+    slashMatchToMs(SLASH_DATE.exec(text)) ??
+    isoMatchToMs(ISO_DATE.exec(text))
   );
-  if (paren != null) return paren;
-
-  const named = monthNameMatchToMs(
-    text.match(
-      /\b(January|February|March|April|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:[\s-–]+\d{1,2})?(?:,\s*(\d{4}))?\b/i,
-    ),
-  );
-  if (named != null) return named;
-
-  const slash = text.match(/(?<![\w/])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\w/])/);
-  if (slash) {
-    const month = parseInt(slash[1], 10) - 1;
-    const day = parseInt(slash[2], 10);
-    let year = new Date().getUTCFullYear();
-    if (slash[3]) {
-      year = parseInt(slash[3], 10);
-      if (year < 100) year += 2000;
-    }
-    if (month >= 0 && month <= 11 && day >= 1 && day <= 31) {
-      const ms = Date.UTC(year, month, day);
-      if (isReasonablePubDate(ms)) return ms;
-    }
-  }
-
-  const iso = text.match(ISO_DATE);
-  if (iso) {
-    const ms = ymdMatchToMs(iso);
-    if (isReasonablePubDate(ms)) return ms;
-  }
-
-  return null;
 }
+
+const PAREN_DATE = /\(([A-Za-z]+)\s+(\d{1,2})(?:[\s-–]+\d{1,2})?(?:,\s*(\d{4}))?\)/;
+
+const NAMED_DATE =
+  /\b(January|February|March|April|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:[\s-–]+\d{1,2})?(?:,\s*(\d{4}))?\b/i;
+
+const SLASH_DATE = /(?<![\w/])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\w/])/;
 
 const ISO_DATE = /(?<![\w-])(\d{4})-(\d{2})-(\d{2})(?![\w-])/;
 
 export function ymdMatchToMs(match) {
-  return Date.UTC(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10));
+  return Date.UTC(
+    Number.parseInt(match[1], 10),
+    Number.parseInt(match[2], 10) - 1,
+    Number.parseInt(match[3], 10),
+  );
 }
 
 function dateFromUrl(url) {
@@ -196,60 +202,57 @@ function firstUrlDate(urls, dateOf) {
   return null;
 }
 
+const isHeading = (node, depth) => node.type === "heading" && node.depth === depth;
+
+function parseListItem(item) {
+  const para = item.children.find((c) => c.type === "paragraph");
+  if (!para) return null;
+  const parsed = parseBulletParagraph(para);
+  const nestedList = item.children.find((c) => c.type === "list");
+  if (nestedList) {
+    const nestedUrls = new Set(parsed.urls);
+    visit(nestedList, "link", (lk) => nestedUrls.add(lk.url));
+    parsed.urls = [...nestedUrls];
+  }
+  return parsed.headline || parsed.body ? parsed : null;
+}
+
 function parseBucketSection(nodes) {
   const tiers = {};
   let currentTier = null;
   for (const n of nodes) {
-    if (n.type === "heading" && n.depth === 3) {
+    if (isHeading(n, 3)) {
       currentTier = flattenInline(n.children).trim();
       tiers[currentTier] = [];
     } else if (n.type === "list") {
       const tierKey = currentTier || "_items";
       tiers[tierKey] ??= [];
-      for (const item of n.children) {
-        const para = item.children.find((c) => c.type === "paragraph");
-        if (!para) continue;
-        const parsed = parseBulletParagraph(para);
-        const nestedList = item.children.find((c) => c.type === "list");
-        if (nestedList) {
-          const nestedUrls = new Set(parsed.urls);
-          visit(nestedList, "link", (lk) => nestedUrls.add(lk.url));
-          parsed.urls = [...nestedUrls];
-        }
-        if (parsed.headline || parsed.body) tiers[tierKey].push(parsed);
-      }
+      tiers[tierKey].push(...n.children.map(parseListItem).filter((item) => item !== null));
     }
   }
   return tiers;
 }
 
-export async function parseBriefing(briefingPath, opts = {}) {
-  const raw = await fs.readFile(briefingPath, "utf-8");
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(raw);
-
-  const meta = { meetingNumber: null, window: null, sourcesLine: "" };
-  let bucketStart = -1;
-  for (let i = 0; i < tree.children.length; i++) {
-    const n = tree.children[i];
-    if (n.type === "heading" && n.depth === 1) {
-      const t = flattenInline(n.children);
-      const m = t.match(/Meeting\s*#?(\d+)/i);
-      if (m) meta.meetingNumber = parseInt(m[1], 10);
-    }
-    if (n.type === "paragraph") {
-      const t = flattenInline(n.children);
-      for (const line of t.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (/^Window:/i.test(trimmed)) meta.window = stripMetadataLabel(trimmed, "Window");
-        if (/^Sources:/i.test(trimmed)) meta.sourcesLine = stripMetadataLabel(trimmed, "Sources");
-      }
-    }
-    if (n.type === "heading" && n.depth === 2) {
-      bucketStart = i;
-      break;
-    }
+function readMetadataLines(text, meta) {
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (/^Window:/i.test(trimmed)) meta.window = stripMetadataLabel(trimmed, "Window");
+    if (/^Sources:/i.test(trimmed)) meta.sourcesLine = stripMetadataLabel(trimmed, "Sources");
   }
+}
 
+function parseHeader(nodes) {
+  const meta = { meetingNumber: null, window: null, sourcesLine: "" };
+  for (const n of nodes) {
+    if (isHeading(n, 1)) {
+      const m = /Meeting\s*#?(\d+)/i.exec(flattenInline(n.children));
+      if (m) meta.meetingNumber = Number.parseInt(m[1], 10);
+    } else if (n.type === "paragraph") readMetadataLines(flattenInline(n.children), meta);
+  }
+  return meta;
+}
+
+function parseBuckets(nodes) {
   const buckets = {};
   let currentBucket = null;
   let bucketChildren = [];
@@ -258,9 +261,8 @@ export async function parseBriefing(briefingPath, opts = {}) {
     currentBucket = null;
     bucketChildren = [];
   };
-  for (let i = bucketStart; i < tree.children.length; i++) {
-    const n = tree.children[i];
-    if (n.type === "heading" && n.depth === 2) {
+  for (const n of nodes) {
+    if (isHeading(n, 2)) {
       flushBucket();
       currentBucket = flattenInline(n.children).trim();
     } else if (n.type === "thematicBreak") {
@@ -270,16 +272,26 @@ export async function parseBriefing(briefingPath, opts = {}) {
     }
   }
   flushBucket();
+  return buckets;
+}
 
-  const { seenUrlDateMap } = opts;
-  for (const bucket of Object.values(buckets)) {
-    for (const tier of Object.values(bucket)) {
-      for (const item of tier) {
-        item.date ??= firstUrlDate(item.urls, dateFromUrl);
-        if (seenUrlDateMap) item.date ??= firstUrlDate(item.urls, (u) => seenUrlDateMap.get(u));
-      }
-    }
-  }
+function fillMissingDate(item, seenUrlDateMap) {
+  item.date ??= firstUrlDate(item.urls, dateFromUrl);
+  if (seenUrlDateMap) item.date ??= firstUrlDate(item.urls, (u) => seenUrlDateMap.get(u));
+}
+
+export async function parseBriefing(briefingPath, opts = {}) {
+  const raw = await fs.readFile(briefingPath, "utf-8");
+  const { children } = unified().use(remarkParse).use(remarkGfm).parse(raw);
+
+  const firstBucket = children.findIndex((n) => isHeading(n, 2));
+  if (firstBucket === -1)
+    throw new Error(`${briefingPath} has no level-2 heading, so it has no news to show.`);
+  const meta = parseHeader(children.slice(0, firstBucket));
+  const buckets = parseBuckets(children.slice(firstBucket));
+
+  for (const bucket of Object.values(buckets))
+    for (const item of Object.values(bucket).flat()) fillMissingDate(item, opts.seenUrlDateMap);
 
   return { meta, buckets };
 }

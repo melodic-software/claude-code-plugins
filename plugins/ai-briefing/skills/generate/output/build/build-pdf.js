@@ -5,6 +5,7 @@ import { chromium } from "playwright";
 
 import { openDeck } from "./lib/open-deck.js";
 import { deckPath, loadSlidesData } from "./lib/paths.js";
+import { print } from "./lib/print.js";
 
 const { meta } = await loadSlidesData();
 const HTML_PATH = deckPath(meta.meetingNumber, "html");
@@ -32,5 +33,5 @@ await page.pdf({
 await browser.close();
 
 const stats = await fs.stat(PDF_PATH);
-console.log(`PDF written: ${PDF_PATH}`);
-console.log(`Size: ${(stats.size / 1024).toFixed(1)} KB`);
+print(`PDF written: ${PDF_PATH}`);
+print(`Size: ${(stats.size / 1024).toFixed(1)} KB`);
