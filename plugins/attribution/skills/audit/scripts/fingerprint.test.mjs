@@ -18,13 +18,15 @@ import {
   tokenize,
 } from "./fingerprint.mjs";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const SELF_DIR = dirname(fileURLToPath(import.meta.url));
 const MODULE = join(SELF_DIR, "fingerprint.mjs");
 
 let PASS = 0;
 let FAIL = 0;
 const ok = (name) => {
-  console.log(`ok: ${name}`);
+  print(`ok: ${name}`);
   PASS += 1;
 };
 const fail = (name, detail) => {
@@ -602,6 +604,6 @@ const lineOf = (text, needle) => text.split("\n").findIndex((line) => line.inclu
   );
 }
 
-console.log("");
-console.log(`Passed: ${PASS}  Failed: ${FAIL}`);
+print("");
+print(`Passed: ${PASS}  Failed: ${FAIL}`);
 process.exit(FAIL === 0 ? 0 : 1);

@@ -208,14 +208,12 @@ function postMergeRuns(gh, repo, branch, merges, { lane, throughMs }) {
       if (!first?.status) throw new PublishError(`run ${run.id}: attempt 1 is missing`);
       if (first.status !== "completed") state = "pending";
       else if (first.conclusion === "success") state = "green";
-      else if (!attributable) state = "red";
-      else {
+      else if (attributable) {
         const second = run.run_attempt >= 2 ? attempt(2) : null;
         if (!second) state = throughMs - ms(first.updated_at, `run ${run.id} attempt 1`) > DISPATCH_DEADLINE_MS ? "red" : "pending";
         else if (!lane.has(loginKey(second.triggering_actor?.login))) state = "red";
-        else if (second.status !== "completed") state = "pending";
-        else state = second.conclusion === "success" ? "flake" : "red";
-      }
+        else if (second.status === "completed") state = second.conclusion === "success" ? "flake" : "red"; else state = "pending";
+      } else state = "red";
       outcomes.set(key, { state, conclusion: first.conclusion });
     }
     return outcomes.get(key);
@@ -589,7 +587,7 @@ export function collect({ repo, since, through, laneLogins, gateChecks, aiReview
   const sorted = [...events.values()].sort(byInstant);
   const priorGeneratedMs = priorGeneratedAt === null ? Number.NaN : instant(priorGeneratedAt, "the previous generated_at");
   if (Array.isArray(prior)) {
-    const floor = Number.isNaN(priorGeneratedMs) ? -Infinity : ceilSecond(priorGeneratedMs) + 1000;
+    const floor = Number.isNaN(priorGeneratedMs) ? Number.NEGATIVE_INFINITY : ceilSecond(priorGeneratedMs) + 1000;
     const found = isoSeconds(Math.max(ceilSecond(now.getTime()), floor));
     const published = new Map(prior.filter((e) => e && typeof e === "object").map((e) => [eventKey(e), e]));
     for (const e of sorted) {
@@ -673,7 +671,7 @@ function report(merges, events, reviewsMeasured) {
 }
 
 const PROMOTION_DEPENDENCIES = { "C3-auto-merge": ["C2-auto-merge", "C3-ai-review-blocking"] };
-const knownAt = (event) => Math.max(Date.parse(event.at), event.discovered !== undefined ? Date.parse(event.discovered) : -Infinity);
+const knownAt = (event) => Math.max(Date.parse(event.at), event.discovered === undefined ? Number.NEGATIVE_INFINITY : Date.parse(event.discovered));
 
 function reEarned(counted, contrary, reviewsMeasured) {
   const out = [];

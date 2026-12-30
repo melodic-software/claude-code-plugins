@@ -15,7 +15,6 @@ import {
   percentile,
   periodOf,
   RateLimited,
-  renderMarkdown,
   resolveReadyAt,
   searchMergedSlices,
 } from "./pr-cycle-time.mjs";

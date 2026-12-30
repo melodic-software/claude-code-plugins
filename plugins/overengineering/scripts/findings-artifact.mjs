@@ -154,12 +154,11 @@ export function diffSpines(before, after) {
   const moves = [];
   for (const row of after) {
     const prior = old.get(row.id);
-    if (!prior) moves.push(cells("new", row, row.Verdict, row.Status));
-    else {
+    if (prior) {
       if (prior.Verdict !== row.Verdict)
         moves.push(cells("verdict", row, prior.Verdict, row.Verdict));
       if (prior.Status !== row.Status) moves.push(cells("status", row, prior.Status, row.Status));
-    }
+    } else moves.push(cells("new", row, row.Verdict, row.Status));
   }
   for (const row of before)
     if (!now.has(row.id)) moves.push(cells("closed", row, row.Verdict, row.Status));

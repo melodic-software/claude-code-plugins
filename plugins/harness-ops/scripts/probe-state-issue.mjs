@@ -77,6 +77,5 @@ if (value !== null && !(typeof value === "string" && SHAPE.test(value))) {
   }
   value = null;
 }
-console.log(
-  JSON.stringify({ [KEY]: value, layer: value === null ? "default" : out.provenance[KEY], errors }),
-);
+const result = { [KEY]: value, layer: value === null ? "default" : out.provenance[KEY], errors };
+process.stdout.write(`${JSON.stringify(result)}\n`);

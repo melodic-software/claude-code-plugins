@@ -134,40 +134,34 @@ Every gate below has a local form.
 | `shell-portability` | `scripts/check-shell-portability.sh origin/main` | In-repo; `--all` scans the whole tree. A bare run exits 2 with a usage message. |
 | `comment-hygiene` | `bash scripts/check-comment-hygiene.sh origin/main <files>` | In-repo wrapper; fetches the patterns of `melodic-software/standards`, and the file types of the `check-comment-markers` action at the `run-checks.yml` ref in `origin/main`'s `.github/workflows/_pr-run-checks.yml`, so it needs network. File paths are relative to the repository root. |
 | `vocabulary` | `python3 -I scripts/check-vocabulary.py [<files>]` | In-repo; with no files it scans every tracked file, as the weekly CI run does; on a pull request CI passes the changed files. Senses and allowlists: `scripts/vocabulary-senses.json`. |
-| `machine-specific-paths` | `STANDARDS_DIR=<standards> EXTENSIONS='<extensions>' EXCLUDE='<excludes>' bash <ci-workflows-checkout>/.github/actions/check-machine-paths/check-machine-specific-paths.sh` | Run from the repository root. See [Running `machine-specific-paths` locally](#running-machine-specific-paths-locally). `scripts/check-affected.sh` runs the same scan on the changed files without a `ci-workflows` checkout. |
+| `machine-specific-paths` | `STANDARDS_DIR=<standards> EXCLUDE='<excludes>' bash <ci-workflows-checkout>/.github/actions/check-machine-paths/check-machine-specific-paths.sh` | Run from the repository root. See [Running `machine-specific-paths` locally](#running-machine-specific-paths-locally). The commit and push hooks run the same Gitleaks rule on the lines that a branch adds. |
 | `policy-ratchets` | `node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --files <paths>` | Zero-dep CLI from cached `standards`; wired automatically into `scripts/pre-pr-check.sh` and `scripts/check-affected.sh`. |
 | `PR Check Contract` | `scripts/check-pr-contract-local.sh --title "<title>" --body-file <path>` | Runs cached `pr-convention-policy.mjs`, `check-body-sections.sh --contract`, `ci-squash-header-lines.sh` and `ci-follow-ups-marker.sh`. |
 
-`scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `machine-specific-paths`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. Its `machine-specific-paths` check repeats the composite's scan and exemptions over `plugins/guardrails/lib/path-detection/machine-path-patterns.sh`, assembled from the same standards component as the composite, with the `machineSpecificPathsExclude` pathspecs of the branch's `automation.json` that leave out nothing `origin/main` scans. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
+`scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
 `scripts/aggregate-hygiene-results.sh` consumes CI step outcomes; it does not run the gates.
 
 - **Claim:** every row of the mapping table is a local command; `machine-specific-paths` runs the
   composite's own entry script.
 - **Basis:** the #3522 owner decision (document running the composite's script from a
-  `ci-workflows` checkout). Verified: the script runs standalone and needs only `STANDARDS_DIR`,
-  `EXTENSIONS` and `EXCLUDE`.
-- **Check:** `scripts/check-affected.test.sh` fetches the composite at the `run-checks.yml` ref in
-  `.github/workflows/_pr-run-checks.yml` and fails when its `extensions` default differs from
-  what `scripts/check-affected.sh` uses, or when its entry script and `scripts/check-affected.sh`
-  disagree on a case.
+  `ci-workflows` checkout). The script runs standalone and needs only `STANDARDS_DIR` and
+  `EXCLUDE`.
 
 ### Running `machine-specific-paths` locally
 
 The gate is a composite in `melodic-software/ci-workflows`. Its entry script runs standalone from a
-`ci-workflows` checkout and reads the patterns from the `melodic-software/standards` checkout that
-`STANDARDS_DIR` names.
+`ci-workflows` checkout and reads the Gitleaks rule from the `melodic-software/standards` checkout that
+`STANDARDS_DIR` names. It needs `gitleaks` on `PATH`.
 
 1. Read the ref from the `run-checks.yml` line of `.github/workflows/_pr-run-checks.yml`, and the
    `:(exclude)...` pathspecs from `checks.runChecks.machineSpecificPathsExclude` in `automation.json`.
 2. Fetch `ci-workflows` at that ref and detach at it (works for branches and tags):
    `git -C <ci-workflows-checkout> fetch origin <ref> && git -C <ci-workflows-checkout> switch --detach FETCH_HEAD`
    (or add a worktree at `FETCH_HEAD`).
-3. From the repository root, run the row's command with `EXTENSIONS` set to the action's default,
-   `*.cs *.csproj *.json *.jsonc *.js *.jsx *.md *.props *.ps1 *.psm1 *.py *.sh *.slnx *.targets *.tmpl *.toml *.ts *.tsx *.yaml *.yml`,
-   and `EXCLUDE` set to those pathspecs.
+3. From the repository root, run the row's command with `EXCLUDE` set to those pathspecs.
 
-The script uses `git grep` in the current directory: it scans tracked files only, so `git add -N`
-or commit a new file before running. Exit 0 is clean, exit 1 means findings.
+The script reads tracked files only, so `git add -N` or commit a new file before running. Exit 0
+is clean, exit 1 means findings.
 
 ## The check-script contract
 

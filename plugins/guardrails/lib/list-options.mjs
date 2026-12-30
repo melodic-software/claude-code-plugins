@@ -67,5 +67,6 @@ if (
   realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 ) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  for (const row of optionRows(root, managedSettingsFiles)) console.log(row.map(cell).join("\t"));
+  for (const row of optionRows(root, managedSettingsFiles))
+    process.stdout.write(`${row.map(cell).join("\t")}\n`);
 }

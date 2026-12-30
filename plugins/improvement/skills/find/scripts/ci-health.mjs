@@ -447,7 +447,11 @@ export function evaluateRunHistory(windowResults) {
     const last = windowMedians[windowMedians.length - 1];
     const deltaSec = last.medianSec - first.medianSec;
     const ratio =
-      first.medianSec > 0 ? last.medianSec / first.medianSec : last.medianSec > 0 ? Infinity : 1;
+      first.medianSec > 0
+        ? last.medianSec / first.medianSec
+        : last.medianSec > 0
+          ? Number.POSITIVE_INFINITY
+          : 1;
     if (deltaSec >= 30 && ratio >= 1.25) {
       candidates.push(
         makeCandidate({

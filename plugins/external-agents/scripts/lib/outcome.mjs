@@ -100,9 +100,7 @@ export function classify(
     }
   } else {
     const envelope = parseEnvelope(stdout);
-    if (!envelope) {
-      why.push("no JSON result on stdout");
-    } else {
+    if (envelope) {
       thread = envelope[output.thread_field] ?? null;
       message =
         typeof envelope[output.message_field] === "string" ? envelope[output.message_field] : "";
@@ -117,6 +115,8 @@ export function classify(
         why.push(
           error ?? `${output.status_field} is ${JSON.stringify(envelope[output.status_field])}`,
         );
+    } else {
+      why.push("no JSON result on stdout");
     }
     for (const rule of record.soft_deny) {
       if (rule.kind === "stderr_substring" && stderr.includes(rule.text) && denied.length === 0)

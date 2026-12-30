@@ -473,7 +473,7 @@ describe("personal override guards", () => {
     assert.match(result.warnings.join("\n"), /symlink.*layer ignored/);
   });
   test("a docs/conventions submodule holding the personal override is refused and .gitmodules fires risk-path", () => {
-    const { repo, git, commit, run } = setup("submodule");
+    const { git, commit, run } = setup("submodule");
     const sub = join(scratch, "sub");
     mkdirSync(sub);
     const s = gitRepo(sub);
@@ -868,7 +868,7 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
   };
   const publish = ({ page, data }, { gh = "public", ghExit = 0, authed = "", repo = "acme/app", url, extra = [], out = "", exit = 0, replaceExit = "", deleteExit = 0, env = {} } = {}) => {
     const facts = join(data, "..", `facts-${n}.json`);
-    const prUrl = url !== undefined ? url : `https://${repo.split("/").length === 3 ? "" : "github.com/"}${repo}/pull/7`;
+    const prUrl = url === undefined ? `https://${repo.split("/").length === 3 ? "" : "github.com/"}${repo}/pull/7` : url;
     writeFileSync(facts, JSON.stringify({ number: 7, url: prUrl }));
     return spawnSync(process.execPath, [PUBLISH, page, "--facts", facts, "--data-dir", data, ...extra], {
       encoding: "utf8",

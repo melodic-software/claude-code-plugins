@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const [dir, work] = process.argv.slice(2);
 const env = {
   ...process.env,
@@ -16,7 +18,7 @@ const env = {
 let failed = 0;
 const check = (name, cond, detail) => {
   if (cond) {
-    console.log(`ok: ${name}`);
+    print(`ok: ${name}`);
   } else {
     console.error(`FAIL: ${name}${detail ? ` - ${detail}` : ""}`);
     failed += 1;
@@ -219,7 +221,8 @@ check(
     same(r.clusters[0].mixed_folders, ["src/shared"]),
   JSON.stringify(r.mixed_folders),
 );
-check("two runs give identical output", run(repo, ...base).stdout === run(repo, ...base).stdout);
+const firstRun = run(repo, ...base).stdout;
+check("two runs give identical output", firstRun === run(repo, ...base).stdout);
 
 const depth = report(repo, ...base, "--folder-depth", "1");
 check(

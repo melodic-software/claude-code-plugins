@@ -65,7 +65,7 @@ function main(argv) {
       data: briefData(readFileSync(0, "utf8")),
     });
     writeViewOutput(out, page);
-    console.log(out);
+    process.stdout.write(`${out}\n`);
     return 0;
   } catch (err) {
     console.error(err.message);

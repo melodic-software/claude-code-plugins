@@ -384,7 +384,7 @@ export function loadRecordsArg(spec) {
   } else {
     die(`records (${filePath}) must be an array or {records, findings} object`);
   }
-  records.forEach((r, idx) => validateVerdictRecord(r, `${filePath}[${idx}]`));
+  for (const [idx, r] of records.entries()) validateVerdictRecord(r, `${filePath}[${idx}]`);
   return { boundSourceId, records, findings };
 }
 

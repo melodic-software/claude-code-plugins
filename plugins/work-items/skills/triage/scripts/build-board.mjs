@@ -97,7 +97,7 @@ function main(argv) {
       connect: args["--connect"] ?? null,
     });
     writeViewOutput(out, page);
-    console.log(out);
+    process.stdout.write(`${out}\n`);
     return 0;
   } catch (err) {
     console.error(err.message);
