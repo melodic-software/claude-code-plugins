@@ -25,7 +25,7 @@
       "name": "pre-commit-content",
       "event": "pre-commit",
       "script": "pre-commit-content.sh",
-      "tools": [],
+      "tools": ["gitleaks"],
       "rewrites": false,
       "unskippable": true,
       "assets": [
@@ -50,7 +50,7 @@
       "name": "pre-push-content",
       "event": "pre-push",
       "script": "pre-push-content.sh",
-      "tools": [],
+      "tools": ["gitleaks"],
       "rewrites": false,
       "unskippable": true,
       "assets": [
