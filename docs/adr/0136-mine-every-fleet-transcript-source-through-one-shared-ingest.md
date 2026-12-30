@@ -4,12 +4,16 @@ An operator's Claude Code transcripts span multiple hosts whose inventory is pri
 
 ## Considered options
 
-- **Mirror transcripts locally with `rsync`**: duplicates the full raw transcript corpus (18.5 GB measured) onto the collecting host.
-- **Install the plugin on every host and pull stores**: writes state remotely and forces plugin versions to stay in lockstep across machines.
-- **Separate stores per source, checkout, or repository**: forces consumers to merge stores, loses records when worktrees prune, and splits machine-wide sweeps.
+- **Mirror transcripts with `rsync`:** duplicates the full raw corpus (18.5 GB measured) onto the collecting host.
+- **Install the plugin on every host and pull stores:** writes remote state and forces lockstep plugin versions across machines.
+- **Separate stores per source, checkout, or repository:** forces store merges, loses records on worktree prune, and splits machine-wide sweeps.
 
 ## Consequences
 
 - Claude Code deletes old local transcripts, so the store cannot be rebuilt and format changes need a migrator.
 - Streaming Python over SSH stdin trades away restricted `ForceCommand` SSH hardening on remote hosts.
-- Sessions whose working directory was gone at collection time lack a repository identity and appear only in machine-wide reports.
+- Sessions whose working directory vanished before collection lack a repository identity and appear only in machine-wide reports.
+
+## Confirmation
+
+Verified by [`parse-transcript.test.sh`](../../plugins/session-flow/scripts/parse-transcript.test.sh) and [`transcript-scope.test.sh`](../../plugins/session-flow/scripts/transcript-scope.test.sh).
