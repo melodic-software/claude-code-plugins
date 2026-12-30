@@ -171,7 +171,7 @@ const SCORE_SCHEMA = {
 
 const draftBlock = '<drafts>\n' + drafts.map(d => '<draft id="' + d.id + '">\n' + d.plan + '\n</draft>').join('\n') + '\n</drafts>'
 
-let scores = drafts.map(d => ({ draft: d.id, angle: d.angle, judges: 0, ...Object.fromEntries(RUBRIC.map(k => [k, 0])), total: 0 }))
+const scores = drafts.map(d => ({ draft: d.id, angle: d.angle, judges: 0, ...Object.fromEntries(RUBRIC.map(k => [k, 0])), total: 0 }))
 let judgeNulls = []
 let judgeDissent = []
 let judgeWinners = []

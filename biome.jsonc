@@ -25,7 +25,9 @@
       // outside-limit: the file has a raw line break inside a string on purpose, so no JSON parser can read it: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-config/skills/audit-permission-state/scripts/automode-block-lint.test.sh
       "!plugins/harness-config/skills/audit-permission-state/evals/fixtures/automode-config-rawctl.json",
       // outside-limit: a copy that check-good-css-drift.sh holds to its upstream blob: https://github.com/vojtaholik/good-css
-      "!plugins/user-interface/skills/write-css/vendor/check-css.mjs"
+      "!plugins/user-interface/skills/write-css/vendor/check-css.mjs",
+      // outside-limit: Claude Code runs each file as a script that ends with a top-level return, which Biome cannot parse: https://code.claude.com/docs/en/workflows#what-the-saved-script-looks-like
+      "!plugins/{discovery/workflows/research-sweep,knowledge/workflows/docpage-digest-batch,multi-agent/workflows/drift-audit,multi-agent/workflows/registry-audit,planning/workflows/plan-panel,review/workflows/fanout-sweep,testing/workflows/fix-until-green}.js"
     ]
   },
   "overrides": [
@@ -47,7 +49,6 @@
         "lib/ui-feedback/proto-pin.js",
         "lib/view-builder.mjs",
         "lib/view-settings.mjs",
-        "plugins/*/workflows/*.js",
         "plugins/architecture/scripts/deepening-report.mjs",
         "plugins/autonomy/skills/setup/scripts/check-security-binding.mjs",
         "plugins/context-budget/skills/audit/scripts/measure.mjs",

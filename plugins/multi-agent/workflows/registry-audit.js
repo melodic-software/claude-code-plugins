@@ -35,25 +35,27 @@ const ID_RE = /^[a-z0-9][a-z0-9-]*$/
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const SAFE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,80}$/
 
+const PRIVATE_NAME = /(^|\.)(localhost|local|internal|localdomain|home|lan)$/
+const WILDCARD_DNS = /(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/
+const isNumeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
+const isPublicName = (host, labels) =>
+  !isNumeric(labels[labels.length - 1]) && !WILDCARD_DNS.test(host) &&
+  !/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host) &&
+  !labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))
+// Invariant: each row is the first number of the address, then the lowest and highest second number.
+const PRIVATE_NETS = [[0, 0, 255], [10, 0, 255], [127, 0, 255], [169, 254, 254], [172, 16, 31], [192, 168, 168], [100, 64, 127]]
+function isPublicAddress(labels) {
+  if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
+  const [a, b] = labels.map(Number)
+  return a < 224 && !PRIVATE_NETS.some(([first, low, high]) => a === first && b >= low && b <= high)
+}
 function isPublicUrl(u) {
-  const m = typeof u === 'string' && /^https?:\/\/([A-Za-z0-9.-]+)(:\d{1,5})?([\/?#][^\s\\]*)?$/.exec(u)
+  const m = typeof u === 'string' && /^https?:\/\/([A-Za-z0-9.-]+)(:\d{1,5})?([/?#][^\s\\]*)?$/.exec(u)
   if (!m) return false
   const host = m[1].toLowerCase().replace(/\.$/, '')
   const labels = host.split('.')
-  if (labels.length < 2 || labels.some(l => !l)) return false
-  if (/(^|\.)(localhost|local|internal|localdomain|home|lan)$/.test(host)) return false
-  const numeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
-  if (!labels.every(numeric)) {
-    if (numeric(labels[labels.length - 1])) return false
-    if (/(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/.test(host)) return false
-    if (/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host)) return false
-    if (labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))) return false
-    return true
-  }
-  if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
-  const [a, b] = labels.map(Number)
-  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127))
+  if (labels.length < 2 || labels.some(l => !l) || PRIVATE_NAME.test(host)) return false
+  return labels.every(isNumeric) ? isPublicAddress(labels) : isPublicName(host, labels)
 }
 const hostOf = u => /^https?:\/\/([^/:?#]+)/.exec(u)[1].toLowerCase().replace(/\.$/, '')
 const pageOf = u => String(u).split('#')[0]
@@ -78,34 +80,36 @@ function parseDayNumber(s) {
 }
 const AS_OF_DAY = parseDayNumber(AS_OF)
 
+const hasText = v => typeof v === 'string' && v.trim() !== ''
+const isRow = r =>
+  r !== null && typeof r === 'object' && !Array.isArray(r) &&
+  typeof r.id === 'string' && ID_RE.test(r.id) &&
+  typeof r.link === 'string' && isPublicUrl(r.link) && r.link.startsWith('https://') &&
+  Array.isArray(r.workloads) && ROW_STATUSES.includes(r.status) &&
+  hasText(r.publisher) && hasText(r.task_set) && hasText(r.expect)
+const cleanRow = (r, workloads) => ({
+  id: r.id,
+  workloads,
+  link: r.link,
+  publisher: r.publisher.trim().slice(0, 120),
+  provider_own: Boolean(r.provider_own),
+  status: r.status,
+  task_set: r.task_set.trim().slice(0, 120),
+  expect: r.expect.trim().slice(0, 120),
+  freshness_seconds: Number.isInteger(r.freshness_seconds) && r.freshness_seconds >= 1 ? r.freshness_seconds : null,
+  enabled: !Object.is(r.enabled, false),
+  source: r.source === 'team' ? 'team' : 'shipped',
+})
+
 function sanitizeRows(raw) {
   const seen = new Set()
   const valid = []
   for (const r of Array.isArray(raw) ? raw : []) {
-    if (!r || typeof r !== 'object' || Array.isArray(r)) continue
-    if (typeof r.id !== 'string' || !ID_RE.test(r.id) || seen.has(r.id)) continue
-    if (typeof r.link !== 'string' || !isPublicUrl(r.link) || !r.link.startsWith('https://')) continue
-    if (!Array.isArray(r.workloads)) continue
+    if (!isRow(r) || seen.has(r.id)) continue
     const workloads = [...new Set(r.workloads.filter(w => WORK_TYPES.includes(w)))]
     if (!workloads.length) continue
-    if (!ROW_STATUSES.includes(r.status)) continue
-    if (typeof r.publisher !== 'string' || !r.publisher.trim()) continue
-    if (typeof r.task_set !== 'string' || !r.task_set.trim()) continue
-    if (typeof r.expect !== 'string' || !r.expect.trim()) continue
     seen.add(r.id)
-    valid.push({
-      id: r.id,
-      workloads,
-      link: r.link,
-      publisher: r.publisher.trim().slice(0, 120),
-      provider_own: Boolean(r.provider_own),
-      status: r.status,
-      task_set: r.task_set.trim().slice(0, 120),
-      expect: r.expect.trim().slice(0, 120),
-      freshness_seconds: Number.isInteger(r.freshness_seconds) && r.freshness_seconds >= 1 ? r.freshness_seconds : null,
-      enabled: !Object.is(r.enabled, false),
-      source: r.source === 'team' ? 'team' : 'shipped',
-    })
+    valid.push(cleanRow(r, workloads))
   }
   return valid
 }
@@ -199,28 +203,36 @@ const utf8Bytes = s => {
   return n
 }
 
+const headerFields = text => Object.fromEntries([...text.matchAll(/ ([a-z0-9_]+)=(\S*)/g)].map(x => [x[1], x[2]]))
+const readPage = f => ({ state: 'read', kind: f.kind || 'unknown', format: f.format || '', validated: f.validated || '', sha256: f.sha256 || '' })
+
+async function bodyProblem(body, f) {
+  if (String(utf8Bytes(body)) !== f.bytes) return 'the body does not match the header byte count'
+  const subtle = globalThis.crypto && globalThis.crypto.subtle
+  if (!subtle || typeof TextEncoder !== 'function') return null
+  const hex = [...new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(body)))].map(b => b.toString(16).padStart(2, '0')).join('')
+  return hex === f.body_sha256 ? null : 'the body does not match the header body_sha256'
+}
+
+function noHeaderReason(out, text) {
+  if (out == null) return 'no result from the fetch stage'
+  if (/^<\\?persisted-output>/.test(text)) return 'output-over-readback-limit'
+  return 'the fetch stage returned no docs-raw header for this URL'
+}
+
 async function parseRaw(url, out) {
   const base = { url }
   const text = typeof out === 'string' ? out.replace(/\r\n/g, '\n') : ''
   const nl = text.indexOf('\n')
   const m = /^docs-raw: url=(\S+) state=(read|unread)((?: [a-z0-9_]+=\S*)*)$/.exec(nl < 0 ? text : text.slice(0, nl))
-  if (!m || m[1] !== url) {
-    if (out == null) return { ...base, state: 'unread', unchecked: true, reason: 'no result from the fetch stage' }
-    if (/^<\\?persisted-output>/.test(text)) return { ...base, state: 'unread', unchecked: true, reason: 'output-over-readback-limit' }
-    return { ...base, state: 'unread', unchecked: true, reason: 'the fetch stage returned no docs-raw header for this URL' }
-  }
-  const f = Object.fromEntries([...m[3].matchAll(/ ([a-z0-9_]+)=(\S*)/g)].map(x => [x[1], x[2]]))
+  if (!m || m[1] !== url) return { ...base, state: 'unread', unchecked: true, reason: noHeaderReason(out, text) }
+  const f = headerFields(m[3])
   if (m[2] === 'unread') return { ...base, state: 'unread', reason: f.reason || 'unstated' }
-  const page = { ...base, state: 'read', kind: f.kind || 'unknown', format: f.format || '', validated: f.validated || '', sha256: f.sha256 || '' }
+  const page = { ...base, ...readPage(f) }
   if (f.kind === 'too-large') return page
   const body = nl < 0 ? '' : text.slice(nl + 1).replace(/\n+$/, '')
-  if (String(utf8Bytes(body)) !== f.bytes) return { ...base, state: 'unread', unchecked: true, reason: 'the body does not match the header byte count' }
-  const subtle = globalThis.crypto && globalThis.crypto.subtle
-  if (subtle && typeof TextEncoder === 'function') {
-    const hex = [...new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(body)))].map(b => b.toString(16).padStart(2, '0')).join('')
-    if (hex !== f.body_sha256) return { ...base, state: 'unread', unchecked: true, reason: 'the body does not match the header body_sha256' }
-  }
-  return { ...page, body }
+  const problem = await bodyProblem(body, f)
+  return problem ? { ...base, state: 'unread', unchecked: true, reason: problem } : { ...page, body }
 }
 
 const FETCH_SCHEMA = { type: 'object', properties: { output: { type: 'string' } }, required: ['output'] }
@@ -386,30 +398,14 @@ const unjudged = (row, partial, notes) => ({
   notes,
 })
 
-const judged = await inWaves(rows.map(row => async () => {
-  const slice = slices.get(pageOf(row.link)) || { url: pageOf(row.link), state: 'unread', unchecked: true, reason: 'missing fetch result' }
-  const gone = slice.state === 'unread' && !slice.unchecked && /^http-(404|410)$/.test(slice.reason || '')
-  const partial = slice.state === 'read' ? slice.kind === 'map' || slice.kind === 'too-large' : !gone
-  if (slice.state !== 'read' || partial) {
-    return unjudged(row, partial, cleanNotes([
-      slice.unchecked ? slice.reason + '; no change proposed'
-        : slice.state === 'read' ? 'page returned kind=' + slice.kind + ' and no sections could be read; no change proposed'
-          : gone ? slice.reason
-            : (slice.reason || 'unread') + '; ' + unreadFix(slice.reason) + '; no change proposed',
-    ]))
-  }
-  const label = 'judge:' + row.id
-  judgeLabels.push(label)
-  const v = await agentRetry(judgePrompt(row, slice), {
-    label,
-    phase: 'Judge',
-    schema: JUDGE_SCHEMA,
-    ...opts(R.verifier.fanout, JUDGE),
-  }).catch(() => null)
-  if (v == null) {
-    nulls.push(label)
-    return unjudged(row, true, ['no result from the judge stage; no change proposed'])
-  }
+function unreadNote(slice, gone) {
+  if (slice.unchecked) return slice.reason + '; no change proposed'
+  if (slice.state === 'read') return 'page returned kind=' + slice.kind + ' and no sections could be read; no change proposed'
+  if (gone) return slice.reason
+  return (slice.reason || 'unread') + '; ' + unreadFix(slice.reason) + '; no change proposed'
+}
+
+function judgedRow(row, v) {
   const reachable = Boolean(v.reachable)
   const rawDay = parseDayNumber(v.page_date)
   const validDate = reachable && rawDay !== null && (AS_OF_DAY === null || rawDay <= AS_OF_DAY + 1) ? v.page_date : null
@@ -427,7 +423,29 @@ const judged = await inWaves(rows.map(row => async () => {
     tests_current_models: testsCurrent,
     notes: cleanNotes(v.notes),
   }
-}), MAX_CONCURRENT)
+}
+
+async function judgeRow(row) {
+  const slice = slices.get(pageOf(row.link)) || { url: pageOf(row.link), state: 'unread', unchecked: true, reason: 'missing fetch result' }
+  const gone = slice.state === 'unread' && !slice.unchecked && /^http-(404|410)$/.test(slice.reason || '')
+  const partial = slice.state === 'read' ? slice.kind === 'map' || slice.kind === 'too-large' : !gone
+  if (slice.state !== 'read' || partial) return unjudged(row, partial, cleanNotes([unreadNote(slice, gone)]))
+  const label = 'judge:' + row.id
+  judgeLabels.push(label)
+  const v = await agentRetry(judgePrompt(row, slice), {
+    label,
+    phase: 'Judge',
+    schema: JUDGE_SCHEMA,
+    ...opts(R.verifier.fanout, JUDGE),
+  }).catch(() => null)
+  if (v == null) {
+    nulls.push(label)
+    return unjudged(row, true, ['no result from the judge stage; no change proposed'])
+  }
+  return judgedRow(row, v)
+}
+
+const judged = await inWaves(rows.map(row => () => judgeRow(row)), MAX_CONCURRENT)
 
 const results = judged.filter(Boolean)
 log('Judge: ' + results.filter(r => r.reachable).length + '/' + results.length + ' rows reachable')
@@ -438,12 +456,11 @@ for (const r of results) {
   if (r.source !== 'shipped' || r.partial) continue
   const orig = rowById.get(r.source_id)
   const dropReasons = []
-  if (!r.reachable) dropReasons.push('unreachable')
-  else {
+  if (r.reachable) {
     if (r.page_date === null) dropReasons.push('undated')
     else if (r.age_days !== null && r.age_days > STALE_DAYS) dropReasons.push('page older than 6 months (' + r.age_days + 'd)')
     if (r.tests_current_models === 'no') dropReasons.push('does not test current models')
-  }
+  } else dropReasons.push('unreachable')
   if (orig.status === 'permanent' && dropReasons.length) {
     proposedChanges.push({
       source_id: r.source_id,

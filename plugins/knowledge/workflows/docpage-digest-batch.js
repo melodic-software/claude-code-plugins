@@ -31,27 +31,27 @@ function urlRejection(u) {
   return null
 }
 
+const PRIVATE_NAME = /(^|\.)(localhost|local|internal|localdomain|home|lan|corp|svc|home\.arpa)$/
+const WILDCARD_DNS = /(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/
+const isNumeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
+const isPublicName = (host, labels) =>
+  !isNumeric(labels[labels.length - 1]) && !WILDCARD_DNS.test(host) &&
+  !/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host) &&
+  !labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))
+// Invariant: each row is the first number of the address, then the lowest and highest second number.
+const PRIVATE_NETS = [[0, 0, 255], [10, 0, 255], [127, 0, 255], [169, 254, 254], [172, 16, 31], [192, 168, 168], [100, 64, 127], [198, 18, 19]]
+function isPublicAddress(labels) {
+  if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
+  const [a, b, c] = labels.map(Number)
+  return a < 224 && !PRIVATE_NETS.some(([first, low, high]) => a === first && b >= low && b <= high) && !(a === 192 && b === 0 && c === 0)
+}
 function isPublicUrl(u) {
-  const m = typeof u === 'string' && /^https?:\/\/([A-Za-z0-9.-]+)(:\d{1,5})?([\/?#][^\s\\]*)?$/.exec(u)
+  const m = typeof u === 'string' && /^https?:\/\/([A-Za-z0-9.-]+)(:\d{1,5})?([/?#][^\s\\]*)?$/.exec(u)
   if (!m) return false
   const host = m[1].toLowerCase().replace(/\.$/, '')
   const labels = host.split('.')
-  if (labels.length < 2 || labels.some(l => !l)) return false
-  if (/(^|\.)(localhost|local|internal|localdomain|home|lan|corp|svc)$/.test(host)) return false
-  if (/(^|\.)home\.arpa$/.test(host)) return false
-  const numeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
-  if (!labels.every(numeric)) {
-    if (numeric(labels[labels.length - 1])) return false
-    if (/(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/.test(host)) return false
-    if (/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host)) return false
-    if (labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))) return false
-    return true
-  }
-  if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
-  const [a, b, c] = labels.map(Number)
-  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ||
-    (a === 198 && (b === 18 || b === 19)) || (a === 192 && b === 0 && c === 0))
+  if (labels.length < 2 || labels.some(l => !l) || PRIVATE_NAME.test(host)) return false
+  return labels.every(isNumeric) ? isPublicAddress(labels) : isPublicName(host, labels)
 }
 
 function sha256(text) {
@@ -185,7 +185,7 @@ function opts(variant, model) {
 }
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v)
-const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined)
+const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : undefined)
 const CONTROL = /[\u0000-\u001f\u007f\u2028\u2029]/
 const line = (v, max, re) => typeof v === 'string' && v.length <= max && !CONTROL.test(v) && (!re || re.test(v))
 const record = o => Object.freeze(Object.assign(Object.create(null), o))
@@ -193,7 +193,7 @@ function list(v, max, item) {
   if (!Array.isArray(v) || v.length > max) return null
   const out = []
   for (let i = 0; i < v.length; i++) {
-    const p = Object.prototype.hasOwnProperty.call(v, i) ? item(v[i]) : null
+    const p = Object.hasOwn(v, i) ? item(v[i]) : null
     if (p === null) return null
     out.push(p)
   }
@@ -211,38 +211,57 @@ const familyOf = m => (/^claude-(opus|sonnet|haiku|fable)-/.exec(m) || [null, m]
 const sameModel = (mapped, reported) =>
   mapped.startsWith('claude-') ? undated(reported) === undated(mapped) : familyOf(reported) === mapped
 
-const parseSetup = plan => v => {
-  if (!isObj(v)) return null
-  const status = own(v, 'status')
-  if (!['ready', 'refused', 'failed'].includes(status)) return null
-  const canonical = own(v, 'canonicalUrl')
-  const redirected = c => urlRejection(c) !== null || canonicalOf(c) !== plan.canonical
-  const slug = own(v, 'slug')
-  if (status === 'refused') return record({ status })
-  if (status === 'failed') {
-    const otherSlug = typeof slug === 'string' && slug !== plan.slug
-    return record({ status, refusal: canonical !== undefined && redirected(canonical) ? 'redirect-refused' : otherSlug ? 'slug-mismatch' : null })
-  }
-  if (!line(slug, 40, SLUG)) return null
-  const units = list(own(v, 'units'), MAX_UNITS, u => {
-    if (!isObj(u)) return null
-    const unit = own(u, 'unit')
-    const lines = own(u, 'lines')
-    const heading = own(u, 'heading')
-    if (!line(unit, 43, UNIT) || !line(lines, 13, LINES) || (heading !== undefined && !line(heading, 200))) return null
-    return record({ unit, lines, heading: heading || '' })
-  })
+function parseUnit(u) {
+  if (!isObj(u)) return null
+  const unit = own(u, 'unit')
+  const lines = own(u, 'lines')
+  const heading = own(u, 'heading')
+  if (!line(unit, 43, UNIT) || !line(lines, 13, LINES) || (heading !== undefined && !line(heading, 200))) return null
+  return record({ unit, lines, heading: heading || '' })
+}
+
+function parseUnits(v) {
+  const units = list(v, MAX_UNITS, parseUnit)
   if (!units || !units.length) return null
-  if (new Set(units.map(u => u.unit.slice(0, 2))).size !== units.length) return null
+  return new Set(units.map(u => u.unit.slice(0, 2))).size === units.length ? units : null
+}
+
+const isRedirect = (plan, canonical) => urlRejection(canonical) !== null || canonicalOf(canonical) !== plan.canonical
+
+function failedRefusal(plan, canonical, slug) {
+  if (canonical !== undefined && isRedirect(plan, canonical)) return 'redirect-refused'
+  return typeof slug === 'string' && slug !== plan.slug ? 'slug-mismatch' : null
+}
+
+function readyRefusal(plan, canonical, slug) {
+  if (canonical === undefined) return 'canonical-missing'
+  if (isRedirect(plan, canonical)) return 'redirect-refused'
+  return slug === plan.slug ? null : 'slug-mismatch'
+}
+
+function parseReady(plan, v) {
+  const slug = own(v, 'slug')
+  if (!line(slug, 40, SLUG)) return null
+  const units = parseUnits(own(v, 'units'))
+  if (!units) return null
   const mapped = own(v, 'mappedModel')
   const mappedOk = mapped === 'none' || line(mapped, 64, MODEL_NAME)
   return record({
-    status,
-    refusal: canonical === undefined ? 'canonical-missing' : redirected(canonical) ? 'redirect-refused' : slug !== plan.slug ? 'slug-mismatch' : null,
+    status: 'ready',
+    refusal: readyRefusal(plan, own(v, 'canonicalUrl'), slug),
     units: Object.freeze(units),
     mapped: mappedOk && mapped !== 'none' ? mapped : null,
     mappedDropped: mapped !== undefined && !mappedOk,
   })
+}
+
+const parseSetup = plan => v => {
+  if (!isObj(v)) return null
+  const status = own(v, 'status')
+  if (status === 'ready') return parseReady(plan, v)
+  if (status === 'refused') return record({ status })
+  if (status === 'failed') return record({ status, refusal: failedRefusal(plan, own(v, 'canonicalUrl'), own(v, 'slug')) })
+  return null
 }
 
 function parseDigest(v) {
@@ -372,64 +391,80 @@ async function slot(fn) {
   }
 }
 
+const isGateResult = key => /^(pass|passed|ok|result|status|\d+|check-.*)$/.test(key)
+const isHighCount = key => /^highs?$/.test(key)
+
+function scanText(text, key, under, saw) {
+  if (/^\W*FAIL\W*$/i.test(text) || /\bverdict\W+fail/i.test(text)) saw.fail = true
+  if (under === 'verdict' && /^\W*fail/i.test(text)) saw.fail = true
+  if (/\bseverity\W+high\b/i.test(text)) saw.high = true
+  if ((key === 'severity' || under === 'findings') && /^\W*high\b/i.test(text)) saw.high = true
+  if (/\b(pass|passed|ok)\W+false\b/i.test(text)) saw.gateFalse = true
+  if (under === 'gates' && isGateResult(key) && /\b(false|fail|failed)\b/i.test(text)) saw.gateFalse = true
+}
+
+function areaOf(key, under) {
+  if (/verdict/.test(key)) return 'verdict'
+  if (/finding/.test(key)) return 'findings'
+  return /gate/.test(key) ? 'gates' : under
+}
+
+function scanScalar(v, key, under, saw) {
+  if (typeof v === 'string') scanText(v, key, under, saw)
+  else if (Object.is(v, false) || v === 0) {
+    if (under === 'gates' && (v === 0 ? /pass|ok/.test(key) : isGateResult(key))) saw.gateFalse = true
+  } else if (typeof v === 'number' && isHighCount(key) && v > 0) saw.high = true
+}
+
 function scanReply(raw, saw) {
-  const gateResultKey = key => /^(pass|passed|ok|result|status|\d+|check-.*)$/.test(key)
-  const textRules = text => {
-    if (/^\W*FAIL\W*$/i.test(text) || /\bverdict\W+fail/i.test(text)) saw.fail = true
-    if (/\bseverity\W+high\b/i.test(text)) saw.high = true
-    if (/\b(pass|passed|ok)\W+false\b/i.test(text)) saw.gateFalse = true
-  }
   const stack = [{ v: raw, key: '', under: '' }]
   const visited = new Set()
   while (stack.length) {
     const { v, key, under } = stack.pop()
-    if (typeof v === 'string') {
-      textRules(v)
-      if (under === 'verdict' && /^\W*fail/i.test(v)) saw.fail = true
-      if ((key === 'severity' || under === 'findings') && /^\W*high\b/i.test(v)) saw.high = true
-      if (under === 'gates' && gateResultKey(key) && /\b(false|fail|failed)\b/i.test(v)) saw.gateFalse = true
-    } else if (Object.is(v, false) || v === 0) {
-      if (under === 'gates' && (v === 0 ? /pass|ok/.test(key) : gateResultKey(key))) saw.gateFalse = true
-    } else if (typeof v === 'number') {
-      if (/^highs?$/.test(key) && v > 0) saw.high = true
-    } else if (v && typeof v === 'object' && !visited.has(v)) {
-      visited.add(v)
-      if (/^highs?$/.test(key) && Array.isArray(v) && v.length) saw.high = true
-      for (const k in v) {
-        const lower = k.toLowerCase()
-        if (lower === 'notes') continue
-        const area = /verdict/.test(lower) ? 'verdict' : /finding/.test(lower) ? 'findings' : /gate/.test(lower) ? 'gates' : under
-        stack.push({ v: v[k], key: lower, under: area })
-      }
+    if (!v || typeof v !== 'object') {
+      scanScalar(v, key, under, saw)
+      continue
+    }
+    if (visited.has(v)) continue
+    visited.add(v)
+    if (isHighCount(key) && Array.isArray(v) && v.length) saw.high = true
+    for (const k in v) {
+      const lower = k.toLowerCase()
+      if (lower !== 'notes') stack.push({ v: v[k], key: lower, under: areaOf(lower, under) })
     }
   }
 }
 
 const nulls = []
 const ran = []
+async function dispatch(prompt, o, retry) {
+  let raw
+  try {
+    raw = await slot(() => agent(prompt, o))
+  } catch (e) {
+    const msg = String((e && e.message) || e)
+    if (/cap reached|budget/i.test(msg)) throw e
+    log(o.label + ': dispatch failed' + retry)
+    logAgentText(o.label, 'error', msg)
+    return null
+  }
+  if (raw == null) log(o.label + ': no result' + retry)
+  return raw
+}
+
 async function call(stage, prompt, o, parse) {
   ran.push(o.label)
   let last = 'no-result'
   const saw = { fail: false, high: false, gateFalse: false }
   for (let attempt = 1; attempt <= 2; attempt++) {
     const retry = attempt === 1 ? ', retrying once' : ''
-    let raw
-    try {
-      raw = await slot(() => agent(prompt, o))
-    } catch (e) {
-      const msg = String((e && e.message) || e)
-      if (/cap reached|budget/i.test(msg)) throw e
-      last = 'no-result'
-      log(o.label + ': dispatch failed' + retry)
-      logAgentText(o.label, 'error', msg)
-      continue
-    }
-    if (raw == null) { last = 'no-result'; log(o.label + ': no result' + retry); continue }
+    const raw = await dispatch(prompt, o, retry)
+    last = raw == null ? 'no-result' : 'off-schema'
+    if (raw == null) continue
     if (isObj(raw)) logAgentText(o.label, 'notes', own(raw, 'notes'))
     scanReply(raw, saw)
     const value = parse(raw)
     if (value) return { value, saw }
-    last = 'off-schema'
     log(o.label + ': an off-schema reply' + retry)
   }
   if (last === 'no-result') nulls.push(o.label)
@@ -441,7 +476,7 @@ const AWAITING = 'unverified: awaiting-check'
 const unverified = code => record({ status: PAGE.UNVERIFIED, code, verification: 'unverified: ' + code })
 const failed = code => record({ status: PAGE.FAILED, code, verification: 'failed: ' + code })
 
-function beforeClose(ev) {
+function setupStop(ev) {
   if (ev.threw) return unverified('pipeline-threw')
   if (ev.slugTaken) return unverified('slug-collision')
   if (!ev.setup) return unverified('setup-no-result')
@@ -450,15 +485,24 @@ function beforeClose(ev) {
   if (s.status === 'refused') return unverified('setup-refused')
   if (s.refusal === 'slug-mismatch') return failed('slug-mismatch')
   if (s.refusal) return unverified(s.refusal)
-  if (s.status === 'failed') return unverified('setup-failed')
+  return s.status === 'failed' ? unverified('setup-failed') : null
+}
+
+function digestStop(ev) {
   if (ev.modelGate) return unverified(ev.modelGate)
   if (!ev.digests) return unverified('digest-no-result')
   if (ev.digests.code) return unverified(ev.digests.code)
-  if (ev.effortLow) return unverified('verifier-effort-low')
+  return ev.effortLow ? unverified('verifier-effort-low') : null
+}
+
+function pinStop(ev) {
   if (!ev.pin) return unverified('pin-no-result')
   if (ev.pin.saw.gateFalse) return failed('gate-fail')
   if (ev.pin.code) return unverified(ev.pin.code)
-  if (!ev.pin.value.pinned) return unverified('pin-failed')
+  return ev.pin.value.pinned ? null : unverified('pin-failed')
+}
+
+function verifierStop(ev) {
   const arms = SKIP_VERIFIER ? [] : [['a', ev.a]]
   if (arms.some(([, r]) => r && (r.saw.fail || r.saw.high))) return failed('verifier-fail')
   for (const [n, r] of arms) {
@@ -467,9 +511,10 @@ function beforeClose(ev) {
   }
   for (const [n, r] of arms) if (!r.value.written) return unverified('verifier-' + n + '-unwritten')
   if (!ev.pin.value.gatesPass) return failed('gate-fail')
-  if (arms.some(([, r]) => r.value.verdict === 'BLOCKED')) return unverified('verifier-blocked')
-  return null
+  return arms.some(([, r]) => r.value.verdict === 'BLOCKED') ? unverified('verifier-blocked') : null
 }
+
+const beforeClose = ev => setupStop(ev) || digestStop(ev) || pinStop(ev) || verifierStop(ev)
 
 function decide(ev) {
   const early = beforeClose(ev)
@@ -479,7 +524,7 @@ function decide(ev) {
   return record({ status: PAGE.CLAIMED, code: 'awaiting-check', verification: AWAITING })
 }
 
-const shownVerdict = r => (!r ? null : r.saw.fail || r.saw.high ? 'FAIL' : r.code ? r.code : r.value.verdict)
+const shownVerdict = r => (r ? r.saw.fail || r.saw.high ? 'FAIL' : r.code ? r.code : r.value.verdict : null)
 const gatesPassOf = ev => (ev.pin && ev.pin.value ? ev.pin.value.gatesPass : null)
 
 const RULE =
@@ -550,23 +595,30 @@ const ownsSlice = ev => {
   return !ev.slugTaken && !!s && s.status === 'ready' && !s.refusal
 }
 
-async function digestAndVerify(ev) {
+function mappingStop(ev) {
   const { label } = ev
-  if (!ownsSlice(ev)) return ev
-  const s = ev.setup.value
-  if (s.mappedDropped) {
+  const { mapped, mappedDropped } = ev.setup.value
+  if (mappedDropped) {
     log(label + ': mappedModel is not a model alias or model-ID-shaped name: the page stops before its digests')
     ev.modelMatch = { mapped: 'none', passed: null, enforced: false, dropped: 'the mapping failed the model-name pattern' }
     ev.modelGate = 'model-mapping-dropped'
-    return ev
+    return true
   }
-  const mapped = s.mapped
   if (mapped && familyOf(mapped) === 'haiku') {
     log(label + ': mappedModel ' + mapped + ' is a Haiku model, which this workflow never requests: the page stops before its digests')
     ev.modelMatch = { mapped, passed: null, enforced: false, denied: 'a Haiku model is never passed to agent()' }
     ev.modelGate = 'model-haiku-denied'
-    return ev
+    return true
   }
+  return false
+}
+
+async function digestAndVerify(ev) {
+  const { label } = ev
+  if (!ownsSlice(ev)) return ev
+  const s = ev.setup.value
+  if (mappingStop(ev)) return ev
+  const mapped = s.mapped
   ev.modelMatch = { mapped: mapped || 'none', passed: mapped || R.worker.model, enforced: !mapped }
   const slice = sliceOf(ev.slug)
   const at = layout(slice)

@@ -51,27 +51,27 @@ const SKEPTICS = Number.isInteger(input.skeptics)
     : 1
 const MAJORITY = Math.floor(SKEPTICS / 2) + 1
 
+const PRIVATE_NAME = /(^|\.)(localhost|local|internal|localdomain|home|lan|corp|svc|home\.arpa)$/
+const WILDCARD_DNS = /(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/
+const isNumeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
+const isPublicName = (host, labels) =>
+  !isNumeric(labels[labels.length - 1]) && !WILDCARD_DNS.test(host) &&
+  !/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host) &&
+  !labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))
+// Invariant: each row is the first number of the address, then the lowest and highest second number.
+const PRIVATE_NETS = [[0, 0, 255], [10, 0, 255], [127, 0, 255], [169, 254, 254], [172, 16, 31], [192, 168, 168], [100, 64, 127], [198, 18, 19]]
+function isPublicAddress(labels) {
+  if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
+  const [a, b, c] = labels.map(Number)
+  return a < 224 && !PRIVATE_NETS.some(([first, low, high]) => a === first && b >= low && b <= high) && !(a === 192 && b === 0 && c === 0)
+}
 function isPublicUrl(u) {
-  const m = typeof u === 'string' && /^https?:\/\/([A-Za-z0-9.-]+)(:\d{1,5})?([\/?#][^\s\\]*)?$/.exec(u)
+  const m = typeof u === 'string' && /^https?:\/\/([A-Za-z0-9.-]+)(:\d{1,5})?([/?#][^\s\\]*)?$/.exec(u)
   if (!m) return false
   const host = m[1].toLowerCase().replace(/\.$/, '')
   const labels = host.split('.')
-  if (labels.length < 2 || labels.some(l => !l)) return false
-  if (/(^|\.)(localhost|local|internal|localdomain|home|lan|corp|svc)$/.test(host)) return false
-  if (/(^|\.)home\.arpa$/.test(host)) return false
-  const numeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
-  if (!labels.every(numeric)) {
-    if (numeric(labels[labels.length - 1])) return false
-    if (/(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/.test(host)) return false
-    if (/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host)) return false
-    if (labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))) return false
-    return true
-  }
-  if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
-  const [a, b, c] = labels.map(Number)
-  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ||
-    (a === 198 && (b === 18 || b === 19)) || (a === 192 && b === 0 && c === 0))
+  if (labels.length < 2 || labels.some(l => !l) || PRIVATE_NAME.test(host)) return false
+  return labels.every(isNumeric) ? isPublicAddress(labels) : isPublicName(host, labels)
 }
 
 const askedAngles = strings(input.angles)
@@ -172,7 +172,7 @@ function appliesToOk(value) {
   const high = m[3].split('.').map(Number)
   for (let i = 0; i <= Math.max(low.length, high.length); i++) {
     const a = i < low.length ? low[i] : 0
-    const b = i < high.length ? high[i] : Infinity
+    const b = i < high.length ? high[i] : Number.POSITIVE_INFINITY
     if (a !== b) return a < b
   }
   return true
@@ -239,24 +239,30 @@ const utf8Bytes = s => {
   return n
 }
 
+const headerFields = text => Object.fromEntries([...text.matchAll(/ ([a-z0-9_]+)=(\S*)/g)].map(x => [x[1], x[2]]))
+const readPage = f => ({ state: 'read', kind: f.kind || 'unknown', format: f.format || '', validated: f.validated || '', sha256: f.sha256 || '' })
+
+async function bodyProblem(body, f) {
+  if (String(utf8Bytes(body)) !== f.bytes) return 'the body does not match the header byte count'
+  const subtle = globalThis.crypto && globalThis.crypto.subtle
+  if (!subtle || typeof TextEncoder !== 'function') return null
+  const hex = [...new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(body)))].map(b => b.toString(16).padStart(2, '0')).join('')
+  return hex === f.body_sha256 ? null : 'the body does not match the header body_sha256'
+}
+
 async function parseRaw(url, ids, out) {
   const base = { url, sections: ids }
   const text = typeof out === 'string' ? out.replace(/\r\n/g, '\n') : ''
   const nl = text.indexOf('\n')
   const m = /^docs-raw: url=(\S+) state=(read|unread)((?: [a-z0-9_]+=\S*)*)$/.exec(nl < 0 ? text : text.slice(0, nl))
   if (!m || m[1] !== url) return { ...base, state: 'unread', reason: out == null ? 'no result from the fetch stage' : 'the fetch stage returned no docs-raw header for this URL' }
-  const f = Object.fromEntries([...m[3].matchAll(/ ([a-z0-9_]+)=(\S*)/g)].map(x => [x[1], x[2]]))
+  const f = headerFields(m[3])
   if (m[2] === 'unread') return { ...base, state: 'unread', reason: f.reason || 'unstated' }
-  const page = { ...base, state: 'read', kind: f.kind || 'unknown', format: f.format || '', validated: f.validated || '', sha256: f.sha256 || '' }
+  const page = { ...base, ...readPage(f) }
   if (f.kind === 'too-large') return page
   const body = nl < 0 ? '' : text.slice(nl + 1).replace(/\n+$/, '')
-  if (String(utf8Bytes(body)) !== f.bytes) return { ...base, state: 'unread', reason: 'the body does not match the header byte count' }
-  const subtle = globalThis.crypto && globalThis.crypto.subtle
-  if (subtle && typeof TextEncoder === 'function') {
-    const hex = [...new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(body)))].map(b => b.toString(16).padStart(2, '0')).join('')
-    if (hex !== f.body_sha256) return { ...base, state: 'unread', reason: 'the body does not match the header body_sha256' }
-  }
-  return { ...page, body }
+  const problem = await bodyProblem(body, f)
+  return problem ? { ...base, state: 'unread', reason: problem } : { ...page, body }
 }
 
 function fetchOne(req) {
