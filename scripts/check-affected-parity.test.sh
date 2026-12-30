@@ -15,13 +15,10 @@ tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
 repo="$tmp/repo"
-mkdir -p "$repo/scripts/lib" "$repo/plugins/guardrails/lib/path-detection" "$repo/.github"
+mkdir -p "$repo/scripts/lib" "$repo/.github"
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/shellcheck-scripts.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
 cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR"/lib/standards-cache-*.awk "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/run-checks-excludes.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
-patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
-pattern_source="$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --resolve "$patterns_lib")" || exit 2
-cp "$pattern_source" "$repo/$patterns_lib"
 
 write_check_stubs "$repo/scripts" setup-env check-cant-fail-scan check-pipefail-grep-q check-dead-code-diff check-skill-size-ratchets
 printf 'import sys\nsys.exit(0)\n' >"$repo/scripts/sync-plugin-options-docs.py"
@@ -30,7 +27,7 @@ printf 'import sys\nsys.exit(0)\n' >"$repo/scripts/sync-plugin-options-docs.py"
 mkdir -p "$repo/lib"
 printf '#!/usr/bin/env bash\necho "%s"\n' "$tmp/std" >"$repo/lib/org-standards.sh"
 chmod +x "$repo/lib/org-standards.sh"
-printf '{"checks": {"runChecks": {"typosExclude": "vendor/**", "machineSpecificPathsExclude": ":(exclude)vendor/**"}}}\n' >"$repo/automation.json"
+printf '{"checks": {"runChecks": {"typosExclude": "vendor/**"}}}\n' >"$repo/automation.json"
 
 std="$tmp/std"
 mkdir -p "$std/components/policy-ratchets" "$std/components/max-file-lines"
