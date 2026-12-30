@@ -32,12 +32,11 @@ const laneRun = (sha, at = "2026-10-22T11:00:00Z", { criteria = "cost", lane = "
 });
 const push = (after, timestamp) => ({ after, timestamp, activity_type: "push", ref: "refs/heads/fix/cost" });
 const newestFirst = (moves) => [...moves].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
-const pushesOf = (runs) =>
-  newestFirst(
-    Object.entries(
-      runs.reduce((first, run) => ({ ...first, [run.sha]: Math.min(first[run.sha] ?? Infinity, Date.parse(run.at)) }), {}),
-    ).map(([sha, at]) => push(sha, new Date(at - 300_000).toISOString())),
-  );
+const pushesOf = (runs) => {
+  const first = new Map();
+  for (const { sha, at } of runs) first.set(sha, Math.min(first.get(sha) ?? Number.POSITIVE_INFINITY, Date.parse(at)));
+  return newestFirst([...first].map(([sha, at]) => push(sha, new Date(at - 300_000).toISOString())));
+};
 const TF = { filename: "infra/main.tf", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" };
 const net = (...files) => ({ files });
 const MAIN = "5".repeat(40);
@@ -426,7 +425,7 @@ const ENFORCEMENT_FILES = [
 test("the floor's enforcement globs are the merge gate's, every other one holds here", () => {
   assert.deepEqual(REVIEW_FLOOR, HOLD_PATH_CLASSES.filter(([, kind]) => kind === "enforcement").map(([glob]) => glob));
   assert.deepEqual(HOLD_PATH_FLOOR, HOLD_PATH_CLASSES.filter(([, kind]) => kind !== "enforcement").map(([glob]) => glob));
-  assert.deepEqual([...new Set(HOLD_PATH_CLASSES.map(([, kind]) => kind))].sort(), ["enforcement", "gate", "trust"]);
+  assert.deepEqual([...new Set(HOLD_PATH_CLASSES.map(([, kind]) => kind))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), ["enforcement", "gate", "trust"]);
   for (const path of ENFORCEMENT_FILES) {
     assert.ok(REVIEW_FLOOR.includes(path), path);
     assert.equal(pathHold([path], []), null, path);

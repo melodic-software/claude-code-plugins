@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { print } from "../lib/step-runtime.mjs";
 import {
   carriedReader,
   isObject,
@@ -75,30 +76,30 @@ export function nextRecords({ records, listing, now }) {
   );
 }
 
-async function runReadMode({ repo, env, actions, download }) {
+async function runReadMode({ repo, env, actions, download, log }) {
   const found = await readRecords(
     carriedReader({ repo, env, actions, download, name: RECORDS_ARTIFACT, file: RECORDS_FILE }),
   );
   if (found === undefined) {
-    console.log("no earlier lane records; the post-merge check reads each record");
+    log("no earlier lane records; the post-merge check reads each record");
     return;
   }
   writeAtomic(env.LANE_RECORDS_PATH, serialize(repo, found.records));
-  console.log(`lane records of run ${found.run}: ${Object.keys(found.records).length}`);
+  log(`lane records of run ${found.run}: ${Object.keys(found.records).length}`);
 }
 
-function runWriteMode({ repo, env, now }) {
+function runWriteMode({ repo, env, now, log }) {
   if (!env.LANE_RECORDS_PATH || !existsSync(env.LANE_RECORDS_PATH)) {
-    console.log("no lane records to keep");
+    log("no lane records to keep");
     return;
   }
   const records = parseRecords(readFileSync(env.LANE_RECORDS_PATH, "utf8"), repo);
   const listing = readListing(env.BABYSIT_VERIFY_LISTING);
   if (listing === undefined)
-    console.log("no saved artifact listing; lane records are kept by expiry alone");
+    log("no saved artifact listing; lane records are kept by expiry alone");
   const kept = nextRecords({ records, listing, now });
   writeAtomic(env.LANE_RECORDS_OUT, serialize(repo, kept));
-  console.log(`lane records for the next run: ${Object.keys(kept).length}`);
+  log(`lane records for the next run: ${Object.keys(kept).length}`);
 }
 
 export async function main({
@@ -107,20 +108,21 @@ export async function main({
   actions,
   download,
   now = Date.now(),
+  log = print,
 } = {}) {
   const repo = env.GITHUB_REPOSITORY ?? "";
   try {
     if (mode === "read" && env.LANE_RECORDS_PATH) rmSync(env.LANE_RECORDS_PATH, { force: true });
     if (!REPO.test(repo)) throw new Error("GITHUB_REPOSITORY is not owner/repo");
     if (mode === "read") {
-      await runReadMode({ repo, env, actions, download });
+      await runReadMode({ repo, env, actions, download, log });
     } else if (mode === "write") {
-      runWriteMode({ repo, env, now });
+      runWriteMode({ repo, env, now, log });
     } else {
       throw new Error("the mode is read or write");
     }
   } catch (error) {
-    console.log(
+    log(
       `::warning title=lane records::${escapeCommand(error?.message ?? error)}; the post-merge check reads each record`,
     );
   }

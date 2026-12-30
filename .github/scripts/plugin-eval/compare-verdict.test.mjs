@@ -703,64 +703,52 @@ const args = (before, afterDir, out) => [
 ];
 
 test("main exits 0 with the record on PASS, 1 without it on LOSS, and 2 on bad input", () => {
-  const log = console.log;
-  const error = console.error;
-  console.log = () => {};
-  console.error = () => {};
-  try {
-    const out = join(DIR, "pass.md");
-    assert.equal(
-      main(args(writeArm("b1", arm({ g1: 3 })), writeArm("a1", arm({ g1: 3 })), out)),
-      0,
-    );
-    assert.ok(readFileSync(out, "utf8").includes(recordLines(HEAD, "77")[1]));
-    const probesOut = join(DIR, "probes.md");
-    assert.equal(
-      main([
-        ...args(writeArm("b4", arm({ g1: 3 })), writeArm("a4", arm({ g1: 3 })), probesOut),
-        "--no-record",
-      ]),
-      0,
-    );
-    assert.match(readFileSync(probesOut, "utf8"), /^Passed: /m);
-    assert.ok(
-      !readFileSync(probesOut, "utf8").includes("eval-pair"),
-      "--no-record leaves the record lines out of a PASS",
-    );
-    const lossOut = join(DIR, "loss.md");
-    assert.equal(
-      main(args(writeArm("b2", arm({ g1: 3 })), writeArm("a2", arm({ g1: 0 })), lossOut)),
-      1,
-    );
-    assert.ok(!readFileSync(lossOut, "utf8").includes("eval-pair"));
-    const advisoryOut = join(DIR, "advisory-loss.md");
-    const warnings = [];
-    console.log = (line) => warnings.push(line);
-    assert.equal(
-      main([
-        ...args(writeArm("b3", arm({ g1: 3 })), writeArm("a3", arm({ g1: 0 })), advisoryOut),
-        "--advisory",
-      ]),
-      0,
-    );
-    assert.ok(!readFileSync(advisoryOut, "utf8").includes("eval-pair"));
-    assert.ok(
-      warnings.some((line) => line.startsWith("::warning title=Compare Verdict (advisory)::")),
-      warnings.join("\n"),
-    );
-    console.log = () => {};
-    const onlyOut = join(DIR, "after-only.md");
-    const only = (dir) => [...args("", dir, onlyOut).slice(2), "--after-only"];
-    assert.equal(main(only(writeArm("a5", arm({ g1: 0 })))), 1);
-    assert.ok(!existsSync(onlyOut), "an undecided after arm writes no comment");
-    assert.equal(main(only(writeArm("a6", arm({ g1: 2 })))), 0);
-    assert.ok(readFileSync(onlyOut, "utf8").includes(recordLines(HEAD, "77")[1]));
-    assert.equal(main(["--before", DIR]), 2);
-    assert.equal(main(args(join(DIR, "missing"), join(DIR, "missing"), join(DIR, "x.md"))), 2);
-  } finally {
-    console.log = log;
-    console.error = error;
-  }
+  const printed = [];
+  const run = (argv) => main(argv, { log: (line) => printed.push(line), error: () => {} });
+  const out = join(DIR, "pass.md");
+  assert.equal(run(args(writeArm("b1", arm({ g1: 3 })), writeArm("a1", arm({ g1: 3 })), out)), 0);
+  assert.ok(readFileSync(out, "utf8").includes(recordLines(HEAD, "77")[1]));
+  const probesOut = join(DIR, "probes.md");
+  assert.equal(
+    run([
+      ...args(writeArm("b4", arm({ g1: 3 })), writeArm("a4", arm({ g1: 3 })), probesOut),
+      "--no-record",
+    ]),
+    0,
+  );
+  assert.match(readFileSync(probesOut, "utf8"), /^Passed: /m);
+  assert.ok(
+    !readFileSync(probesOut, "utf8").includes("eval-pair"),
+    "--no-record leaves the record lines out of a PASS",
+  );
+  const lossOut = join(DIR, "loss.md");
+  assert.equal(
+    run(args(writeArm("b2", arm({ g1: 3 })), writeArm("a2", arm({ g1: 0 })), lossOut)),
+    1,
+  );
+  assert.ok(!readFileSync(lossOut, "utf8").includes("eval-pair"));
+  const advisoryOut = join(DIR, "advisory-loss.md");
+  printed.length = 0;
+  assert.equal(
+    run([
+      ...args(writeArm("b3", arm({ g1: 3 })), writeArm("a3", arm({ g1: 0 })), advisoryOut),
+      "--advisory",
+    ]),
+    0,
+  );
+  assert.ok(!readFileSync(advisoryOut, "utf8").includes("eval-pair"));
+  assert.ok(
+    printed.some((line) => line.startsWith("::warning title=Compare Verdict (advisory)::")),
+    printed.join("\n"),
+  );
+  const onlyOut = join(DIR, "after-only.md");
+  const only = (dir) => [...args("", dir, onlyOut).slice(2), "--after-only"];
+  assert.equal(run(only(writeArm("a5", arm({ g1: 0 })))), 1);
+  assert.ok(!existsSync(onlyOut), "an undecided after arm writes no comment");
+  assert.equal(run(only(writeArm("a6", arm({ g1: 2 })))), 0);
+  assert.ok(readFileSync(onlyOut, "utf8").includes(recordLines(HEAD, "77")[1]));
+  assert.equal(run(["--before", DIR]), 2);
+  assert.equal(run(args(join(DIR, "missing"), join(DIR, "missing"), join(DIR, "x.md"))), 2);
 });
 
 test("arms on another model, judge or Claude Code version, or with one missing, are voided", () => {

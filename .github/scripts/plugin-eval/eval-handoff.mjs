@@ -15,6 +15,7 @@ import {
   readUsageObject,
   USAGE_KEYS,
 } from "../lib/claude-execution-log.mjs";
+import { print } from "../lib/step-runtime.mjs";
 
 export { extractMessagesUsage, isCreditStop, USAGE_KEYS };
 
@@ -313,7 +314,7 @@ function main(env) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    console.log(main(process.env));
+    print(main(process.env));
   } catch (error) {
     console.error(`eval-handoff: ${error.message}`);
     process.exit(2);

@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { print } from "../lib/step-runtime.mjs";
 import { sanitizeEffort } from "./emit-eval-otel.mjs";
 import { blocks, lastMessage, traceLines } from "./last-messages.mjs";
 
@@ -442,7 +443,7 @@ export function main(args = process.argv.slice(2)) {
     result: verdict,
     annotation,
   } = summarize(result, { plugin, base: dirname(resolve(file)), redact });
-  console.log(text);
+  print(text);
   if (annotationFile) writeFileSync(annotationFile, annotation ? `${annotation}\n` : "");
   return verdict === PASS ? 0 : 1;
 }

@@ -55,6 +55,10 @@ export function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function print(line) {
+  process.stdout.write(`${line}\n`);
+}
+
 export function runCli(metaUrl, label, run) {
   if (!isMainModule(metaUrl)) return;
   run().catch((error) => {

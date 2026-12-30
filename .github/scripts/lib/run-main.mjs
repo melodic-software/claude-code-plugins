@@ -7,7 +7,7 @@ export function runAsScript(metaUrl, label, run) {
       process.exitCode = code;
     },
     (error) => {
-      console.log(`::error::${label} failed: ${error.message}`);
+      process.stdout.write(`::error::${label} failed: ${error.message}\n`);
       process.exitCode = 1;
     },
   );

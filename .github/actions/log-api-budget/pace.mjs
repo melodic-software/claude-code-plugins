@@ -2,7 +2,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { GITHUB_API_URL, githubHeaders } from "../../scripts/lib/github-request-core.mjs";
-import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { print, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import { budgetPolicy } from "../check-kill-switch/budget-policy.mjs";
 import { countRequests } from "./rate-guard.mjs";
 
@@ -45,7 +45,7 @@ async function evaluateStopDecision(response, env, get) {
   return { paced, why };
 }
 
-async function evaluateScheduledPace(env, fetchImpl, now) {
+async function evaluateScheduledPace(env, { fetchImpl, now, log }) {
   const file = /\/\.github\/workflows\/([^/@]+)@/.exec(env.GITHUB_WORKFLOW_REF ?? "")?.[1];
   if (!file) throw new Error("GITHUB_WORKFLOW_REF names no workflow file");
   const policy = budgetPolicy();
@@ -72,7 +72,7 @@ async function evaluateScheduledPace(env, fetchImpl, now) {
     ? await evaluateStopDecision(response, env, get)
     : { paced: false, why: "" };
   if (decision.projected !== null) {
-    console.log(
+    log(
       `::notice title=api-pace::github-token projected=${decision.projected} pace=${decision.share} paced=${paced}${why}`,
     );
   }
@@ -81,14 +81,14 @@ async function evaluateScheduledPace(env, fetchImpl, now) {
 
 export async function main(
   env = process.env,
-  { fetchImpl = fetch, now = () => Date.now() / 1000 } = {},
+  { fetchImpl = fetch, now = () => Date.now() / 1000, log = print } = {},
 ) {
   let paced = false;
   if (env.EVENT_NAME === "schedule") {
     try {
-      paced = await evaluateScheduledPace(env, fetchImpl, now);
+      paced = await evaluateScheduledPace(env, { fetchImpl, now, log });
     } catch (error) {
-      console.log(
+      log(
         `::warning::the pacer could not read the GITHUB_TOKEN pool (${error.message}); the tick runs`,
       );
       paced = false;
@@ -99,6 +99,6 @@ export async function main(
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
-    console.log(`::warning::the pacer failed (${error.message}); the tick runs`);
+    print(`::warning::the pacer failed (${error.message}); the tick runs`);
   });
 }

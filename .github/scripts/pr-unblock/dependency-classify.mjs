@@ -454,7 +454,8 @@ export function isSemverRange(value) {
 }
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const allKeys = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const allKeys = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].sort(byText);
 const parseJson = (text) => {
   try {
     const value = JSON.parse(String(text));
@@ -468,15 +469,16 @@ const canonical = (value) =>
     ? `[${value.map(canonical).join(",")}]`
     : isObject(value)
       ? `{${Object.keys(value)
-          .sort()
+          .sort(byText)
           .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
           .join(",")}}`
       : JSON.stringify(value);
 
 function dependencySectionRefusal(key, was, is) {
   if (!isObject(was) || !isObject(is)) return `package-json-key:${key}`;
-  const names = Object.keys(was).sort();
-  if (canonical(names) !== canonical(Object.keys(is).sort())) return `package-json-entries:${key}`;
+  const names = Object.keys(was).sort(byText);
+  if (canonical(names) !== canonical(Object.keys(is).sort(byText)))
+    return `package-json-entries:${key}`;
   for (const name of names) {
     if (canonical(was[name]) !== canonical(is[name]) && !isSemverRange(is[name]))
       return `package-json-range:${key}:${name}`;
@@ -547,8 +549,8 @@ export function lockRefusal(before, after) {
   const now = parseJson(after);
   if (!old || !now) return "lock-unreadable";
   if (!isObject(old.packages) || !isObject(now.packages)) return "lock-packages";
-  const keys = Object.keys(now.packages).sort();
-  if (canonical(keys) !== canonical(Object.keys(old.packages).sort()))
+  const keys = Object.keys(now.packages).sort(byText);
+  if (canonical(keys) !== canonical(Object.keys(old.packages).sort(byText)))
     return "lock-packages-changed";
   for (const key of keys) {
     const why = key === "" ? null : lockEntryRefusal(key, now.packages[key], old.packages[key]);
@@ -691,7 +693,7 @@ export function contentReason(files, config, extra = new Set()) {
   for (const file of files) {
     const paths = [
       ...new Set([file.filename, file.previous_filename].filter(Boolean).map(String)),
-    ].sort();
+    ].sort(byText);
     for (const path of paths) {
       if (extra.has(path)) {
         continue;

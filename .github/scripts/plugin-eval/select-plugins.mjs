@@ -6,6 +6,8 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { print } from "../lib/step-runtime.mjs";
+
 const SUITE_PATH = /^plugins\/([A-Za-z0-9._-]+)\/(?:skills|agents|context|evals)\//;
 const PLUGIN_PATH = /^plugins\/([A-Za-z0-9._-]+)\/(.*)$/;
 const PROSE_PATH = /^(?:(?:skills|agents|context|reference)\/|README\.md$)/;
@@ -57,7 +59,7 @@ export const selectPlugins = (paths) =>
         .filter((name) => name && !name.startsWith(".")),
     ),
   ]
-    .sort()
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((name) => `plugins/${name}`);
 
 const FENCE = /^---[ \t]*$/;
@@ -371,6 +373,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     );
     process.exitCode = 1;
   } else if (selected.length) {
-    console.log(selected.join("\n"));
+    print(selected.join("\n"));
   }
 }

@@ -122,24 +122,18 @@ const run = async (env, fetchImpl) => {
   const output = join(dir, "output");
   writeFileSync(output, "");
   const lines = [];
-  const log = console.log;
-  console.log = (line) => lines.push(line);
-  try {
-    await main(
-      {
-        GITHUB_TOKEN: "t",
-        GITHUB_REPOSITORY: "o/r",
-        GITHUB_OUTPUT: output,
-        RUNNER_TEMP: dir,
-        EVENT_NAME: "schedule",
-        ...LANE,
-        ...env,
-      },
-      { fetchImpl, now: () => NOW },
-    );
-  } finally {
-    console.log = log;
-  }
+  await main(
+    {
+      GITHUB_TOKEN: "t",
+      GITHUB_REPOSITORY: "o/r",
+      GITHUB_OUTPUT: output,
+      RUNNER_TEMP: dir,
+      EVENT_NAME: "schedule",
+      ...LANE,
+      ...env,
+    },
+    { fetchImpl, now: () => NOW, log: (line) => lines.push(line) },
+  );
   return { output: readFileSync(output, "utf8"), lines };
 };
 

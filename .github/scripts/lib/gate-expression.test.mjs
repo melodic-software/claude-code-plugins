@@ -26,7 +26,7 @@ test("&& and || return an operand, ! negates truthiness, and parentheses group",
   assert.equal(evaluate("!'' && !(0 || null)"), true);
   assert.equal(evaluate("!('a' == 'a' || 'b' == 'c')"), false);
   assert.equal(evaluate("'it''s'"), "it's");
-  for (const falsy of [false, 0, -0, "", null, NaN])
+  for (const falsy of [false, 0, -0, "", null, Number.NaN])
     assert.equal(truthy(falsy), false, String(falsy));
   for (const value of [true, 1, "0", "false", [], {}])
     assert.equal(truthy(value), true, JSON.stringify(value));

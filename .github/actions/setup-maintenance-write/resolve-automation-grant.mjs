@@ -2,7 +2,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { isPlainObject, readJsonConfig } from "../../scripts/lib/lane-config.mjs";
-import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { print, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export const DEFAULT_CONFIG_PATH = "automation.json";
 
@@ -325,7 +325,7 @@ export function main(env = process.env) {
     ...optionOutputs,
   };
   setOutputs(outputs, env.GITHUB_OUTPUT);
-  console.log(
+  print(
     `automation-grant: lane=${lane} activity=${activity} applies=${outputs.applies} effect=${outputs.effect || "none"}`,
   );
   return 0;
@@ -335,7 +335,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     process.exitCode = main();
   } catch (error) {
-    console.log(
+    print(
       `::error title=automation-grant::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`,
     );
     process.exitCode = 1;

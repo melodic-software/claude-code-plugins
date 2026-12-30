@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 
 import { repoPath } from "../lib/github-repo-root.mjs";
+import { print } from "../lib/step-runtime.mjs";
 import {
   heldLabels,
   labelHolds,
@@ -18,5 +19,5 @@ const held =
     ? labels
     : labels.filter((label) => heldLabels([label], [PR_VERIFY_FAILED_LABEL]).length === 0);
 for (const reason of labelHolds(held, tracker, number)) {
-  console.log(reason);
+  print(reason);
 }

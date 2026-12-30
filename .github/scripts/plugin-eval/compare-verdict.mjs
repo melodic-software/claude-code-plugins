@@ -5,6 +5,10 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { print } from "../lib/step-runtime.mjs";
+
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 export const lossFloor = (beforeRuns, afterRuns) => 2 / Math.min(beforeRuns, afterRuns);
 const MIN_RUNS = 3;
 const SHA = /^[0-9a-f]{40}$/;
@@ -123,7 +127,7 @@ function judgeCasePair(name, sides, denied, reasons) {
   const graders = [...new Set([...sides.before.passes.keys(), ...sides.after.passes.keys()])];
   const voided = graders
     .filter((g) => sides.before.voided.has(g) || sides.after.voided.has(g))
-    .sort();
+    .sort(byText);
   const counted = graders.filter((g) => !voided.includes(g));
   if (voided.length > 0 && counted.length === 0) {
     reasons.push("every grader of a case cannot pass with the granted tools");
@@ -183,7 +187,7 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
   const denied = collectValidityDenials(beforeValidity, afterValidity, reasons);
   const b = readArm(before);
   const a = readArm(after);
-  const names = [...new Set([...b.keys(), ...a.keys()])].sort();
+  const names = [...new Set([...b.keys(), ...a.keys()])].sort(byText);
   if (names.length === 0) reasons.push("no case ran");
   if (b.duplicates.size > 0 || a.duplicates.size > 0)
     reasons.push("two cases share a name, so their results cannot be told apart");
@@ -294,7 +298,10 @@ export function comment(result, { base, head, runId, runUrl, record = true }) {
   ].join("\n");
 }
 
-export function main(argv = process.argv.slice(2)) {
+export function main(
+  argv = process.argv.slice(2),
+  { log = print, error: report = console.error } = {},
+) {
   let values;
   try {
     ({ values } = parseArgs({
@@ -312,7 +319,7 @@ export function main(argv = process.argv.slice(2)) {
       },
     }));
   } catch (error) {
-    console.error(`compare-verdict: ${error.message}`);
+    report(`compare-verdict: ${error.message}`);
     return 2;
   }
   if (
@@ -324,7 +331,7 @@ export function main(argv = process.argv.slice(2)) {
     !values.after ||
     !values.out
   ) {
-    console.error(
+    report(
       "compare-verdict: --before (or --after-only), --after, --out, a 40-hex --base and --head, a numeric --run-id and an https --run-url are required",
     );
     return 2;
@@ -337,7 +344,7 @@ export function main(argv = process.argv.slice(2)) {
     });
     arms = { before: values["after-only"] ? null : read(values.before), after: read(values.after) };
   } catch (error) {
-    console.error(`compare-verdict: an arm did not read: ${error.message}`);
+    report(`compare-verdict: an arm did not read: ${error.message}`);
     return 2;
   }
   const after = { after: arms.after.results, afterValidity: arms.after.validity };
@@ -345,7 +352,7 @@ export function main(argv = process.argv.slice(2)) {
     ? judge({ before: arms.before.results, beforeValidity: arms.before.validity, ...after })
     : judgeAfterAlone(after);
   if (!result) {
-    console.log("compare-verdict: UNDECIDED the after arm alone does not rule out a loss");
+    log("compare-verdict: UNDECIDED the after arm alone does not rule out a loss");
     return 1;
   }
   writeFileSync(
@@ -358,11 +365,11 @@ export function main(argv = process.argv.slice(2)) {
       record: !values["no-record"],
     }),
   );
-  console.log(
+  log(
     `compare-verdict: ${result.verdict} cases=${result.cases.length} blind=${result.blind} cost=${result.cost.toFixed(2)}`,
   );
   if (result.verdict !== "PASS" && values.advisory) {
-    console.log(`::warning title=Compare Verdict (advisory)::${verdictLine(result)}`);
+    log(`::warning title=Compare Verdict (advisory)::${verdictLine(result)}`);
     return 0;
   }
   return result.verdict === "PASS" ? 0 : 1;

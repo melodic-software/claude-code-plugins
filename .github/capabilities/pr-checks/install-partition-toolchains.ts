@@ -1,7 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { print, runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import { partitionNeedsPlaywright } from "./resolve-partition-flags.ts";
 
 export type ToolchainLane = "bash" | "python";
@@ -57,7 +57,7 @@ export function installPartitionToolchains(options: InstallPartitionToolchainsOp
     githubOutput,
     cwd = process.cwd(),
     setupScript = `.github/scripts/pr-require-checks/setup-${lane}-toolchains.sh`,
-    log = console.log,
+    log = print,
   } = options;
 
   const partitionNeeds = resolvePartitionNeeds(partitionNeedsJson, partition);
