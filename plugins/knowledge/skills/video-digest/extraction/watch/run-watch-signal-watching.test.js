@@ -10,7 +10,7 @@ import { orchestrateWatching } from "../watching/orchestrate-watching.js";
 import { writeWatchingManifest } from "../watching/write-watching-manifest.js";
 import { runWatchCli } from "./run-watch.js";
 
-vi.mock("@melodic/video-digestion/shared/terminal", () => ({
+vi.mock("@melodic-software/video-digestion/shared/terminal", () => ({
   writeStderr: () => {},
   writeStdout: () => {},
 }));

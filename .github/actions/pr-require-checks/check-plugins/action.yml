@@ -45,8 +45,6 @@ runs:
   - name: Set up Node
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
   - name: Install the pinned YAML reader
     if: inputs.run-tests == 'true'
     shell: bash

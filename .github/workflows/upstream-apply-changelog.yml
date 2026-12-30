@@ -31,14 +31,12 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            .node-version
             docs/upstream/claude-code.md
             .github/capabilities/upstream-changelog/npm-latest-release.ts
             .github/capabilities/upstream-changelog/preflight.ts
             .github/scripts/lib/step-runtime.mjs
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with: { node-version-file: .node-version }
       - name: Compare npm latest against the tracked ledger version
         id: check
         env:
@@ -160,12 +158,10 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            .node-version
             .github/capabilities/upstream-changelog/resolve-apply-outcome.ts
             .github/scripts/lib/step-runtime.mjs
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with: { node-version-file: .node-version }
       - name: Resolve staged artifact and failure class
         id: resolve
         env:

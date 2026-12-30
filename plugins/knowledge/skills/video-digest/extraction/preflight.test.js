@@ -41,7 +41,7 @@ describe("preflight.mjs", () => {
 
   it("reports the node dependencies installed when the package is in the data directory", () => {
     const data = path.join(sandbox(), "knowledge-test");
-    fs.mkdirSync(path.join(data, "node_modules", "@melodic", "video-digestion"), {
+    fs.mkdirSync(path.join(data, "node_modules", "@melodic-software", "video-digestion"), {
       recursive: true,
     });
     const result = runPreflight(["--data-dir", data]);

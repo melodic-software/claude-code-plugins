@@ -66,8 +66,6 @@ jobs:
 
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
 
       - name: Resolve leg options
         id: opts

@@ -18,9 +18,10 @@ human-gated label on with a trusted escalation marker
 ([`escalation-marker.md`](../../../plugins/work-items/reference/escalation-marker.md)) and each
 reason the escalation names is Intent or a design choice under Hard to undo (a disputed finding
 that turns on what the change is meant to do included), a session removes the label once the
-owner's words quoted verbatim cover every one of those reasons. In the same pass it comments on the
-pull request with the quote and the escalation it answers, then takes the
-resume step the escalation comment names. Where no recorded decision covers a reason, the label
+owner's decision covers every one of those reasons. In the same pass it comments on the
+pull request with what the owner decided and when, in neutral words, and the escalation it answers,
+then takes the resume step the escalation comment names. It quotes the owner only where the exact
+wording matters. Where no recorded decision covers a reason, the label
 stays the owner's to remove. The rule reaches no hold the owner keeps: an operator-parked item,
 which carries no marker; an action outside the repository that cannot be undone; a stop for planned acceptance or for standards and public voice, which the
 owner answers on the exact result; a review-lane hold

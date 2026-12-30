@@ -1812,7 +1812,7 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(SameChangeCarries)
         + "0" * 40
         + "/docs/owner-decisions.md#L42"
     )
-    DECIDED = f'Item 1 now reads as amended. Decision: {ROW} verbatim: "amend item 1"'
+    DECIDED = f"**Decision recorded.** Item 1 now reads as amended. Source: {ROW}"
 
     def setUp(self) -> None:
         super().setUp()
@@ -1884,20 +1884,18 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(SameChangeCarries)
     def test_a_trusted_amendment_without_a_decision_link_keeps_it(self) -> None:
         for label, body in (
             ("plain text", "Item 1 now reads as amended."),
-            ("row link, no quote", f"Decision: {self.ROW}"),
-            ("quote, no row link", 'verbatim: "amend item 1"'),
-            ("link inside an HTML comment", f'<!-- {self.ROW} --> verbatim: "x"'),
+            ("row link, no decision line", f"Decision: {self.ROW}"),
+            ("decision line, no row link", "**Decision recorded.** Amend item 1."),
+            ("hidden link", f"**Decision recorded.** <!-- {self.ROW} -->"),
         ):
             with self.subTest(label):
                 fake = self.amended(body=body)
                 self.assertEqual(read(fake).refusal, "verify:earlier-fail")
 
-    def test_with_no_record_configured_quote_only_clears_and_plain_text_keeps_it(
-        self,
-    ) -> None:
+    def test_with_no_record_configured_only_a_decision_line_clears_it(self) -> None:
         with mock.patch.object(policy_notices, "DECISION_ROW", None):
             self.assertIsNone(
-                read(self.amended(body='verbatim: "amend item 1"')).refusal
+                read(self.amended(body="**Decision recorded.** Amend item 1.")).refusal
             )
             self.assertEqual(
                 read(self.amended(body="Item 1 now reads as amended.")).refusal,

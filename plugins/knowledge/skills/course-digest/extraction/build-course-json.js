@@ -2,8 +2,8 @@ import { mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { parseDuration, writeJson } from "./extraction-io.js";
 import { resolveAuthStatePath } from "./lib/auth-store.js";

@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-import { extractSceneFrames } from "@melodic/video-digestion/frames/scene-detect";
-import { createLogger } from "@melodic/video-digestion/shared/logger";
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
-import { createTracker } from "@melodic/video-digestion/shared/progress";
+import { extractSceneFrames } from "@melodic-software/video-digestion/frames/scene-detect";
+import { createLogger } from "@melodic-software/video-digestion/shared/logger";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
+import { createTracker } from "@melodic-software/video-digestion/shared/progress";
 
 import { createAdapter } from "./adapters/adapter-contract.js";
 import { createRunStats, runLessonExtraction } from "./extract-course-run.js";

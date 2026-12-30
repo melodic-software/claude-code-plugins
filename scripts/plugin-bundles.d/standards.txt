@@ -55,6 +55,7 @@ lib/standards-checkout.sh plugins/code-tidying/lib/standards-checkout.sh
 .shared-files/standards/components/worktree-reap/lib/worktree-reap-report.sh plugins/source-control/scripts/lib/worktree-reap-report.sh
 .shared-files/standards/components/worktree-reap/lib/worktree-recovery.sh plugins/source-control/scripts/lib/worktree-recovery.sh
 .shared-files/standards/components/worktree-reap/lib/worktree-retired-clones.sh plugins/source-control/scripts/lib/worktree-retired-clones.sh
+.shared-files/standards/components/worktree-reap/lib/worktree-run.sh plugins/source-control/scripts/lib/worktree-run.sh
 .shared-files/standards/components/worktree-reap/lib/worktree-verdicts.sh plugins/source-control/scripts/lib/worktree-verdicts.sh
 .shared-files/standards/components/worktree-reap/lib/worktree_in_use.py plugins/source-control/scripts/lib/worktree_in_use.py
 .shared-files/standards/components/worktree-reap/lib/worktree_in_use_proc.py plugins/source-control/scripts/lib/worktree_in_use_proc.py

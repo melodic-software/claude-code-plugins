@@ -7,13 +7,9 @@
       "id": "node",
       "kind": "runtime",
       "need": "required",
-      "for": [
-        "plugin"
-      ],
+      "for": ["plugin"],
       "detect": {
-        "any": [
-          "node"
-        ]
+        "any": ["node"]
       },
       "degrade": "Without node, guardrails denies the MCP calls it checks on Claude Code 2.1.295 or later, and its Artifact, Monitor poller and subagent-start hooks do nothing; the Bash, PowerShell, Write and Edit checks still run.",
       "install": {
@@ -24,17 +20,11 @@
       "id": "jq",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "hook:run-guards.sh"
-      ],
+      "for": ["hook:run-guards.sh"],
       "detect": {
-        "any": [
-          "jq"
-        ],
+        "any": ["jq"],
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "jq-([0-9.]+)",
           "min": "1.6"
         }
@@ -48,18 +38,11 @@
       "id": "shfmt",
       "kind": "cli",
       "need": "required",
-      "for": [
-        "hook:run-guards.sh",
-        "hook:cloud-shfmt.sh"
-      ],
+      "for": ["hook:run-guards.sh", "hook:cloud-shfmt.sh"],
       "detect": {
-        "any": [
-          "shfmt"
-        ],
+        "any": ["shfmt"],
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "v?([0-9.]+)",
           "min": "3.14.1"
         }
@@ -73,18 +56,11 @@
       "id": "shfmt-tested-range",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "hook:run-guards.sh",
-        "hook:cloud-shfmt.sh"
-      ],
+      "for": ["hook:run-guards.sh", "hook:cloud-shfmt.sh"],
       "detect": {
-        "any": [
-          "shfmt"
-        ],
+        "any": ["shfmt"],
         "version": {
-          "args": [
-            "--version"
-          ],
+          "args": ["--version"],
           "pattern": "v?([0-9.]+)",
           "min": "3.14.1",
           "below": "3.15.0"
@@ -99,17 +75,26 @@
       "id": "curl",
       "kind": "cli",
       "need": "optional",
-      "for": [
-        "hook:cloud-shfmt.sh"
-      ],
+      "for": ["hook:cloud-shfmt.sh"],
       "detect": {
-        "any": [
-          "curl"
-        ]
+        "any": ["curl"]
       },
       "degrade": "Without curl, a cloud session cannot install shfmt; the reason is recorded and the Bash guards refuse until shfmt is on PATH.",
       "install": {
         "docs": "https://curl.se/download.html"
+      }
+    },
+    {
+      "id": "gitleaks",
+      "kind": "cli",
+      "need": "required",
+      "for": ["hook:pre-commit-content.sh", "hook:pre-push-content.sh"],
+      "detect": {
+        "any": ["gitleaks"]
+      },
+      "degrade": "Where the git hooks pre-commit-content and pre-push-content are installed, a missing gitleaks makes them stop a commit or push that adds text, because only gitleaks reads their home folder rule. The checks on Claude's tool calls still run.",
+      "install": {
+        "docs": "https://github.com/gitleaks/gitleaks#installing"
       }
     }
   ]

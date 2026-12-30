@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const stderr = vi.hoisted(() => []);
 
-vi.mock("@melodic/video-digestion/shared/terminal", () => ({
+vi.mock("@melodic-software/video-digestion/shared/terminal", () => ({
   writeStdout: () => {},
   writeStderr: (...args) => stderr.push(args.join(" ")),
 }));

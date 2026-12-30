@@ -149,14 +149,12 @@ export async function main(
     const approved = pathLifters(items, humans, head);
     const body = readFileSync(bodyFile, "utf8");
     const repo = String(env.GITHUB_REPOSITORY);
-    const missing = [];
     const decision =
       costHold(files, null) && isRepo(repo)
         ? await costDecision(github, repo, Number(number), body, {
             humans,
             head,
             actions: github,
-            missing,
           })
         : null;
     if (decision)
@@ -183,7 +181,6 @@ export async function main(
       approved,
       humans,
       decision,
-      missing,
       pathHolds,
     });
     const verifier = evaluateVerifierHolds({
