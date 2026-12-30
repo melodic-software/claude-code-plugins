@@ -29,18 +29,18 @@ export function initLightbox(ctx) {
   lb.setAttribute("aria-modal", "true");
   lb.hidden = true;
   lb.tabIndex = -1;
-  const lbHead = E("header", "vf-lb-head"),
-    lbTitles = E("div", "vf-lb-titles");
-  const lbTitle = E("h2", "vf-lb-title"),
-    lbMeta = E("p", "vf-lb-meta");
+  const lbHead = E("header", "vf-lb-head");
+  const lbTitles = E("div", "vf-lb-titles");
+  const lbTitle = E("h2", "vf-lb-title");
+  const lbMeta = E("p", "vf-lb-meta");
   lbTitles.append(lbTitle, lbMeta);
   const lbClose = lbtn("vf-btn vf-btn-ghost vf-lb-close", "x", "Close");
   lbClose.setAttribute("aria-label", "Close the picture");
   lbHead.append(lbTitles, lbClose);
   const lbStage = E("div", "vf-lb-stage");
-  const lbFrame = E("div", "vf-lb-frame"),
-    lbImg = E("img", "vf-lb-img"),
-    lbMark = E("span", "vf-confirm-mark");
+  const lbFrame = E("div", "vf-lb-frame");
+  const lbImg = E("img", "vf-lb-img");
+  const lbMark = E("span", "vf-confirm-mark");
   lbImg.draggable = false;
   lbMark.setAttribute("aria-hidden", "true");
   lbFrame.append(lbImg, lbMark);
@@ -48,19 +48,19 @@ export function initLightbox(ctx) {
     if (lbImg.naturalWidth && lbImg.naturalHeight)
       lbFrame.style.setProperty("--ar", String(lbImg.naturalWidth / lbImg.naturalHeight));
   };
-  const lbPrev = ibtn("vf-lb-nav vf-lb-prev", "chevL", "Previous picture"),
-    lbNext = ibtn("vf-lb-nav vf-lb-next", "chevR", "Next picture");
+  const lbPrev = ibtn("vf-lb-nav vf-lb-prev", "chevL", "Previous picture");
+  const lbNext = ibtn("vf-lb-nav vf-lb-next", "chevR", "Next picture");
   lbStage.append(lbFrame, lbPrev, lbNext);
-  const lbFoot = E("footer", "vf-lb-foot"),
-    lbInfo = E("div", "vf-lb-info");
-  const lbCount = E("span", "vf-lb-count"),
-    lbVoters = E("span", "vf-avrow vf-voters"),
-    lbPicks = E("span", "vf-lb-picks");
+  const lbFoot = E("footer", "vf-lb-foot");
+  const lbInfo = E("div", "vf-lb-info");
+  const lbCount = E("span", "vf-lb-count");
+  const lbVoters = E("span", "vf-avrow vf-voters");
+  const lbPicks = E("span", "vf-lb-picks");
   lbInfo.append(lbCount, lbVoters, lbPicks);
   const lbActs = E("div", "vf-lb-acts");
-  const lbChoose = btn("vf-btn vf-lb-choose"),
-    lbYes = btn("vf-btn vf-lb-yn", "Yes"),
-    lbNo = btn("vf-btn vf-lb-yn", "No");
+  const lbChoose = btn("vf-btn vf-lb-choose");
+  const lbYes = btn("vf-btn vf-lb-yn", "Yes");
+  const lbNo = btn("vf-btn vf-lb-yn", "No");
   const lbUndo = btn("vf-btn vf-btn-ghost vf-btn-sm vf-optundo vf-lb-undo", "Undo");
   const lbGif = btn("vf-btn vf-lb-gif");
   lbGif.hidden = true;
@@ -68,7 +68,8 @@ export function initLightbox(ctx) {
   lbActs.append(lbGif, lbChoose, lbYes, lbNo, lbUndo);
   lbFoot.append(lbInfo, lbActs, lbZoom);
   lb.append(lbHead, lbStage, lbFoot);
-  lb.setAttribute("aria-labelledby", (lbTitle.id = "vf-lb-title"));
+  lbTitle.id = "vf-lb-title";
+  lb.setAttribute("aria-labelledby", lbTitle.id);
 
   const LB = {
     kind: null,
@@ -132,17 +133,17 @@ export function initLightbox(ctx) {
     paintLb();
   }
   function paintLb() {
-    const items = lbItems(),
-      q = qById(LB.qid);
+    const items = lbItems();
+    const q = qById(LB.qid);
     if (!items.length || LB.cur !== ui.cur || (LB.kind !== "att" && !q)) return closeLb();
     LB.i = Math.min(LB.i, items.length - 1);
-    const it = items[LB.i],
-      many = items.length > 1;
-    if (lbImg._src !== (it.src || it.asset)) {
-      const src = (lbImg._src = it.src || it.asset);
+    const it = items[LB.i];
+    const many = items.length > 1;
+    const src = it.src || it.asset;
+    if (lbImg._src !== src) {
+      lbImg._src = src;
       lbGif.hidden = true;
-      if (!it.id) lbImg.src = it.src || assetUrl(it.asset);
-      else {
+      if (it.id) {
         lbImg.removeAttribute("src");
         ctx.gifStill(it.id, src).then((still) => {
           if (lbImg._src !== src) return;
@@ -151,7 +152,7 @@ export function initLightbox(ctx) {
             lbGif.hidden = false;
           } else lbImg.src = src;
         });
-      }
+      } else lbImg.src = it.src || assetUrl(it.asset);
     }
     lbImg.alt = it.alt || (it.rect ? `${it.title}, with the area in question marked` : it.title);
     lbFrame.classList.toggle("vf-lb-diagram", !!it.alt);
@@ -162,16 +163,16 @@ export function initLightbox(ctx) {
     lbPrev.hidden = lbNext.hidden = !many;
     lbCount.textContent = many ? `Picture ${LB.i + 1} of ${items.length}` : "";
     lbCount.hidden = !many;
-    const rec = q && myRec(q.id),
-      ro = !q || readOnly(q) || !!Core.lockOf(q.id);
+    const rec = q && myRec(q.id);
+    const ro = !q || readOnly(q) || !!Core.lockOf(q.id);
     lbChoose.hidden = LB.kind !== "choice";
     lbYes.hidden = lbNo.hidden = LB.kind !== "confirm";
     lbUndo.hidden = true;
-    let voters = [],
-      picks = "";
+    let voters = [];
+    let picks = "";
     if (LB.kind === "choice") {
-      const mine = rec?.pick === it.opt,
-        votes = optCard(q.id, it.opt)?.votes || [];
+      const mine = rec?.pick === it.opt;
+      const votes = optCard(q.id, it.opt)?.votes || [];
       const label = mine ? "Your choice" : rec?.pick ? "Choose this instead" : "Choose this";
       if (lbChoose._mine !== mine) {
         lbChoose._mine = mine;
@@ -201,8 +202,8 @@ export function initLightbox(ctx) {
       lbUndo.hidden = !rec?.pick || ro;
       if (!resultsWait(q)) picks = `Yes ${n("opt-yes")}, No ${n("opt-no")}`;
     }
-    const ids = st().showNames ? voters.filter(Boolean) : [],
-      vk = ids.join(",");
+    const ids = st().showNames ? voters.filter(Boolean) : [];
+    const vk = ids.join(",");
     if (LB.vKey !== vk) {
       LB.vKey = vk;
       avStack(
@@ -219,10 +220,10 @@ export function initLightbox(ctx) {
       : `Double-click to zoom.${many ? " Use ← and → for the next picture." : ""} Esc closes.`;
   }
   function lbApply() {
-    const fw = lbFrame.offsetWidth * LB.s,
-      fh = lbFrame.offsetHeight * LB.s;
-    const mx = Math.max(0, (fw - lbStage.clientWidth) / 2),
-      my = Math.max(0, (fh - lbStage.clientHeight) / 2);
+    const fw = lbFrame.offsetWidth * LB.s;
+    const fh = lbFrame.offsetHeight * LB.s;
+    const mx = Math.max(0, (fw - lbStage.clientWidth) / 2);
+    const my = Math.max(0, (fh - lbStage.clientHeight) / 2);
     LB.x = Math.min(mx, Math.max(-mx, LB.x));
     LB.y = Math.min(my, Math.max(-my, LB.y));
     lbFrame.style.transform = LB.s === 1 ? "" : `translate(${LB.x}px, ${LB.y}px) scale(${LB.s})`;
@@ -243,9 +244,9 @@ export function initLightbox(ctx) {
     return [x - r.left - r.width / 2, y - r.top - r.height / 2];
   };
   const ptrs = new Map();
-  let pinch = null,
-    drag = null,
-    lastTap = 0;
+  let pinch = null;
+  let drag = null;
+  let lastTap = 0;
   on(lbStage, "pointerdown", (e) => {
     if (e.target.closest(".vf-lb-nav") || (e.pointerType === "mouse" && e.button !== 0)) return;
     try {
@@ -278,8 +279,8 @@ export function initLightbox(ctx) {
     if (!ptrs.delete(e.pointerId)) return;
     if (ptrs.size < 2) pinch = null;
     if (!drag || ptrs.size) return;
-    const dx = e.clientX - drag.x,
-      dy = e.clientY - drag.y;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
     if (
       e.type === "pointerup" &&
       LB.s === 1 &&

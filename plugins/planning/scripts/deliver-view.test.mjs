@@ -20,7 +20,9 @@ import { deliverView } from "./build-view.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "build-view.mjs");
 const dirs = [];
-process.on("exit", () => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+process.on("exit", () => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
 const tempDir = () => {
   const dir = mkdtempSync(join(tmpdir(), "deliver-view-"));
   dirs.push(dir);

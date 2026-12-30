@@ -49,23 +49,23 @@ export function initPeopleCard(ctx) {
     const rename = btn(`${c} vf-pa-rename`, "Rename");
     rename._on = !!onRename;
     rename.onclick = () => onRename(getPid(), rename);
-    const view = btn(`${c} vf-hp-view`, "View all"),
-      lead = btn(`${c} vf-toggle vf-pa-lead`, "Leader"),
-      trust = btn(`${c} vf-toggle vf-pa-trust`, "Trusted");
-    const merge = btn(`${c} vf-pa-merge`, "Merge…"),
-      remove = btn(`${c} ${menu ? "vf-menu-danger" : "vf-btn-danger"} vf-pa-remove`, "Remove");
+    const view = btn(`${c} vf-hp-view`, "View all");
+    const lead = btn(`${c} vf-toggle vf-pa-lead`, "Leader");
+    const trust = btn(`${c} vf-toggle vf-pa-trust`, "Trusted");
+    const merge = btn(`${c} vf-pa-merge`, "Merge…");
+    const remove = btn(`${c} ${menu ? "vf-menu-danger" : "vf-btn-danger"} vf-pa-remove`, "Remove");
     const gone = () => (Core.state.removed || []).includes(getPid());
     view.onclick = () => ctx.fn.openPersonView(getPid(), view);
     lead.onclick = () => {
-      const p = getPid(),
-        was = Core.state.leaders.includes(p);
+      const p = getPid();
+      const was = Core.state.leaders.includes(p);
       Core.setLeader(p, !was)
         .then(() => flash(was ? "Leader removed." : "Leader added."))
         .catch(fail);
     };
     trust.onclick = () => {
-      const p = getPid(),
-        was = Core.state.trusted.includes(p);
+      const p = getPid();
+      const was = Core.state.trusted.includes(p);
       Core.setTrusted(p, !was)
         .then(() => flash(was ? "Trust removed." : "Trusted."))
         .catch(fail);
@@ -86,8 +86,8 @@ export function initPeopleCard(ctx) {
     remove.onclick = guarded(
       () => !gone() && removeAsk(nameOf(getPid())),
       () => {
-        const p = getPid(),
-          out = gone();
+        const p = getPid();
+        const out = gone();
         Core.removePerson(p, !out)
           .then(() =>
             flash(
@@ -102,10 +102,10 @@ export function initPeopleCard(ctx) {
     return { rename, view, lead, trust, merge, remove };
   }
   function paintPersonActs(k, pid, here) {
-    const S = Core.state,
-      name = disp(nameOf(pid)),
-      out = (S.removed || []).includes(pid),
-      known = !!S.people && pid in S.people;
+    const S = Core.state;
+    const name = disp(nameOf(pid));
+    const out = (S.removed || []).includes(pid);
+    const known = !!S.people && pid in S.people;
     k.lead.setAttribute("aria-pressed", String(S.leaders.includes(pid)));
     k.trust.setAttribute("aria-pressed", String(S.trusted.includes(pid)));
     k.lead.setAttribute("aria-label", `Leader: ${name}`);
@@ -123,8 +123,8 @@ export function initPeopleCard(ctx) {
     k.rename.setAttribute("aria-label", `Rename ${name}`);
   }
 
-  let hoverT = 0,
-    hideT = 0;
+  let hoverT = 0;
+  let hideT = 0;
   const pidEl = (t) => t?.closest?.("[data-pid]");
   function showCard(el, pinned, who = el.dataset) {
     clearTimeout(hoverT);
@@ -241,9 +241,9 @@ export function initPeopleCard(ctx) {
     return [a.done?.id, a.done?.shown, a.going?.status, st().uploads, st().showNames];
   };
   function avatarControls(pid, mine, k) {
-    const box = E("div", "vf-pavatar"),
-      { done, going } = avatarUps(pid, mine),
-      owner = Core.me.isOwner;
+    const box = E("div", "vf-pavatar");
+    const { done, going } = avatarUps(pid, mine);
+    const owner = Core.me.isOwner;
     const say = (t) => box.append(E("p", "vf-pop-note", t));
     if (!mine && done) {
       const prev = E("img", "vf-pavatar-prev");
@@ -319,16 +319,16 @@ export function initPeopleCard(ctx) {
   function fillPcard() {
     const c = ui.pcard;
     if (!c) return;
-    const S = Core.state,
-      pid = c.pid,
-      name = nameOf(pid, c.name),
-      here = S.presence.find((p) => p.cid === pid);
-    const role = roleOf(pid),
-      joined = S.people?.[pid]?.ts,
-      me = isMe(pid),
-      owner = Core.me.isOwner;
-    const q = here?.q && qById(here.q),
-      ab = owner && !me && S.aboutYou?.[pid];
+    const S = Core.state;
+    const pid = c.pid;
+    const name = nameOf(pid, c.name);
+    const here = S.presence.find((p) => p.cid === pid);
+    const role = roleOf(pid);
+    const joined = S.people?.[pid]?.ts;
+    const me = isMe(pid);
+    const owner = Core.me.isOwner;
+    const q = here?.q && qById(here.q);
+    const ab = owner && !me && S.aboutYou?.[pid];
     const sig = JSON.stringify([
       pid,
       name,
@@ -368,8 +368,8 @@ export function initPeopleCard(ctx) {
       ? document.activeElement.dataset.k
       : null;
     c.sig = sig;
-    const head = E("div", "vf-pc-head"),
-      who = E("div", "vf-pc-who");
+    const head = E("div", "vf-pc-head");
+    const who = E("div", "vf-pc-who");
     who.append(
       E("span", "vf-pc-name", youOr(pid, name)),
       E("span", `vf-role vf-role-${role.toLowerCase()}`, role),
@@ -453,15 +453,15 @@ export function initPeopleCard(ctx) {
       );
     if (me) {
       const t = ctx.themeToggle(fillPcard);
-      t.querySelectorAll("button").forEach((b, i) => k(b, "t" + i));
+      for (const [i, b] of t.querySelectorAll("button").entries()) k(b, "t" + i);
       parts.push(E("h3", "vf-pop-sub", "Theme, just for you"), t);
-      const mine = Core.colorIdOf(pid),
-        colors = E("div", "vf-pcolors");
+      const mine = Core.colorIdOf(pid);
+      const colors = E("div", "vf-pcolors");
       colors.setAttribute("role", "group");
       colors.setAttribute("aria-label", "Your color");
       Core.COLORS.forEach((id, i) => {
-        const nm = COLOR_NAMES[i],
-          b = k(btn("vf-pcolor"), "pc" + id);
+        const nm = COLOR_NAMES[i];
+        const b = k(btn("vf-pcolor"), "pc" + id);
         b.style.setProperty("--av", `var(--pc-${id})`);
         b.title = nm;
         b.setAttribute("aria-label", nm);
@@ -474,8 +474,8 @@ export function initPeopleCard(ctx) {
       });
       parts.push(E("h3", "vf-pop-sub", "Your color"), colors);
       parts.push(E("h3", "vf-pop-sub", "Your picture"), avatarControls(pid, true, k));
-      const prefVal = claudePref(),
-        sessWant = st().hideClaude ? "answerFirst" : "always";
+      const prefVal = claudePref();
+      const sessWant = st().hideClaude ? "answerFirst" : "always";
       const eff = prefVal === "session" ? sessWant : prefVal;
       const cseg = E("div", "vf-seg vf-seg-sm");
       cseg.setAttribute("role", "group");
@@ -494,8 +494,8 @@ export function initPeopleCard(ctx) {
         cseg.append(b);
       }
       parts.push(E("h3", "vf-pop-sub", "Claude's take"), cseg);
-      const advOn = !!prefs().autoAdvance,
-        adv = k(swRow("Go to the next question after I answer"), "adv");
+      const advOn = !!prefs().autoAdvance;
+      const adv = k(swRow("Go to the next question after I answer"), "adv");
       adv.classList.add("vf-advsw");
       adv.setAttribute("aria-checked", String(advOn));
       adv.onclick = () => {
@@ -525,8 +525,8 @@ export function initPeopleCard(ctx) {
         parts.push(sw("read", "vf-readsw", isOn, "Read questions aloud", { readAloud: !isOn }));
       }
       if (SR) {
-        const isOn = !!prefs().dictate,
-          d = sw("dict", "vf-dictsw", isOn, "Dictate answers and comments", { dictate: !isOn });
+        const isOn = !!prefs().dictate;
+        const d = sw("dict", "vf-dictsw", isOn, "Dictate answers and comments", { dictate: !isOn });
         parts.push(d);
         if (isOn && !SPEECH.local) {
           const note = E(
@@ -541,8 +541,8 @@ export function initPeopleCard(ctx) {
       }
       parts.push(again);
       if (c.pinned && !owner) {
-        const a = S.myAbout || {},
-          aseg = E("div", "vf-seg vf-seg-sm vf-about");
+        const a = S.myAbout || {};
+        const aseg = E("div", "vf-seg vf-seg-sm vf-about");
         aseg.setAttribute("role", "group");
         aseg.setAttribute("aria-label", "How comfortable are you with tech?");
         const note = k(E("input", "vf-input vf-about-note"), "an");
@@ -616,9 +616,9 @@ export function initPeopleCard(ctx) {
             back: "rename",
             send: (v) => Core.rename(v),
             said: (got, v) =>
-              got !== v
-                ? `Someone already uses that name, so you are ${got}.`
-                : `You are now ${got}.`,
+              got === v
+                ? `You are now ${got}.`
+                : `Someone already uses that name, so you are ${got}.`,
           }),
         );
       } else if (c.pinned) {
@@ -634,17 +634,17 @@ export function initPeopleCard(ctx) {
     if (owner && c.pinned && !me && avatarUps(pid, false).done)
       parts.push(E("h3", "vf-pop-sub", "Their picture"), avatarControls(pid, false, k));
     if (owner && c.pinned && !me && role !== "Host" && S.people) {
-      const acts = E("div", "vf-pc-acts"),
-        pa = personActs(
-          () => pid,
-          true,
-          (p) => {
-            ui.renameFor = p;
-            ui.renameDraft = null;
-            fillPcard();
-            focusField("rnp");
-          },
-        );
+      const acts = E("div", "vf-pc-acts");
+      const pa = personActs(
+        () => pid,
+        true,
+        (p) => {
+          ui.renameFor = p;
+          ui.renameDraft = null;
+          fillPcard();
+          focusField("rnp");
+        },
+      );
       for (const [kk, b] of Object.entries(pa)) k(b, "pa-" + kk);
       paintPersonActs(pa, pid, "card");
       acts.append(pa.rename, pa.view, pa.lead, pa.trust, pa.merge, pa.remove);
@@ -661,20 +661,20 @@ export function initPeopleCard(ctx) {
             back: "pa-rename",
             send: (v) => Core.renamePerson(pid, v),
             said: (got, v) =>
-              got !== v
-                ? `Someone already uses that name, so they are ${got}.`
-                : `Renamed to ${got}.`,
+              got === v
+                ? `Renamed to ${got}.`
+                : `Someone already uses that name, so they are ${got}.`,
           }),
         );
       }
       if (ui.mergeFrom === pid) {
         const box = E("div", "vf-merge");
         if (ui.mergeTo) {
-          const toMe = isMe(ui.mergeTo),
-            toName = toMe ? "me (owner)" : disp(nameOf(ui.mergeTo)),
-            toWhom = toMe ? "you" : toName;
-          const row = E("div", "vf-crow"),
-            cancel = k(btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel"), "mc");
+          const toMe = isMe(ui.mergeTo);
+          const toName = toMe ? "me (owner)" : disp(nameOf(ui.mergeTo));
+          const toWhom = toMe ? "you" : toName;
+          const row = E("div", "vf-crow");
+          const cancel = k(btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel"), "mc");
           const go = k(btn("vf-btn vf-btn-primary vf-btn-sm", `Merge into ${toName}`), "mg");
           const moves = `${disp(name)}'s answers, votes, chat and suggestions move to ${toWhom}, and ${disp(name)} goes away. This cannot be undone.`;
           cancel.onclick = () => {

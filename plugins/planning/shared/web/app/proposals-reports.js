@@ -46,8 +46,8 @@ export function initProposalsReports(ctx) {
 
   function proposalActs(getI) {
     const question = btn("vf-btn vf-btn-primary vf-btn-sm vf-prop-q", "Make it a question");
-    const park = btn("vf-btn vf-btn-ghost vf-btn-sm vf-prop-park", "Park"),
-      later = btn("vf-btn vf-btn-ghost vf-btn-sm vf-prop-later", "Later");
+    const park = btn("vf-btn vf-btn-ghost vf-btn-sm vf-prop-park", "Park");
+    const later = btn("vf-btn vf-btn-ghost vf-btn-sm vf-prop-later", "Later");
     const restore = lbtn(
       "vf-btn vf-btn-ghost vf-btn-sm vf-prop-restore",
       "restore",
@@ -112,21 +112,21 @@ export function initProposalsReports(ctx) {
   const propSeg = E("div", "vf-seg vf-seg-sm");
   propSeg.setAttribute("role", "group");
   propSeg.setAttribute("aria-label", "Show");
-  const propNewBtn = btn("vf-seg-btn"),
-    propNotBtn = btn("vf-seg-btn"),
-    propParkBtn = btn("vf-seg-btn");
+  const propNewBtn = btn("vf-seg-btn");
+  const propNotBtn = btn("vf-seg-btn");
+  const propParkBtn = btn("vf-seg-btn");
   propSeg.append(propNewBtn, propNotBtn, propParkBtn);
   PP.tools.append(propSeg);
   const propMore = showMore("proposals", 20);
   PP.list.after(propMore.foot);
   const nextRoom = () => {
-    const n = Core.state.rounds.length + 1,
-      cap = Math.min(MAX_ROUND, Core.state.settings.roundCap || MAX_ROUND);
+    const n = Core.state.rounds.length + 1;
+    const cap = Math.min(MAX_ROUND, Core.state.settings.roundCap || MAX_ROUND);
     return Math.max(0, cap - Core.state.questions.filter((q) => q.round === n).length);
   };
-  const propAllRow = E("div", "vf-pp-actions"),
-    propAll = btn("vf-btn vf-btn-primary vf-btn-sm vf-prop-all"),
-    propAllWhy = E("p", "vf-pop-note vf-prop-all-why");
+  const propAllRow = E("div", "vf-pp-actions");
+  const propAll = btn("vf-btn vf-btn-primary vf-btn-sm vf-prop-all");
+  const propAllWhy = E("p", "vf-pop-note vf-prop-all-why");
   propAllRow.append(propAll, propAllWhy);
   PP.note.after(propAllRow);
   let propAllIds = [];
@@ -222,14 +222,14 @@ export function initProposalsReports(ctx) {
   repTa.required = true;
   const repLabel = E("label", "vf-asklabel", "What went wrong?");
   repLabel.htmlFor = repTa.id;
-  const repK = Kit.composer(repTa, { send: () => reportPop.requestSubmit() }),
-    repCount = repK.count;
+  const repK = Kit.composer(repTa, { send: () => reportPop.requestSubmit() });
+  const repCount = repK.count;
   const repSent = E("ul", "vf-rep-sent");
   repSent.setAttribute("aria-label", "Sent with this report");
   const repErr = E("p", "vf-rep-err");
   repErr.setAttribute("role", "alert");
-  const repRow = E("div", "vf-crow"),
-    repCancel = btn("vf-btn vf-btn-ghost", "Cancel");
+  const repRow = E("div", "vf-crow");
+  const repCancel = btn("vf-btn vf-btn-ghost", "Cancel");
   const repSend = E("button", "vf-btn vf-btn-primary", "Send report");
   repSend.type = "submit";
   repRow.append(repCount, repK.hint, repCancel, repSend);
@@ -291,10 +291,10 @@ export function initProposalsReports(ctx) {
       const all = sl.shots.map((x) => ({ src: x.url, title: "" }));
       chips.replaceChildren(
         ...sl.shots.map((x, i) => {
-          const li = E("li", "vf-ref"),
-            v = btn("vf-ref-img vf-uppic"),
-            thumb = E("span", "vf-ref-thumb"),
-            img = E("img");
+          const li = E("li", "vf-ref");
+          const v = btn("vf-ref-img vf-uppic");
+          const thumb = E("span", "vf-ref-thumb");
+          const img = E("img");
           const cap = `Screenshot${sl.shots.length > 1 ? ` ${i + 1}` : ""}, ${x.w} × ${x.h}`;
           all[i].title = cap;
           li.dataset.kind = "image";
@@ -329,7 +329,7 @@ export function initProposalsReports(ctx) {
     let line = Promise.resolve();
     const take = (files) => {
       const gen = sl.gen;
-      return (line = line.then(async () => {
+      line = line.then(async () => {
         if (gen !== sl.gen) return;
         const moved = document.activeElement === b;
         let err = "";
@@ -356,7 +356,8 @@ export function initProposalsReports(ctx) {
         paint();
         changed(err);
         if (moved && b.hidden) chips.querySelector(".vf-ref:last-child .vf-ref-img")?.focus();
-      }));
+      });
+      return line;
     };
     b.onclick = () => input.click();
     on(input, "change", () => {
@@ -446,15 +447,15 @@ export function initProposalsReports(ctx) {
 
   function makeMyRep() {
     const li = E("li", "vf-pitem vf-myrep");
-    const head = E("div", "vf-rhead2"),
-      status = E("span", "vf-chip vf-myrep-status"),
-      when = E("span", "vf-meta");
+    const head = E("div", "vf-rhead2");
+    const status = E("span", "vf-chip vf-myrep-status");
+    const when = E("span", "vf-meta");
     head.append(status, E("span", "vf-spacer"), when);
-    const text = E("p", "vf-myrep-text"),
-      adds = E("ul", "vf-myrep-adds");
+    const text = E("p", "vf-myrep-text");
+    const adds = E("ul", "vf-myrep-adds");
     adds.setAttribute("role", "list");
-    const form = E("form", "vf-myrep-add"),
-      ta = E("textarea", "vf-ta");
+    const form = E("form", "vf-myrep-add");
+    const ta = E("textarea", "vf-ta");
     ta.rows = 2;
     ta.maxLength = 2000;
     ta.setAttribute("aria-label", "Add a line to this report");
@@ -522,9 +523,9 @@ export function initProposalsReports(ctx) {
   function renderProposals(S, { me, mod, owner, cur, preparing, nextN }) {
     const { propRow, myProp, proposeBtn, railFoot } = ctx.dom;
     const withStatus = (s) => S.ideas.filter((i) => i.status === s).sort((a, b) => b.ts - a.ts);
-    const props = withStatus("new"),
-      notPlaced = withStatus("notplaced"),
-      parked = withStatus("parked");
+    const props = withStatus("new");
+    const notPlaced = withStatus("notplaced");
+    const parked = withStatus("parked");
     propRow.hidden = !mod;
     propRow._count.textContent = String(props.length);
     propRow.classList.toggle("vf-has", props.length > 0);
@@ -548,21 +549,21 @@ export function initProposalsReports(ctx) {
         : ui.propFilter === "notplaced"
           ? "Claude did not place these and said why. Restore one to send it again."
           : "Parked proposals stay out of the round. Restore one to put it back in New.";
-    const shown = !mod
-      ? []
-      : ui.propFilter === "new"
+    const shown = mod
+      ? ui.propFilter === "new"
         ? props
         : ui.propFilter === "notplaced"
           ? notPlaced
-          : parked;
+          : parked
+      : [];
     sync(
       PP.list,
       propMore.page(shown, PP.list, "proposals:" + ui.propFilter),
       (i) => i.id,
       () => {
         const li = E("li", "vf-pitem");
-        const t = clampBox(),
-          from = E("div", "vf-pfrom");
+        const t = clampBox();
+        const from = E("div", "vf-pfrom");
         const acts = E("div", "vf-acts");
         const pa = proposalActs(() => li._i);
         const why = E("p", "vf-why");

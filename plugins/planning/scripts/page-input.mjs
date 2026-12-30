@@ -110,7 +110,8 @@ function main(argv) {
     return 2;
   }
   try {
-    console.log(JSON.stringify(parsePageInput(readFileSync(file ?? 0, "utf8"), kind)));
+    const input = parsePageInput(readFileSync(file ?? 0, "utf8"), kind);
+    process.stdout.write(`${JSON.stringify(input)}\n`);
     return 0;
   } catch (err) {
     console.error(`page-input: ${err instanceof PageInputError ? "rejected: " : ""}${err.message}`);

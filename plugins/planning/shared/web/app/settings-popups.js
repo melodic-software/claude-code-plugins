@@ -165,8 +165,8 @@ export function initSettingsPopups(ctx) {
   const introPop = dialogEl("vf-pop vf-intropop", { labelledby: "vf-intropop-h" });
   const ipH = E("h2", "vf-pop-title", "Why you're here");
   ipH.id = "vf-intropop-h";
-  const ipText = E("p", "vf-intropop-t"),
-    ipGoal = E("p", "vf-pop-note vf-intropop-goal");
+  const ipText = E("p", "vf-intropop-t");
+  const ipGoal = E("p", "vf-pop-note vf-intropop-goal");
   const ipEdit = btn("vf-btn vf-btn-ghost vf-btn-sm", "Edit in Host view");
   introPop.append(ipH, ipText, ipGoal, ipEdit);
   const introBtn = ibtn("vf-tbtn vf-icon-btn vf-introbtn", "doc", "Why you're here");
@@ -250,8 +250,8 @@ export function initSettingsPopups(ctx) {
         (h) => {
           hpBody.replaceChildren(
             ...(h.sections || []).map((x) => {
-              const sec = E("section", "vf-health-sec"),
-                ul = E("ul", "vf-health-list");
+              const sec = E("section", "vf-health-sec");
+              const ul = E("ul", "vf-health-list");
               for (const line of x.lines) ul.append(E("li", null, line));
               if (x.title) sec.append(E("h3", "vf-pop-sub", x.title.replace(/:$/, "")));
               sec.append(ul);
@@ -288,13 +288,13 @@ export function initSettingsPopups(ctx) {
   epTa.maxLength = 2000;
   epTa.rows = 4;
   epTa.setAttribute("aria-label", "Answer text");
-  const epRow = E("div", "vf-crow"),
-    epCancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel"),
-    epSave = btn("vf-btn vf-btn-primary vf-btn-sm", "Save edit");
+  const epRow = E("div", "vf-crow");
+  const epCancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel");
+  const epSave = btn("vf-btn vf-btn-primary vf-btn-sm", "Save edit");
   const epK = Kit.composer(epTa, { send: () => epSave.click(), mentions: true, verb: "save" });
   epRow.append(epK.count, epK.hint, epCancel, epSave);
-  const epHistH = E("h3", "vf-pop-sub", "Earlier versions"),
-    epHist = E("ol", "vf-history");
+  const epHistH = E("h3", "vf-pop-sub", "Earlier versions");
+  const epHist = E("ol", "vf-history");
   epHist.setAttribute("aria-label", "Earlier versions");
   editPop.append(epH, epNote, epTa, epRow, epHistH, epHist);
   function fillHistory(ol, history) {
@@ -329,8 +329,8 @@ export function initSettingsPopups(ctx) {
   }
   epCancel.onclick = () => ctx.fn.closePop();
   epSave.onclick = () => {
-    const e = ui.editing,
-      text = epTa.value.trim();
+    const e = ui.editing;
+    const text = epTa.value.trim();
     if (!e) return;
     if (!text) {
       epTa.focus();
@@ -363,8 +363,8 @@ export function initSettingsPopups(ctx) {
   const devField = E("input", "vf-input vf-share-url");
   devField.readOnly = true;
   devField.setAttribute("aria-label", "Your personal link");
-  const devRow = E("div", "vf-crow"),
-    devCopy = btn("vf-btn vf-btn-primary", "Copy link");
+  const devRow = E("div", "vf-crow");
+  const devCopy = btn("vf-btn vf-btn-primary", "Copy link");
   devRow.append(E("span", "vf-spacer"), devCopy);
   const devWarn = E("p", "vf-devwarn");
   devicePop.append(
@@ -383,12 +383,12 @@ export function initSettingsPopups(ctx) {
   const pairPop = dialogEl("vf-pop vf-devicepop vf-pairpop", {
     label: "Sign in on another device",
   });
-  const pairNote = E("p", "vf-pop-note"),
-    pairQr = E("div", "vf-qr"),
-    pairCode = E("p", "vf-pair-code"),
-    pairWhen = E("p", "vf-pop-note");
-  const pairRow = E("div", "vf-crow"),
-    pairNew = btn("vf-btn vf-btn-ghost vf-btn-sm", "New code");
+  const pairNote = E("p", "vf-pop-note");
+  const pairQr = E("div", "vf-qr");
+  const pairCode = E("p", "vf-pair-code");
+  const pairWhen = E("p", "vf-pop-note");
+  const pairRow = E("div", "vf-crow");
+  const pairNew = btn("vf-btn vf-btn-ghost vf-btn-sm", "New code");
   pairRow.append(E("span", "vf-spacer"), pairNew);
   const pairList = E("ul", "vf-pairlist");
   pairList.setAttribute("aria-label", "Signed-in devices");
@@ -462,16 +462,16 @@ export function initSettingsPopups(ctx) {
   }
   pairNew.onclick = newPairCode;
   function fillPairList() {
-    const mine = Core.ownerDevice(),
-      devs = Core.state.ownerDevices || [],
-      sig = JSON.stringify(devs);
+    const mine = Core.ownerDevice();
+    const devs = Core.state.ownerDevices || [];
+    const sig = JSON.stringify(devs);
     if (pairList.dataset.sig === sig) return;
     pairList.dataset.sig = sig;
     pairList.replaceChildren(
       ...devs.map((d) => {
         const name = `${d.device ? d.device[0].toUpperCase() + d.device.slice(1) : "Device"}${d.browser ? ` (${d.browser})` : ""}${d.id === mine ? ", this one" : ""}`;
-        const li = E("li", "vf-pair-dev"),
-          out = btn("vf-btn vf-btn-ghost vf-btn-sm", "Sign out");
+        const li = E("li", "vf-pair-dev");
+        const out = btn("vf-btn vf-btn-ghost vf-btn-sm", "Sign out");
         out.setAttribute("aria-label", `Sign out ${name}`);
         out.onclick = () => {
           out.disabled = true;
@@ -539,8 +539,8 @@ export function initSettingsPopups(ctx) {
         body: `Guests can no longer answer, vote, chat or post; they see the final tree. You can reopen it later.${laterTail()}`,
       },
     () => {
-      const ending = !Core.state.ended,
-        tail = laterTail();
+      const ending = !Core.state.ended;
+      const tail = laterTail();
       Core.endSession(ending)
         .then(() => {
           ctx.fn.closePop();
@@ -587,8 +587,8 @@ export function initSettingsPopups(ctx) {
       gone,
       (p) => p,
       () => {
-        const li = E("li", "vf-removed-item"),
-          pa = ctx.fn.personActs(() => li._p);
+        const li = E("li", "vf-removed-item");
+        const pa = ctx.fn.personActs(() => li._p);
         li.append(E("span", "vf-removed-name"), pa.view, pa.remove);
         li._k = pa;
         return li;

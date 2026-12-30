@@ -69,9 +69,9 @@ export function initFormats(ctx) {
   const cfRow = E("div", "vf-confirm-row");
   cfRow.setAttribute("role", "group");
   cfRow.setAttribute("aria-label", "Your answer");
-  const yesBtn = btn("vf-pickbtn"),
-    noBtn = btn("vf-pickbtn"),
-    elseBtn = btn("vf-pickbtn");
+  const yesBtn = btn("vf-pickbtn");
+  const noBtn = btn("vf-pickbtn");
+  const elseBtn = btn("vf-pickbtn");
   for (const [b, label] of [
     [yesBtn, "Yes"],
     [noBtn, "No"],
@@ -88,9 +88,9 @@ export function initFormats(ctx) {
   const scaleRow = E("div", "vf-scale-row");
   scaleRow.setAttribute("role", "radiogroup");
   const scaleEnds = E("div", "vf-scale-ends");
-  const scaleMin = E("span", "vf-scale-end"),
-    scaleMid = E("span", "vf-scale-end vf-scale-mid"),
-    scaleMax = E("span", "vf-scale-end vf-scale-max");
+  const scaleMin = E("span", "vf-scale-end");
+  const scaleMid = E("span", "vf-scale-end vf-scale-mid");
+  const scaleMax = E("span", "vf-scale-end vf-scale-max");
   scaleEnds.append(scaleMin, scaleMid, scaleMax);
   scaleBox.append(scaleRow, scaleEnds);
   const rankList = E("ol", "vf-rank");
@@ -115,33 +115,33 @@ export function initFormats(ctx) {
   otherRow.append(otherK.count, otherK.hint, otherCancel, otherSave);
   otherBox.append(otherLbl, otherTa, otherRow);
   const fmtActs = E("div", "vf-fmtacts");
-  const fmtSave = btn("vf-btn vf-btn-primary vf-btn-sm vf-fmt-save"),
-    fmtClear = btn("vf-btn vf-btn-ghost vf-btn-sm vf-fmt-clear");
+  const fmtSave = btn("vf-btn vf-btn-primary vf-btn-sm vf-fmt-save");
+  const fmtClear = btn("vf-btn vf-btn-ghost vf-btn-sm vf-fmt-clear");
   const fmtOwn = btn("vf-btn vf-btn-ghost vf-btn-sm vf-fmt-own", "Write your own");
   fmtActs.append(fmtClear, fmtOwn, E("span", "vf-spacer"), fmtSave);
   const fmtRes = E("section", "vf-fmtres");
   fmtRes.setAttribute("aria-label", "Results");
-  const fmtResHead = E("h3", "vf-fmtres-h"),
-    fmtResSum = E("p", "vf-fmtres-sum"),
-    fmtResList = E("ol", "vf-fmtres-list");
+  const fmtResHead = E("h3", "vf-fmtres-h");
+  const fmtResSum = E("p", "vf-fmtres-sum");
+  const fmtResList = E("ol", "vf-fmtres-list");
   fmtRes.append(fmtResHead, fmtResSum, fmtResList);
   const protoBox = E("section", "vf-proto");
   protoBox.setAttribute("aria-label", "Prototype");
-  const protoTile = E("a", "vf-proto-tile"),
-    protoInfo = E("div", "vf-proto-info");
+  const protoTile = E("a", "vf-proto-tile");
+  const protoInfo = E("div", "vf-proto-info");
   protoTile.target = "_blank";
   protoTile.rel = "noopener noreferrer";
   protoTile.tabIndex = -1;
   protoTile.setAttribute("aria-hidden", "true");
-  const protoMeta = E("p", "vf-proto-meta"),
-    protoOpen = E("a", "vf-btn vf-btn-primary vf-btn-sm vf-proto-open", "Open prototype");
+  const protoMeta = E("p", "vf-proto-meta");
+  const protoOpen = E("a", "vf-btn vf-btn-primary vf-btn-sm vf-proto-open", "Open prototype");
   protoOpen.target = "_blank";
   protoOpen.rel = "noopener noreferrer";
   const protoVers = E("div", "vf-proto-versions");
   protoVers.hidden = true;
-  const protoGo = E("div", "vf-proto-go"),
-    protoLook = E("p", "vf-proto-look"),
-    protoLookText = E("span");
+  const protoGo = E("div", "vf-proto-go");
+  const protoLook = E("p", "vf-proto-look");
+  const protoLookText = E("span");
   protoLook.append(E("span", "vf-proto-look-h", "Where to look: "), protoLookText);
   protoGo.append(protoOpen, protoLook);
   protoInfo.append(protoMeta, protoVers, protoGo);
@@ -162,8 +162,8 @@ export function initFormats(ctx) {
   );
 
   const pickOpt = (optId, qid = ui.cur) => {
-    const rec = myRec(qid),
-      q = qById(qid);
+    const rec = myRec(qid);
+    const q = qById(qid);
     if (!q || readOnly(q) || Core.lockOf(qid) || rec?.pick === optId) return;
     const opt = optionsOf(q).find((x) => x.id === optId);
     if (opt?.other) return ctx.fn.openOther(qid);
@@ -180,8 +180,8 @@ export function initFormats(ctx) {
   };
   const clearPick = (qid = ui.cur) => {
     ctx.fn.stopAdvance();
-    const rec = myRec(qid),
-      q = qById(qid);
+    const rec = myRec(qid);
+    const q = qById(qid);
     if (!q || !rec?.pick || readOnly(q) || Core.lockOf(qid)) return;
     Core.pick(qid, "", ctx.fn.keptComment(q, rec))
       .then(() => announce("Your choice is cleared."))
@@ -204,11 +204,11 @@ export function initFormats(ctx) {
   function renderProtoTile(q) {
     protoBox.hidden = q.formatKind !== "prototype";
     if (protoBox.hidden) return;
-    const vs = q.variants || [],
-      views = vs.map((v) => Core.viewsOf(v)),
-      pic = views.map((w) => w.shots[0]).find(Boolean) || "";
-    const off = !views.some((w) => w.shots.length || w.snapshot || w.live),
-      hidden = Core.me.isOwner ? vs.filter((v) => Core.viewsOff(v).length) : [];
+    const vs = q.variants || [];
+    const views = vs.map((v) => Core.viewsOf(v));
+    const pic = views.map((w) => w.shots[0]).find(Boolean) || "";
+    const off = !views.some((w) => w.shots.length || w.snapshot || w.live);
+    const hidden = Core.me.isOwner ? vs.filter((v) => Core.viewsOff(v).length) : [];
     protoTile.hidden = protoGo.hidden = off;
     protoLook.hidden = !q.lookAt;
     protoLookText.textContent = q.lookAt || "";
@@ -248,25 +248,25 @@ export function initFormats(ctx) {
     renderProtoVersions(q, vs);
   }
   function renderProtoVersions(q, vs) {
-    const lines = vs.map((v) => Core.versionsOf(q.id, v.id)).filter((l) => l.length > 1),
-      key = JSON.stringify(lines);
+    const lines = vs.map((v) => Core.versionsOf(q.id, v.id)).filter((l) => l.length > 1);
+    const key = JSON.stringify(lines);
     if (protoVers._key === key) return;
     protoVers._key = key;
     protoVers.hidden = !lines.length;
     protoVers.replaceChildren(
       ...lines.map((line) => {
-        const here = line.find((x) => x.qid === q.id),
-          cur = line.at(-1),
-          other = here.current ? line.at(-2) : here;
+        const here = line.find((x) => x.qid === q.id);
+        const cur = line.at(-1);
+        const other = here.current ? line.at(-2) : here;
         const ol = E("ol", "vf-proto-line");
         ol.setAttribute("aria-label", `Versions of ${here.label}`);
         ol.append(
           ...line.map((x) => {
-            const li = E("li"),
-              a = newTab(
-                E("a", "vf-proto-ver", `v${x.n} · ${x.qid} · ${x.label}`),
-                Core.pageLink(`/proto/${x.qid}`, { v: x.variant }),
-              );
+            const li = E("li");
+            const a = newTab(
+              E("a", "vf-proto-ver", `v${x.n} · ${x.qid} · ${x.label}`),
+              Core.pageLink(`/proto/${x.qid}`, { v: x.variant }),
+            );
             a.setAttribute(
               "aria-label",
               `Open version ${x.n} of ${line.length}, ${x.label}, on ${x.qid}${x.current ? ", the current version" : ""}, in a new tab`,
@@ -307,12 +307,12 @@ export function initFormats(ctx) {
     const show = isChoice(q);
     fmtBox.hidden = !show;
     if (!show) return;
-    const fmt = q.format,
-      rec = myRec(q.id),
-      lk = Core.lockOf(q.id),
-      ro = readOnly(q) || !!lk;
-    const hideResults = resultsWait(q),
-      lead = hideResults ? "" : leadOf(q.id);
+    const fmt = q.format;
+    const rec = myRec(q.id);
+    const lk = Core.lockOf(q.id);
+    const ro = readOnly(q) || !!lk;
+    const hideResults = resultsWait(q);
+    const lead = hideResults ? "" : leadOf(q.id);
     const byId = hideResults ? {} : cardsById(q.id);
     const owns = hideResults ? [] : peopleAnswers(q.id).filter((a) => a.other);
     fmtBox.dataset.fmt = fmt;
@@ -335,8 +335,8 @@ export function initFormats(ctx) {
         (o) => o.id,
         () => {
           const li = E("li", "vf-opt");
-          const view = btn("vf-imgbtn vf-optview"),
-            media = E("span", "vf-optmedia");
+          const view = btn("vf-imgbtn vf-optview");
+          const media = E("span", "vf-optmedia");
           const img = E("img", "vf-optimg");
           img.alt = "";
           img.loading = "lazy";
@@ -352,15 +352,15 @@ export function initFormats(ctx) {
                 .findIndex((x) => x.id === li._o.id),
               view,
             );
-          const lab = E("span", "vf-optlabel"),
-            foot = E("span", "vf-optfoot");
-          const tag = E("span", "vf-tag"),
-            voters = E("span", "vf-avrow vf-voters"),
-            n = E("span", "vf-optn");
+          const lab = E("span", "vf-optlabel");
+          const foot = E("span", "vf-optfoot");
+          const tag = E("span", "vf-tag");
+          const voters = E("span", "vf-avrow vf-voters");
+          const n = E("span", "vf-optn");
           foot.append(voters, n, E("span", "vf-spacer"), tag);
           const acts = E("div", "vf-optacts");
-          const choose = btn("vf-btn vf-optchoose"),
-            undo = btn("vf-btn vf-btn-ghost vf-btn-sm vf-optundo", "Undo");
+          const choose = btn("vf-btn vf-optchoose");
+          const undo = btn("vf-btn vf-btn-ghost vf-btn-sm vf-optundo", "Undo");
           choose.onclick = () => (li._o.other ? ctx.fn.openOther(ui.cur) : pickOpt(li._o.id));
           lab.onclick = () => {
             if (!choose.disabled && choose.getAttribute("aria-pressed") !== "true") choose.click();
@@ -393,10 +393,10 @@ export function initFormats(ctx) {
           return li;
         },
         (li, o) => {
-          const k = li._k,
-            a = byId[o.id],
-            votes = a?.votes || [],
-            mine = rec?.pick === o.id;
+          const k = li._k;
+          const a = byId[o.id];
+          const votes = a?.votes || [];
+          const mine = rec?.pick === o.id;
           li._o = o;
           k.view.hidden = !o.image;
           if (o.image && k.img._src !== o.image) {
@@ -435,10 +435,11 @@ export function initFormats(ctx) {
               : rec?.pick
                 ? "Choose this instead"
                 : "Choose this";
-          if (k.mine !== mine) {
+          if (k.mine === mine) k.choose.lastChild.textContent = label;
+          else {
             k.mine = mine;
             k.choose.replaceChildren(radioDot(), E("span", null, label));
-          } else k.choose.lastChild.textContent = label;
+          }
           k.choose.setAttribute("aria-pressed", String(mine));
           k.choose.setAttribute(
             "aria-label",
@@ -499,8 +500,8 @@ export function initFormats(ctx) {
       confirmImgBox.style.setProperty("--my", String((r.y + r.h / 2) / 100));
       confirmImg.alt = `Screenshot with the area in question marked: ${q.text}`;
       confirmView.setAttribute("aria-label", "View the screenshot larger");
-      const n = (id) => byId[id]?.votes?.length || 0,
-        els = elseCount(q.id);
+      const n = (id) => byId[id]?.votes?.length || 0;
+      const els = elseCount(q.id);
       const somethingElse = !!rec && !rec.pick && !!answerLine(rec);
       for (const [b, id, cnt] of [
         [yesBtn, "opt-yes", n("opt-yes")],
@@ -531,7 +532,9 @@ export function initFormats(ctx) {
     if (!show) return;
     const people = peopleAnswers(q.id).filter((a) => !a.claude);
     const count = (id) => (optCard(q.id, id)?.votes || []).length;
-    let rows, total, sum;
+    let rows;
+    let total;
+    let sum;
     if (q.format === "multi") {
       total = people.filter((a) => a.picks?.length).length;
       rows = realOptions(q).map((o) => {
@@ -542,17 +545,17 @@ export function initFormats(ctx) {
       sum = `${total} ${total === 1 ? "person" : "people"} picked.`;
     } else if (q.format === "scale") {
       const vals = people
-          .filter((a) => a.value != null)
-          .map((a) => a.value)
-          .sort((a, b) => a - b),
-        m = vals.length;
-      const mean = m ? vals.reduce((s, x) => s + x, 0) / m : null,
-        median = m ? (m % 2 ? vals[(m - 1) / 2] : (vals[m / 2 - 1] + vals[m / 2]) / 2) : null;
+        .filter((a) => a.value != null)
+        .map((a) => a.value)
+        .sort((a, b) => a - b);
+      const m = vals.length;
+      const mean = m ? vals.reduce((s, x) => s + x, 0) / m : null;
+      const median = m ? (m % 2 ? vals[(m - 1) / 2] : (vals[m / 2 - 1] + vals[m / 2]) / 2) : null;
       total = m;
       const end = (n) => (n === q.min ? q.labels?.min : n === q.max ? q.labels?.max : "");
       rows = optionsOf(q).map((o) => {
-        const n = count(o.id),
-          e = end(+o.id);
+        const n = count(o.id);
+        const e = end(+o.id);
         return {
           id: o.id,
           label: e ? `${o.id}, ${e}` : o.id,
@@ -585,8 +588,8 @@ export function initFormats(ctx) {
       rows,
       (r) => r.id,
       () => {
-        const li = E("li", "vf-fmtres-row"),
-          bar = E("span", "vf-fmtres-bar");
+        const li = E("li", "vf-fmtres-row");
+        const bar = E("span", "vf-fmtres-bar");
         bar.setAttribute("aria-hidden", "true");
         bar.append(E("span"));
         li.append(E("span", "vf-fmtres-l"), E("span", "vf-fmtres-n"), bar);
@@ -605,8 +608,8 @@ export function initFormats(ctx) {
     holder.hidden = !isChoice(q);
     if (!isChoice(q)) return;
     const wait = resultsWait(q);
-    const byId = wait ? {} : cardsById(q.id),
-      lk = Core.lockOf(q.id);
+    const byId = wait ? {} : cardsById(q.id);
+    const lk = Core.lockOf(q.id);
     const rows =
       q.format === "confirm"
         ? [
@@ -637,9 +640,9 @@ export function initFormats(ctx) {
     holder._sig = sig;
     holder.replaceChildren();
     if (q.format === "confirm") {
-      const box = E("div", "vf-confirm-box vf-confirm-box-sm"),
-        img = E("img", "vf-confirm-img"),
-        mark = E("span", "vf-confirm-mark");
+      const box = E("div", "vf-confirm-box vf-confirm-box-sm");
+      const img = E("img", "vf-confirm-img");
+      const mark = E("span", "vf-confirm-mark");
       img.src = assetUrl(q.image);
       img.alt = "Screenshot with the area in question marked";
       mark.setAttribute("aria-hidden", "true");
@@ -657,8 +660,8 @@ export function initFormats(ctx) {
     for (const o of rows) {
       const li = E("li", "vf-colopt" + (lk?.answerCid === o.id && o.id ? " vf-colopt-locked" : ""));
       if (o.image) {
-        const b = btn("vf-imgbtn vf-colopt-view"),
-          im = E("img", "vf-colopt-img");
+        const b = btn("vf-imgbtn vf-colopt-view");
+        const im = E("img", "vf-colopt-img");
         im.src = assetUrl(o.image);
         im.alt = "";
         b.append(im);

@@ -24,16 +24,16 @@ export function initTreeView(ctx) {
 
   function reviewText(q) {
     const r = q.needsReview;
-    return !r
-      ? ""
-      : `Needs review: ${r.because} ${r.why === "possibly-reopened" ? "may be reopened" : "changed"}`;
+    return r
+      ? `Needs review: ${r.because} ${r.why === "possibly-reopened" ? "may be reopened" : "changed"}`
+      : "";
   }
 
   function renderTree(S, mod, cur) {
     const parked = mod ? S.ideas.filter((i) => i.status === "parked") : [];
     const later = laterItems();
-    const shownT = shownQuestions(),
-      T = tb();
+    const shownT = shownQuestions();
+    const T = tb();
     const sig = JSON.stringify([
       S.questions.map((q) => [
         q.id,
@@ -69,11 +69,11 @@ export function initTreeView(ctx) {
       .sort((a, b) => a - b)
       .filter((n) => T.round === "all" || String(n) === T.round);
     for (const n of nums) {
-      const all = S.questions.filter((q) => roundOf(q) === n),
-        qs = shownT.filter((q) => roundOf(q) === n);
+      const all = S.questions.filter((q) => roundOf(q) === n);
+      const qs = shownT.filter((q) => roundOf(q) === n);
       if (!qs.length && all.length) continue;
-      const decided = all.filter((q) => Core.lockOf(q.id)).length,
-        closed = ui.treeClosed.has(n);
+      const decided = all.filter((q) => Core.lockOf(q.id)).length;
+      const closed = ui.treeClosed.has(n);
       const rLi = E("li", "vf-tn");
       const rNode = node(all.length ? "button" : "div", "vf-tnode vf-tround", "r:" + n);
       rNode.append(
@@ -81,11 +81,11 @@ export function initTreeView(ctx) {
         E(
           "span",
           "vf-meta",
-          !all.length
-            ? "Not opened yet"
-            : qs.length < all.length
+          all.length
+            ? qs.length < all.length
               ? `${qs.length} of ${all.length} shown`
-              : `${decided} of ${all.length} decided`,
+              : `${decided} of ${all.length} decided`
+            : "Not opened yet",
         ),
       );
       if (all.length) {
@@ -99,8 +99,8 @@ export function initTreeView(ctx) {
       rLi.append(rNode);
       const qUl = E("ul", "vf-tree-ul");
       for (const q of closed ? [] : qs) {
-        const lk = Core.lockOf(q.id),
-          qLi = E("li", "vf-tn");
+        const lk = Core.lockOf(q.id);
+        const qLi = E("li", "vf-tn");
         const qNode = node("button", "vf-tnode vf-tq", "q:" + q.id);
         qNode.classList.toggle("vf-tcur", q.id === ui.cur);
         const stat = E("span", "vf-tstat");
@@ -117,8 +117,8 @@ export function initTreeView(ctx) {
         qNode.onclick = () => ctx.fn.focusQuestion(q.id);
         qNode.setAttribute("aria-current", q.id === ui.cur ? "true" : "false");
         qLi.append(qNode);
-        const aUl = E("ul", "vf-tree-ul"),
-          aLi = E("li", "vf-tn");
+        const aUl = E("ul", "vf-tree-ul");
+        const aLi = E("li", "vf-tn");
         const aNode = node(
           "button",
           "vf-tnode vf-tleaf " + (lk ? "vf-tlocked" : "vf-topen"),
@@ -155,9 +155,9 @@ export function initTreeView(ctx) {
     }
     const ideaGroup = (cls, title, count, ideas, leaf) => {
       if (!ideas.length) return;
-      const gLi = E("li", cls),
-        gNode = node("div", "vf-tnode vf-tround"),
-        gUl = E("ul", "vf-tree-ul");
+      const gLi = E("li", cls);
+      const gNode = node("div", "vf-tnode vf-tround");
+      const gUl = E("ul", "vf-tree-ul");
       gNode.append(E("span", "vf-tlabel", title), E("span", "vf-meta", count));
       for (const i of ideas) {
         const li = E("li", "vf-tn");

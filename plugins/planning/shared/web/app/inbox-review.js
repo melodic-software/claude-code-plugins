@@ -49,8 +49,8 @@ export function initInboxReview(ctx) {
     for (const [qid, lst] of Object.entries(S.research || {}))
       for (const x of lst) res.push({ qid: qid === Core.GENERAL ? "" : qid, x });
     const byReq = new Map(res.filter((e) => e.x.requestId).map((e) => [e.x.requestId, e]));
-    const reqs = S.requests || [],
-      asked = new Set(reqs.map((r) => r.id));
+    const reqs = S.requests || [];
+    const asked = new Set(reqs.map((r) => r.id));
     const st2 = (r, x) =>
       r && r.status !== "done"
         ? { pending: "waiting", running: "running", failed: "failed", declined: "declined" }[
@@ -71,35 +71,35 @@ export function initInboxReview(ctx) {
     return rows.sort((a, b) => b.ts - a.ts);
   }
   function openReview(key) {
-    const S = Core.state,
-      row = revRows(S).find((r) => r.key === key),
-      q = needItems(S).q.find((i) => i.id === key);
-    const tab = (row ? revNeeds(row) : !!q) ? "needs" : "history",
-      ck = row ? row.st : q?.ck;
+    const S = Core.state;
+    const row = revRows(S).find((r) => r.key === key);
+    const q = needItems(S).q.find((i) => i.id === key);
+    const tab = (row ? revNeeds(row) : !!q) ? "needs" : "history";
+    const ck = row ? row.st : q?.ck;
     ui.ixTab = tab;
     const off = ixOffOf(tab);
     if (ck && off.includes(ck)) {
       ui.ixOff[tab] = off.filter((x) => x !== ck);
       store.put("vf-ix-off", ui.ixOff);
     }
-    if (tab === "history") ui.more[histKey()] = Infinity;
+    if (tab === "history") ui.more[histKey()] = Number.POSITIVE_INFINITY;
     const { bellPop, bellBtn, revList, histRev, needQ, histQ } = ctx.dom;
     if (ui.pop !== bellPop) ctx.fn.openBell(bellBtn.offsetParent ? bellBtn : ctx.tabBtns.more);
     ctx.fn.render();
     ctx.fn.ringRow(row ? [revList, histRev] : [needQ, histQ], key);
   }
   function makeRev() {
-    const li = ctx.fn.makeReq(),
-      k = li._k;
+    const li = ctx.fn.makeReq();
+    const k = li._k;
     li.classList.add("vf-revrow");
     k.tarea.rows = 3;
-    const stat = E("span", "vf-chip vf-ixchip vf-revstat"),
-      dot = E("span", "vf-ndot");
+    const stat = E("span", "vf-chip vf-ixchip vf-revstat");
+    const dot = E("span", "vf-ndot");
     k.kind.after(stat);
     k.status.after(dot);
-    const res = E("div", "vf-rev-res"),
-      lbl = E("div", "vf-qa-lbl"),
-      rwho = E("span", "vf-meta vf-rev-who");
+    const res = E("div", "vf-rev-res");
+    const lbl = E("div", "vf-qa-lbl");
+    const rwho = E("span", "vf-meta vf-rev-who");
     lbl.append(claudeAv(16), E("span", null, "Claude"), rwho);
     const sum = clampBox("vf-qa-txt");
     const ra = E("div", "vf-acts");
@@ -136,10 +136,10 @@ export function initInboxReview(ctx) {
     return li;
   }
   function fillRev(li, row) {
-    const k = li._k,
-      x = row.x,
-      q = qById(row.qid),
-      qLine = q ? `${q.id}: ${q.text}` : "";
+    const k = li._k;
+    const x = row.x;
+    const q = qById(row.qid);
+    const qLine = q ? `${q.id}: ${q.text}` : "";
     li._row = row;
     if (row.r) {
       ctx.fn.fillReq(li, row.r);
@@ -225,8 +225,8 @@ export function initInboxReview(ctx) {
         ALERT_ONE[items[0].kind](items[0]),
         { label: "Open", run: () => ctx.fn.openInboxItem(items[0]) },
       ];
-    const kinds = new Set(items.map((i) => i.kind)),
-      n = items.length;
+    const kinds = new Set(items.map((i) => i.kind));
+    const n = items.length;
     return [
       kinds.size === 1 ? ALERT_MANY[items[0].kind](n) : `${n} things wait on you`,
       {
@@ -265,10 +265,10 @@ export function initInboxReview(ctx) {
   }
   function notices(S) {
     if (!Core.live || !Core.me.cid) return;
-    const seen = ui.notified,
-      first = !seen._primed,
-      owner = Core.me.isOwner,
-      muted = new Set(pref("mute", []));
+    const seen = ui.notified;
+    const first = !seen._primed;
+    const owner = Core.me.isOwner;
+    const muted = new Set(pref("mute", []));
     const note = (key, val, msg, action, kind) => {
       if (seen[key] === val) return;
       const had = key in seen;

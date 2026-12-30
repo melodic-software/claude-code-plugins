@@ -131,10 +131,10 @@ export function createState(ctx) {
   const PK = { pending: {}, out: {}, timer: 0, migrated: false };
   const localKey = () => "vf-prefs:" + (Core.me.cid || "anon");
   function localPrefs() {
-    const who = Core.me.cid || "anon",
-      th = store.get("vf-theme", {}),
-      t = store.get("vf-tb:" + who, {}),
-      c = store.get("vf-claude:" + who, "");
+    const who = Core.me.cid || "anon";
+    const th = store.get("vf-theme", {});
+    const t = store.get("vf-tb:" + who, {});
+    const c = store.get("vf-claude:" + who, "");
     const old = {
       theme: th.mode,
       sort: t.sort,
@@ -210,8 +210,8 @@ export function createState(ctx) {
     flushPrefs();
   };
   function tb() {
-    const p = prefs(),
-      t = { sort: p.sort || "new", filter: p.filter || "all", round: p.round || "all" };
+    const p = prefs();
+    const t = { sort: p.sort || "new", filter: p.filter || "all", round: p.round || "all" };
     ui.order = t.sort === "votes" ? "votes" : "new";
     return t;
   }
@@ -292,8 +292,8 @@ export function createState(ctx) {
     pop.hidden = true;
     return pop;
   };
-  const presState = (h) => (!h ? "offline" : h.away ? "away" : "active");
-  const presWord = (h) => (!h ? "offline" : h.away ? `away${awayFor(h)}` : "active");
+  const presState = (h) => (h ? (h.away ? "away" : "active") : "offline");
+  const presWord = (h) => (h ? (h.away ? `away${awayFor(h)}` : "active") : "offline");
   function presDot(a, h) {
     a.dataset.presence = presState(h);
     if (!a.querySelector(".vf-pres")) {
@@ -318,20 +318,20 @@ export function createState(ctx) {
   }
 
   function showMore(listKey, def, { all = false } = {}) {
-    const foot = E("div", "vf-more-foot"),
-      note = E("span", "vf-meta"),
-      b = btn("vf-btn vf-btn-ghost vf-btn-sm");
+    const foot = E("div", "vf-more-foot");
+    const note = E("span", "vf-meta");
+    const b = btn("vf-btn vf-btn-ghost vf-btn-sm");
     foot.append(note, b);
     foot.hidden = true;
-    let list = null,
-      key = listKey,
-      n = def;
+    let list = null;
+    let key = listKey;
+    let n = def;
     b.onclick = () => {
       const from = n;
-      ui.more[key] = all ? Infinity : n + def;
+      ui.more[key] = all ? Number.POSITIVE_INFINITY : n + def;
       ctx.fn.render();
-      const li = list?.children[from],
-        f = li && (li.querySelector("button:not([hidden]), [tabindex='0']") || li);
+      const li = list?.children[from];
+      const f = li && (li.querySelector("button:not([hidden]), [tabindex='0']") || li);
       if (f === li) li.tabIndex = -1;
       f?.focus();
     };
@@ -397,8 +397,8 @@ export function createState(ctx) {
         ["open", "soft"].includes(myState(q.id)),
     );
     if (!behind.length) return null;
-    const n = Math.min(...behind.map(roundOf)),
-      qs = behind.filter((q) => roundOf(q) === n);
+    const n = Math.min(...behind.map(roundOf));
+    const qs = behind.filter((q) => roundOf(q) === n);
     return {
       n,
       qs,
@@ -406,9 +406,9 @@ export function createState(ctx) {
     };
   }
   function catchUpEl(onGo) {
-    const p = E("p", "vf-catchup"),
-      t = E("span", "vf-catchup-t"),
-      go = btn("vf-lbtn");
+    const p = E("p", "vf-catchup");
+    const t = E("span", "vf-catchup-t");
+    const go = btn("vf-lbtn");
     p.append(t, " ", go);
     go.onclick = () => {
       const id = p._q;
@@ -434,7 +434,7 @@ export function createState(ctx) {
   function savedPick(q, rec) {
     if (!q || !rec) return null;
     if (q.format === "multi") return rec.picks?.length ? { options: rec.picks } : null;
-    if (q.format === "scale") return rec.value != null ? { value: rec.value } : null;
+    if (q.format === "scale") return rec.value == null ? null : { value: rec.value };
     if (q.format === "rank") return rec.order?.length ? { order: rec.order } : null;
     return rec.pick ? { option: rec.pick } : null;
   }
@@ -510,10 +510,10 @@ export function createState(ctx) {
   }
   const totalVotes = (qid) => Core.answersFor(qid).reduce((n, a) => n + votesOf(a), 0);
   function shownQuestions() {
-    const t = tb(),
-      simple = simpleView(),
-      all = Core.state.questions,
-      pos = new Map(all.map((q, i) => [q.id, i]));
+    const t = tb();
+    const simple = simpleView();
+    const all = Core.state.questions;
+    const pos = new Map(all.map((q, i) => [q.id, i]));
     const qs = all.filter((q) => simple || passes(q, t));
     const rank = (q) =>
       simple

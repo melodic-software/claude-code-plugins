@@ -102,19 +102,20 @@ export function initSpeech(ctx) {
   }
   function paintDict() {
     for (const b of root.querySelectorAll(".vf-dictate")) {
-      const active = SPEECH.btn === b && !!SPEECH.rec,
-        label = active ? "Stop dictating" : b._label;
+      const active = SPEECH.btn === b && !!SPEECH.rec;
+      const label = active ? "Stop dictating" : b._label;
       b.setAttribute("aria-pressed", String(active));
       b.setAttribute("aria-label", label);
       b.title = label;
     }
   }
   function dictInto(f, words) {
-    const start = f.selectionStart ?? f.value.length,
-      end = f.selectionEnd ?? start;
-    const before = f.value.slice(0, start),
-      sep = before && !/\s$/.test(before) ? " " : "";
-    const room = (f.maxLength > 0 ? f.maxLength : Infinity) - (f.value.length - (end - start));
+    const start = f.selectionStart ?? f.value.length;
+    const end = f.selectionEnd ?? start;
+    const before = f.value.slice(0, start);
+    const sep = before && !/\s$/.test(before) ? " " : "";
+    const room =
+      (f.maxLength > 0 ? f.maxLength : Number.POSITIVE_INFINITY) - (f.value.length - (end - start));
     const text = (sep + words).slice(0, Math.max(0, room));
     if (!text.trim()) return;
     f.focus({ preventScroll: true });
@@ -141,8 +142,8 @@ export function initSpeech(ctx) {
     r.continuous = false;
     r.maxAlternatives = 1;
     if (local) r.processLocally = true;
-    let heard = false,
-      fallback = false;
+    let heard = false;
+    let fallback = false;
     r.onresult = (e) => {
       const res = e.results[e.results.length - 1];
       if (SPEECH.rec !== r || SPEECH.dq !== ui.cur || !(res?.isFinal ?? true) || !res?.[0]) return;

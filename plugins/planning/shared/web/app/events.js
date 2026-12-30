@@ -29,8 +29,8 @@ export function initEvents(ctx) {
     ctx.dom.scroll,
     "touchstart",
     (e) => {
-      const t = e.touches[0],
-        el = e.target;
+      const t = e.touches[0];
+      const el = e.target;
       SW.ok =
         e.touches.length === 1 &&
         !el.closest(
@@ -49,9 +49,9 @@ export function initEvents(ctx) {
     "touchend",
     (e) => {
       if (!SW.ok || ui.mode !== "focus") return;
-      const t = e.changedTouches[0],
-        dx = t.clientX - SW.x,
-        dy = t.clientY - SW.y;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - SW.x;
+      const dy = t.clientY - SW.y;
       if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && Date.now() - SW.t < 700)
         ctx.fn.step(dx < 0 ? 1 : -1);
     },

@@ -11,7 +11,6 @@ export function initAnswersPane(ctx) {
     claudeAv,
     Kit,
     showMore,
-    qById,
     isMe,
     isChoice,
     openSugs,
@@ -132,8 +131,8 @@ export function initAnswersPane(ctx) {
   );
 
   const ansHead = E("div", "vf-anshead");
-  const ansTitle = E("h2", "vf-h2", "Answers"),
-    ansCount = E("span", "vf-meta");
+  const ansTitle = E("h2", "vf-h2", "Answers");
+  const ansCount = E("span", "vf-meta");
   const agreeTxt = E("span", "vf-agree");
   const lockBtn = btn("vf-btn vf-btn-brass vf-btn-sm", "Lock top answer");
   ansHead.append(ansTitle, ansCount, E("span", "vf-spacer"), agreeTxt, lockBtn);
@@ -223,8 +222,8 @@ export function initAnswersPane(ctx) {
   sugForm.onsubmit = (e) => {
     e.preventDefault();
     const { sugSlot } = ctx.slots;
-    const text = sugTa.value.trim(),
-      qid = ui.cur;
+    const text = sugTa.value.trim();
+    const qid = ui.cur;
     if (!text || attWaits(sugSlot)) return;
     sugSend.disabled = true;
     const ex = attExtra(sugSlot);
@@ -253,9 +252,9 @@ export function initAnswersPane(ctx) {
       claudeBar.hidden = true;
       return;
     }
-    const me = Core.me,
-      s = S.settings,
-      lk = Core.lockOf(q.id);
+    const me = Core.me;
+    const s = S.settings;
+    const lk = Core.lockOf(q.id);
     ansPane.hidden = false;
     lockBox.hidden = !lk;
     if (lk) {
@@ -308,8 +307,8 @@ export function initAnswersPane(ctx) {
             E("span", "vf-card-name"),
             E("span", "vf-card-time"),
           );
-          const text = clampBox(),
-            note = E("p", "vf-sug-note");
+          const text = clampBox();
+          const note = E("p", "vf-sug-note");
           const foot = E("div", "vf-card-foot");
           const vote = btn("vf-vote");
           vote.append(icon("thumb"), E("span", "vf-vote-n"));
@@ -333,8 +332,8 @@ export function initAnswersPane(ctx) {
           return li;
         },
         (li, x) => {
-          const k = li._k,
-            [avBox, nm, tm] = k.head.children;
+          const k = li._k;
+          const [avBox, nm, tm] = k.head.children;
           const key = x.cid + "|" + disp(x.name);
           if (li._av !== key) {
             avBox.replaceChildren(av(x.cid, x.name, AV.m, true));
@@ -367,18 +366,18 @@ export function initAnswersPane(ctx) {
       sugHead.hidden = mod && sugs.length === 0;
     }
 
-    const lead = leadOf(q.id),
-      all = ordered(q.id);
-    const hideOn = claudeHidden(q.id),
-      pw = resultsWait(q);
+    const lead = leadOf(q.id);
+    const all = ordered(q.id);
+    const hideOn = claudeHidden(q.id);
+    const pw = resultsWait(q);
     const waitingC = all.filter(
       (a) =>
         (a.claude && (pw || (hideOn && !claudeChosen(a, q.id, lead)))) ||
         (pw && !a.claude && !isMe(a.cid)),
     );
     const ans = all.filter((a) => !waitingC.includes(a));
-    const nC = waitingC.filter((a) => a.claude).length,
-      nP = waitingC.length - nC;
+    const nC = waitingC.filter((a) => a.claude).length;
+    const nP = waitingC.length - nC;
     claudeBar.hidden = !waitingC.length || (pw && q.purpose === "poll");
     claudeBar.children[1].textContent = nP
       ? `Show answers (${waitingC.length})`
@@ -452,11 +451,11 @@ export function initAnswersPane(ctx) {
     lockBtn.setAttribute("aria-disabled", String(!poll && (!anyVotes || !!blocked)));
     lockBtn.title = poll
       ? "Freeze the counts; no answer is chosen"
-      : !anyVotes
-        ? "No answer has a vote yet. Vote first, or use Lock this one on a card to pick one yourself."
-        : blocked
+      : anyVotes
+        ? blocked
           ? "Everyone here has to vote for it first"
-          : "Freeze the most voted answer";
+          : "Freeze the most voted answer"
+        : "No answer has a vote yet. Vote first, or use Lock this one on a card to pick one yourself.";
     agreeTxt.textContent =
       s.signoff && !lk && topA && !poll ? `${agreeN} of ${here.length} agree` : "";
     agreeTxt.classList.toggle("vf-agree-all", !!topA && agreeN === here.length);

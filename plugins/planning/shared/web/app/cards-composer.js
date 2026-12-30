@@ -60,9 +60,9 @@ export function initCardsComposer(ctx) {
   ta.maxLength = 2000;
   ta.id = "vf-answer";
   const cRow = E("div", "vf-crow");
-  const cK = Kit.composer(ta, { send: () => submit(), mentions: true }),
-    cHint = cK.hint,
-    cCount = cK.count;
+  const cK = Kit.composer(ta, { send: () => submit(), mentions: true });
+  const cHint = cK.hint;
+  const cCount = cK.count;
   cRow.append(cCount);
   const clearBtn = btn("vf-btn vf-btn-ghost", "Clear");
   const sendBtn = E("button", "vf-btn vf-btn-primary vf-sendbtn");
@@ -79,8 +79,8 @@ export function initCardsComposer(ctx) {
   upStrip.setAttribute("aria-label", "Your files on this question");
   cRow.append(attachBtn, dictBtn(ta, "Dictate your answer"), citeBtn, cHint, clearBtn, sendBtn);
   const sheetHead = E("div", "vf-sheethead");
-  const sheetCancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel"),
-    sheetTitle = E("span", "vf-sheettitle");
+  const sheetCancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel");
+  const sheetTitle = E("span", "vf-sheettitle");
   const sheetSave = E("button", "vf-btn vf-btn-primary vf-btn-sm vf-sheetsave", "Save");
   sheetSave.type = "submit";
   sheetHead.append(sheetCancel, sheetTitle);
@@ -114,8 +114,8 @@ export function initCardsComposer(ctx) {
   const answerDraft = (qid) => (qid === ui.cur ? ta.value : ui.drafts[qid] || "");
   function earlyOf(q, rec) {
     if (!commentFirst(q) || savedPick(q, rec) || rec?.other) return null;
-    const comment = answerDraft(q.id).trim(),
-      att = ui.attDraft[q.id];
+    const comment = answerDraft(q.id).trim();
+    const att = ui.attDraft[q.id];
     if (!comment && !att?.length) return null;
     return {
       comment,
@@ -139,11 +139,11 @@ export function initCardsComposer(ctx) {
 
   const takesPick = (q) => q?.format === "choice" || isFormat(q) || q?.purpose === "poll";
   async function submit() {
-    const text = ta.value.trim(),
-      qid = ui.cur,
-      q = qById(qid),
-      rec = myRec(qid),
-      cSlot = ctx.slots.cSlot;
+    const text = ta.value.trim();
+    const qid = ui.cur;
+    const q = qById(qid);
+    const rec = myRec(qid);
+    const cSlot = ctx.slots.cSlot;
     if (
       !qid ||
       Core.lockOf(qid) ||
@@ -155,8 +155,8 @@ export function initCardsComposer(ctx) {
     sendBtn.disabled = true;
     const extra = attExtra(cSlot);
     try {
-      const fields = savedPick(q, rec),
-        picks = takesPick(q);
+      const fields = savedPick(q, rec);
+      const picks = takesPick(q);
       if (!fields && commentFirst(q) && picks) {
         ui.drafts[qid] = ta.value;
         closeSheet();
@@ -187,7 +187,7 @@ export function initCardsComposer(ctx) {
 
   cForm.onsubmit = (e) => {
     e.preventDefault();
-    submit();
+    void submit();
   };
   clearBtn.onclick = () => {
     ta.value = "";
@@ -259,9 +259,9 @@ export function initCardsComposer(ctx) {
   });
 
   function composerHint(q, { picked, early, lockedQ, ro, ownOpt }) {
-    const S = Core.state,
-      say = (short, long) => (phone.matches ? short : long),
-      comment = "Add a comment (optional)…";
+    const S = Core.state;
+    const say = (short, long) => (phone.matches ? short : long);
+    const comment = "Add a comment (optional)…";
     if (S.youRemoved) return say("The host removed you", "The host removed you from this session.");
     if (S.ended && !Core.me.isOwner) return "This session has ended.";
     if (q && notOpenYet(q))
@@ -298,16 +298,16 @@ export function initCardsComposer(ctx) {
       : say("Not exactly? What did you mean…", "Not exactly? Say what you meant…");
   }
   function renderComposer() {
-    const qid = ui.cur,
-      q = qById(qid),
-      mine = Core.myAnswer(qid);
-    const rec = myRec(qid),
-      picked = !!savedPick(q, rec),
-      lockedQ = !!Core.lockOf(qid),
-      ro = readOnly(q),
-      ownOpt = !!rec?.other;
-    const early = commentFirst(q) && !picked,
-      locked = lockedQ || ro || ownOpt;
+    const qid = ui.cur;
+    const q = qById(qid);
+    const mine = Core.myAnswer(qid);
+    const rec = myRec(qid);
+    const picked = !!savedPick(q, rec);
+    const lockedQ = !!Core.lockOf(qid);
+    const ro = readOnly(q);
+    const ownOpt = !!rec?.other;
+    const early = commentFirst(q) && !picked;
+    const locked = lockedQ || ro || ownOpt;
     ta.disabled = !qid || locked;
     if (ta.disabled) closeSheet();
     ta.placeholder = composerHint(q, { picked, early, lockedQ, ro, ownOpt });
@@ -352,8 +352,8 @@ export function initCardsComposer(ctx) {
     });
   }
   function renderCite(S, q) {
-    const res = (S.research?.[q.id] || []).filter((x) => x.published ?? true),
-      picked = ui.cites[q.id] || [];
+    const res = (S.research?.[q.id] || []).filter((x) => x.published ?? true);
+    const picked = ui.cites[q.id] || [];
     const ro = readOnly(q) || !!Core.lockOf(q.id);
     citeBtn.hidden = !res.length || ro;
     if (citeBtn.hidden && ui.pop === citePop) ctx.fn.closePop();
@@ -363,11 +363,12 @@ export function initCardsComposer(ctx) {
       res,
       (x) => x.id,
       () => {
-        const li = E("li"),
-          b = btn("vf-citeopt");
+        const li = E("li");
+        const b = btn("vf-citeopt");
         b.append(E("span", "vf-citeopt-t"), E("span", "vf-citeopt-s"));
         b.onclick = () => {
-          const cur = (ui.cites[ui.cur] ||= []);
+          ui.cites[ui.cur] ||= [];
+          const cur = ui.cites[ui.cur];
           const i = cur.indexOf(li._x.id);
           if (i >= 0) cur.splice(i, 1);
           else cur.push(li._x.id);
@@ -379,8 +380,8 @@ export function initCardsComposer(ctx) {
       },
       (li, x) => {
         li._x = x;
-        const b = li.firstChild,
-          on2 = (ui.cites[q.id] || []).includes(x.id);
+        const b = li.firstChild;
+        const on2 = (ui.cites[q.id] || []).includes(x.id);
         b.setAttribute("aria-pressed", String(on2));
         b.firstChild.textContent = `${kindLabel(x.kind)} ${x.id}${x.by ? `, asked by ${isMe(x.byCid) ? "you" : disp(x.by)}` : ""}`;
         b.lastChild.textContent = x.skill ? `via ${x.skill}, ${since(x.ts)}` : since(x.ts);
@@ -392,8 +393,8 @@ export function initCardsComposer(ctx) {
       ro ? [] : shown,
       (id) => id,
       (id) => {
-        const li = E("li"),
-          b = btn("vf-citechip vf-citechip-x");
+        const li = E("li");
+        const b = btn("vf-citechip vf-citechip-x");
         b.append(icon("cite"), E("span"), icon("x"));
         b.onclick = () => {
           const cur = ui.cites[ui.cur] || [];
@@ -405,9 +406,9 @@ export function initCardsComposer(ctx) {
         return li;
       },
       (li, id) => {
-        const x = res.find((r) => r.id === id),
-          b = li.firstChild,
-          name = `${kindLabel(x.kind)} ${id}`;
+        const x = res.find((r) => r.id === id);
+        const b = li.firstChild;
+        const name = `${kindLabel(x.kind)} ${id}`;
         b.children[1].textContent = name;
         b.setAttribute("aria-label", `Remove the citation of ${name}`);
       },
@@ -430,10 +431,10 @@ export function initCardsComposer(ctx) {
     ctxB.hidden = true;
     head.insertBefore(ctxB, head.lastChild);
     const text = clampBox();
-    const pickChip = E("div", "vf-pickchip"),
-      pickThumb = btn("vf-imgbtn vf-pickthumb"),
-      pickImg = E("img"),
-      pickTxt = E("span", "vf-pickchip-t");
+    const pickChip = E("div", "vf-pickchip");
+    const pickThumb = btn("vf-imgbtn vf-pickthumb");
+    const pickImg = E("img");
+    const pickTxt = E("span", "vf-pickchip-t");
     pickImg.alt = "";
     pickImg.loading = "lazy";
     pickThumb.append(pickImg);
@@ -449,16 +450,16 @@ export function initCardsComposer(ctx) {
         pickThumb,
       );
     };
-    const tradeoff = E("p", "vf-tradeoff"),
-      why = E("p", "vf-why vf-shownwhy"),
-      basis = E("details", "vf-basis"),
-      basisBody = E("div", "vf-rich vf-basis-body");
+    const tradeoff = E("p", "vf-tradeoff");
+    const why = E("p", "vf-why vf-shownwhy");
+    const basis = E("details", "vf-basis");
+    const basisBody = E("div", "vf-rich vf-basis-body");
     basis.append(E("summary", "vf-basis-sum", "Why"), basisBody);
-    const edited = E("p", "vf-edited"),
-      citeRow = E("ul", "vf-citechips vf-card-cites");
+    const edited = E("p", "vf-edited");
+    const citeRow = E("ul", "vf-citechips vf-card-cites");
     citeRow.setAttribute("aria-label", "Cites");
-    const foot = E("div", "vf-card-foot"),
-      voters = E("span", "vf-avrow vf-voters");
+    const foot = E("div", "vf-card-foot");
+    const voters = E("span", "vf-avrow vf-voters");
     voters.setAttribute("aria-hidden", "true");
     const vote = btn("vf-vote");
     vote.append(icon("thumb"), E("span", "vf-vote-n"), voters);
@@ -541,8 +542,8 @@ export function initCardsComposer(ctx) {
       disIn.maxLength = 200;
       disIn.placeholder = "Why do you disagree? (up to 200 characters)";
       disIn.setAttribute("aria-label", "Why you disagree");
-      const disCancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel"),
-        disSend = E("button", "vf-btn vf-btn-primary vf-btn-sm vf-dis-send", "Send");
+      const disCancel = btn("vf-btn vf-btn-ghost vf-btn-sm", "Cancel");
+      const disSend = E("button", "vf-btn vf-btn-primary vf-btn-sm vf-dis-send", "Send");
       disSend.type = "submit";
       const closeDis = () => {
         disForm.hidden = true;
@@ -611,18 +612,19 @@ export function initCardsComposer(ctx) {
   }
 
   function fillCard(li, a, qid, lead, compact) {
-    const k = li._k,
-      me = Core.me,
-      s = st(),
-      lk = Core.lockOf(qid),
-      locked = !!lk,
-      bot = !!a.claude;
+    const k = li._k;
+    const me = Core.me;
+    const s = st();
+    const lk = Core.lockOf(qid);
+    const locked = !!lk;
+    const bot = !!a.claude;
     k.qid = qid;
     k.cid = a.cid;
     k.ref = a.ref || a.cid;
     k.a = a;
-    const person = !bot && !a.option,
-      uncounted = a.hidden && (a.other || ["multi", "scale", "rank"].includes(qById(qid)?.format));
+    const person = !bot && !a.option;
+    const uncounted =
+      a.hidden && (a.other || ["multi", "scale", "rank"].includes(qById(qid)?.format));
     const modTxt = a.hidden
       ? isMe(a.cid)
         ? `Hidden by the host${a.hidden.reason ? `: ${a.hidden.reason}` : ""}. Only you and the host see it.${uncounted ? " Your pick is not counted while it is hidden." : ""}`
@@ -648,8 +650,8 @@ export function initCardsComposer(ctx) {
     }
     const [avBox, nm, tag, dot, , tm] = k.head.children;
     ctxBadge(k.ctxB, Core.me.isOwner ? a.ctx : null);
-    const who = bot ? "Claude" : disp(a.name),
-      key = a.cid + "|" + who;
+    const who = bot ? "Claude" : disp(a.name);
+    const key = a.cid + "|" + who;
     if (k.avKey !== key) {
       avBox.replaceChildren(bot ? claudeAv(AV.m) : av(a.cid, a.name, AV.m, true));
       k.avKey = key;
@@ -704,17 +706,17 @@ export function initCardsComposer(ctx) {
     k.why.textContent = chosen ? `Shown because it is ${chosen}` : "";
     k.why.hidden = !chosen;
     const cites = (a.cites || []).filter((id) =>
-        (Core.state.research?.[qid] || []).some((x) => x.id === id),
-      ),
-      cKey = cites.join(",") + (compact ? "c" : "");
+      (Core.state.research?.[qid] || []).some((x) => x.id === id),
+    );
+    const cKey = cites.join(",") + (compact ? "c" : "");
     if (k.cKey !== cKey) {
       k.cKey = cKey;
       k.citeRow.replaceChildren(
         ...cites.map((id) => {
-          const x = (Core.state.research[qid] || []).find((r) => r.id === id),
-            li2 = E("li"),
-            b = btn("vf-citechip"),
-            name = `${kindLabel(x.kind)} ${id}`;
+          const x = (Core.state.research[qid] || []).find((r) => r.id === id);
+          const li2 = E("li");
+          const b = btn("vf-citechip");
+          const name = `${kindLabel(x.kind)} ${id}`;
           b.append(icon("cite"), E("span", null, name));
           b.setAttribute("aria-label", `Cites ${name}: show it in the Claude thread`);
           b.onclick = () => ctx.fn.showResult(qid, id);
@@ -728,9 +730,9 @@ export function initCardsComposer(ctx) {
     li.classList.toggle("vf-bot", bot);
     li.classList.toggle("vf-lead", !!lead && s.voting && !isLocked);
     li.classList.toggle("vf-pinned", isLocked);
-    const votes = a.votes || [],
-      ro = readOnly(q),
-      gather = q?.purpose === "gather";
+    const votes = a.votes || [];
+    const ro = readOnly(q);
+    const gather = q?.purpose === "gather";
     k.mine = votes.includes(me.cid);
     k.other = !!a.other;
     k.vote.hidden = !s.voting || (isChoice(q) && !k.other) || gather;
@@ -739,8 +741,8 @@ export function initCardsComposer(ctx) {
     if (gather) {
       const mineR = Core.myReactions(qid, k.ref);
       for (const b of k.reactBtns) {
-        const r = b.dataset.r,
-          n = a.reactions?.[r] || 0;
+        const r = b.dataset.r;
+        const n = a.reactions?.[r] || 0;
         b.lastChild.textContent = n ? String(n) : "";
         b.setAttribute("aria-pressed", String(mineR.includes(r)));
         b.disabled = isMe(a.cid) || ro;
@@ -749,8 +751,8 @@ export function initCardsComposer(ctx) {
       }
     }
     k.vote.children[1].textContent = String(votes.length);
-    const named = s.showNames ? votes.filter(Boolean) : [],
-      vKey = named.join(",");
+    const named = s.showNames ? votes.filter(Boolean) : [];
+    const vKey = named.join(",");
     if (k.vKey !== vKey) {
       k.vKey = vKey;
       avStack(
@@ -775,8 +777,8 @@ export function initCardsComposer(ctx) {
           : k.mine
             ? "Remove your vote"
             : "Vote for this answer";
-    const voterNames = named.length ? `: ${names(named.map((c) => ({ name: nameOf(c) })))}` : "",
-      noun = k.other ? "backer" : "vote";
+    const voterNames = named.length ? `: ${names(named.map((c) => ({ name: nameOf(c) })))}` : "";
+    const noun = k.other ? "backer" : "vote";
     k.vote.setAttribute(
       "aria-label",
       `${k.other && !isMe(a.cid) ? (k.mine ? "Backing this option. " : "Back this option. ") : ""}${plural(votes.length, noun)}${k.mine ? ", including you" : ""}${voterNames}`,
@@ -800,8 +802,8 @@ export function initCardsComposer(ctx) {
         (isChoice(q) && q.format !== "confirm" && !k.other) ||
         gather ||
         q?.purpose === "poll";
-      const dis = Core.disagreementsOn(qid, k.ref),
-        shut = locked && !(q && roundStatus(roundOf(q)) === "closed");
+      const dis = Core.disagreementsOn(qid, k.ref);
+      const shut = locked && !(q && roundStatus(roundOf(q)) === "closed");
       k.myDis = dis.find((d) => d.cid && isMe(d.cid)) || null;
       k.disBtn.hidden =
         q?.purpose !== "decide" || isMe(a.cid) || shut || ro || !!Core.state.youRemoved;
@@ -812,8 +814,8 @@ export function initCardsComposer(ctx) {
         k.disList._k = dKey;
         k.disList.replaceChildren(
           ...dis.map((d) => {
-            const li2 = E("li", "vf-dis"),
-              mineD = !!d.cid && isMe(d.cid);
+            const li2 = E("li", "vf-dis");
+            const mineD = !!d.cid && isMe(d.cid);
             li2.append(
               E(
                 "span",
@@ -836,8 +838,8 @@ export function initCardsComposer(ctx) {
         );
       }
       k.disList.hidden = !dis.length;
-      const n = agreeing(a),
-        total = Core.state.presence.length;
+      const n = agreeing(a);
+      const total = Core.state.presence.length;
       k.agree.textContent = s.signoff && !locked ? `${n} of ${total} agree` : "";
       k.agree.classList.toggle("vf-agree-all", n === total);
     }
