@@ -41,7 +41,7 @@
     "#github/*": "./.github/*"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@playwright/cli": "0.1.27",
     "@playwright/mcp": "0.0.88",
     "@types/node": "24.19.5",
