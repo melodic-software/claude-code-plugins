@@ -7,7 +7,7 @@ remap = [
   'file://(.+)/plugins/(?:review|work\-items)/lib/lane\-binding\.fixtures\.mjs(#.*)?$ file://${1}/.github/scripts/lib/lane-binding.fixtures.mjs${2}',
   'file://(.+)/plugins/(?:review|work\-items)/lib/lane\-binding\.mjs(#.*)?$ file://${1}/.github/scripts/lib/lane-binding.mjs${2}',
   'file://(.+)/plugins/source\-control/lib/merge\-holds\.mjs(#.*)?$ file://${1}/.github/scripts/pr-merge/merge-holds.mjs${2}',
-  'file://(.+)/plugins/code\-tidying/skills/remove\-comments/reference/keep\-list\.md(#.*)?$ file://${1}/lib/references/comment-keep-list.md${2}',
+  'file://(.+)/plugins/code\-tidying/skills/remove\-comments/reference/keep\-list\.md(#.*)?$ file://${1}/.shared-files/standards/standards/engineering/code-comments.md${2}',
   'file://(.+)/plugins/(?:ai\-slop|attribution|bugs|code\-metrics|codebase\-health|discovery|disk\-hygiene|docs\-naming|harness\-config|improvement|instruction\-placement|multi\-agent|mutation\-testing|overengineering|plugin\-quality|source\-control|testing)/reference/config\-locations\.md(#.*)?$ file://${1}/lib/references/config-locations.md${2}',
   'file://(.+)/plugins/(?:ai\-slop|attribution|docs\-hygiene|harness\-config|mutation\-testing|testing)/reference/detector\-findings\.md(#.*)?$ file://${1}/lib/references/detector-findings.md${2}',
   'file://(.+)/plugins/(?:actionlint|bash\-format|code\-metrics|code\-tidying|discovery|engineering\-guidance|go\-format|harness\-config|implementation|improvement|javascript\-format|markdown\-format|mutation\-testing|planning|powershell\-format|prototype|python\-format|review|source\-control|spelling|testing|toolchain|verification)/reference/ecosystem\-org\-record\.sh(#.*)?$ file://${1}/lib/ecosystem-org-record.sh${2}',

@@ -1,4 +1,3 @@
-lib/references/comment-keep-list.md plugins/code-tidying/skills/remove-comments/reference/keep-list.md
 lib/references/config-locations.md plugins/ai-slop/reference/config-locations.md
 lib/references/config-locations.md plugins/attribution/reference/config-locations.md
 lib/references/config-locations.md plugins/bugs/reference/config-locations.md
