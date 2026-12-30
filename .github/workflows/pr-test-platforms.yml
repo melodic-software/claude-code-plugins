@@ -121,7 +121,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version-file: .node-version
+          node-version-file: package.json
           package-manager-cache: false
       - name: Install pinned shfmt
         uses: melodic-software/ci-workflows/.github/actions/shfmt@main
@@ -187,7 +187,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version-file: .node-version
+          node-version-file: package.json
           package-manager-cache: false
       - name: Set up Python
         uses: actions/setup-python@v7

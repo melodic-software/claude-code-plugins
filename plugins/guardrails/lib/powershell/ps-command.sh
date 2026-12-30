@@ -614,7 +614,7 @@ ps::_blank_cmd_statements() {
       case "$kind" in
         dynamic)
           if [[ "$lc" =~ ^(iex|invoke-expression)([^a-z0-9_-]|$) ]]; then
-            if [[ "$lc" == iex* ]]; then blank_from=$((i + 3)); else blank_from=$((i + 18)); fi
+            blank_from=$((i + ${#BASH_REMATCH[1]}))
           elif [[ "$c" == '&' || "$c" == '.' ]]; then
             j=$((i + 1))
             while ((j < n)) && [[ "${cmd:j:1}" == [[:space:]] ]]; do j=$((j + 1)); done

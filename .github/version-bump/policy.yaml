@@ -127,3 +127,12 @@ tools:
     fields:
       - path: {regex: '^SQRUFF_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$'}
         digest: {url: 'https://github.com/quarylabs/sqruff/releases/download/v{version}/sqruff-windows-x86_64.zip.sha256'}
+
+  # Why: the Windows hook budget compares measured times, so its Node moves only in a pull request that shows the new times.
+  node-hook-budget:
+    class: third-party
+    trustTier: platform
+    line: major
+    file: .github/actions/pr-require-checks/check-hook-budget-windows/action.yml
+    version: {regex: '^    with: \{ node-version: ([0-9]+\.[0-9]+\.[0-9]+), package-manager-cache: false \}$'}
+    source: {type: nodejs-dist}

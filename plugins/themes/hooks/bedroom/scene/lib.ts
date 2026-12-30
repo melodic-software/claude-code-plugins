@@ -9,6 +9,24 @@ export type Part = {
   over?: string;
 };
 
+export function joinParts(parts: readonly Part[]): Required<Part> {
+  const join = (field: keyof Part): string => parts.map((part) => part[field] ?? "").join("");
+  return {
+    style: join("style"),
+    defs: join("defs"),
+    under: join("under"),
+    body: join("body"),
+    over: join("over"),
+  };
+}
+
+export type Choose = <X>(dark: X, light: X) => X;
+
+export const choose =
+  (isLight: boolean): Choose =>
+  (dark, light) =>
+    isLight ? light : dark;
+
 export const VP = { x: 800, y: 500 };
 export const U = 7.8;
 export const FLOOR_Y = 850;
@@ -47,23 +65,12 @@ export const stops = (list: readonly Stop[]): string =>
     )
     .join("");
 
-export const rect = (
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  fill: string,
-  extra = "",
-): string =>
+export type Four = readonly [number, number, number, number];
+export type Three = readonly [number, number, number];
+
+export const rect = ([x, y, w, h]: Four, fill: string, extra = ""): string =>
   `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}"${extra}/>`;
-export const ell = (
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  fill: string,
-  extra = "",
-): string =>
+export const ell = ([cx, cy, rx, ry]: Four, fill: string, extra = ""): string =>
   `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}"${extra}/>`;
 export const poly = (p: readonly (readonly [number, number])[], fill: string, extra = ""): string =>
   `<polygon points="${pts(p)}" fill="${fill}"${extra}/>`;
@@ -120,7 +127,7 @@ export const DEFAULT_STATE: State = {
   posters: "plain",
 };
 
-export const HITS: Record<string, readonly [number, number, number, number]> = {
+export const HITS: Record<string, Four> = {
   tv: [1125, 425, 166, 122],
   tape: [1125, 562, 166, 46],
   console: [1298, 490, 38, 118],
