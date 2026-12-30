@@ -49,7 +49,7 @@ async function onPath($: EngineInterface, dirs: readonly string[], name: string)
   return false
 }
 
-async function windowsPathOf($: EngineInterface, folder: string, platform: string, dirs: readonly string[]): Promise<string | undefined> {
+async function windowsPathOf($: EngineInterface, folder: string, platform: string | undefined, dirs: readonly string[]): Promise<string | undefined> {
   if (platform === 'windows') return folder.replaceAll('/', '\\')
   if (platform !== 'wsl' || !(await onPath($, dirs, 'wslpath'))) return undefined
   const converted = await $.process.run(['wslpath', '-w', folder])
