@@ -20,6 +20,10 @@ resolve each other beside themselves.
 Security and platform rationale for [`session_bridge.py`](session_bridge.py) and
 [`watch.sh`](watch.sh):
 
+- **Loopback, `Host`/`Origin`, and token guard:** binds `127.0.0.1` only, requires a matching `Host`
+  (`127.0.0.1:<port>` or `localhost:<port>`) and matching `Origin` when sent, and requires the
+  per-run `X-<Name>-Token` header on every `POST` and on `/api/wait` (unless the app sets a separate
+  `watch_token` gating `/api/wait` and lease release).
 - **Header via stdin:** `watch.sh` passes the auth header to `curl` via `-H @-` so the token never
   appears in process argv (readable by other local users on Linux without `hidepid` and on macOS).
 - **Exclusive bind on Windows:** binds with `SO_EXCLUSIVEADDRUSE` without address reuse so another

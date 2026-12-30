@@ -13,7 +13,7 @@ Installed Claude Code users receive plugin updates only when `plugin.json`'s ver
 ## Consequences
 
 - Version checks recognize releases solely by the `release/plugins` branch name, safe only because `github-iac` locks that branch to the release App.
-- Breaking changes bump major at 1.0+ and minor led by `**Breaking:**` at 0.x; retiring a plugin removes both its marketplace entry and `plugins/<name>/` in one PR.
+- Breaking changes bump major at 1.0+ and minor led by `**Breaking:**` at 0.x; the marketplace carries no `renames` map, and retiring a plugin removes both its marketplace entry and `plugins/<name>/` in one PR.
 
 ## Confirmation
 

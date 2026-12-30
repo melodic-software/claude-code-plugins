@@ -16,4 +16,4 @@ Plugins drawing UI elements, attaching context beside tool results, or reacting 
 
 ## Confirmation
 
-Enforced by [`check-mod-declarations.mjs`](../../scripts/plugin-mod-gate/check-mod-declarations.mjs) against [`mod-policy.json`](../../scripts/plugin-mod-gate/mod-policy.json).
+Enforced by [`check-mod-declarations.mjs`](../../scripts/plugin-mod-gate/check-mod-declarations.mjs) and [`check-mod-capabilities.mjs`](../../scripts/plugin-mod-gate/check-mod-capabilities.mjs) against [`mod-policy.json`](../../scripts/plugin-mod-gate/mod-policy.json).

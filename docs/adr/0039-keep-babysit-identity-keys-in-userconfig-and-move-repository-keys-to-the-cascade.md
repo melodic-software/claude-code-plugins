@@ -14,4 +14,4 @@
 
 ## Confirmation
 
-Verified by [`test_babysit_repo_config.py`](../../plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_repo_config.py) and [`test_floor_paths.py`](../../plugins/source-control/skills/babysit-prs/scripts/tests/test_floor_paths.py).
+Verified by [`test_babysit_repo_config.py`](../../plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_repo_config.py) and [`test_babysit_merge_policy_config_read.py`](../../plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_policy_config_read.py).

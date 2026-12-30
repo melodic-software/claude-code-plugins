@@ -16,4 +16,4 @@ An operator's Claude Code transcripts span multiple hosts whose inventory is pri
 
 ## Confirmation
 
-Verified by [`parse-transcript.test.sh`](../../plugins/session-flow/scripts/parse-transcript.test.sh) and [`transcript-scope.test.sh`](../../plugins/session-flow/scripts/transcript-scope.test.sh).
+Verified by [`test_transcript_sources.py`](../../plugins/session-flow/skills/audit-sessions/scripts/tests/test_transcript_sources.py) and [`test_transcript_run.py`](../../plugins/session-flow/skills/audit-sessions/scripts/tests/test_transcript_run.py).

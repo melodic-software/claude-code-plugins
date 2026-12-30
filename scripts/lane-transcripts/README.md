@@ -10,7 +10,13 @@ Node 22+, signed-in `gh`, and `unzip`.
 
 - **Manual schedule, serial execution:** nothing schedules the puller. Run `pull` within GitHub's
   7-day artifact retention window, then `pull-outcomes` (never concurrently, as both rewrite
-  `metrics.jsonl`). `pull-outcomes` needs no private key.
+  `metrics.jsonl`). Run `pull-outcomes` even when `pull` failed; it needs no private key:
+
+  ```bash
+  vault-exec --env LANE_TRANSCRIPT_PRIVATE_KEY=lane-transcript-private-key -- node scripts/lane-transcripts/pull.mjs pull
+  node scripts/lane-transcripts/pull.mjs pull-outcomes
+  ```
+
 - **Per-name artifact listing:** `pull.mjs` lists artifacts one name at a time because GitHub's
   repository-wide artifact listing returns HTTP 500 for this repository. New transcript upload
   job-ids must be added to `TRANSCRIPT_JOB_IDS` (checked by `pull.test.mjs`) and must not embed
@@ -19,8 +25,9 @@ Node 22+, signed-in `gh`, and `unzip`.
 - **Sink contract and cost fields:** layout and fields are owned by
   [`lib/references/lane-transcripts.md`](../../lib/references/lane-transcripts.md) (DuckDB views in
   `plugins/harness-ops/skills/observability/otel/lane-runs.sql`). Cost fields record the CLI's own
-  estimate rather than billing ([track your costs](https://code.claude.com/docs/en/costs#track-your-costs))
-  and remain private to this sink per owner decision (#7676).
+  estimate rather than billing ([track your costs](https://code.claude.com/docs/en/costs#track-your-costs));
+  the owner's observability decision covers keeping them in this private sink (#7676 left published
+  per-run cost and token fields to other issues).
 - **Concurrency report limits (`overlap.mjs`):** `created_at` is artifact creation time, so run
   starts (`created_at - duration_ms`) are inferred rather than measured, and legs uploading no
   transcript are omitted. State both limits when reporting peak concurrency. The report proposes no
