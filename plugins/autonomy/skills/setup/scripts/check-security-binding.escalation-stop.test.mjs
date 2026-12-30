@@ -13,7 +13,7 @@ const EXPECTED_STOPS = {
   "verification-divergence": STOP_RULE,
   "admission-rejection": STOP_RULE,
   demotion: STOP_RULE,
-  "structural-plan-approval": "only when the plan changes intent or the primary design",
+  "structural-plan-approval": STOP_RULE,
   "untrusted-provenance": "always: a kept trust control",
 };
 
@@ -51,14 +51,9 @@ test("the escalation table lists exactly the classes this test routes", () => {
   assert.deepEqual(Object.keys(stops).sort(), Object.keys(EXPECTED_STOPS).sort());
 });
 
-test("the stop rule names the three reasons and the kept control", () => {
-  for (const reason of [
-    "intent or vision changes",
-    "alters intent, vision or the primary design",
-    "HIGH or CRITICAL security or cost",
-  ]) {
-    assert.ok(rule.includes(reason), `stop rule lacks "${reason}"`);
-  }
+test("the stop rule comes from the org, and without one every event stops", () => {
+  assert.ok(rule.includes("a reason that the org's stop rule names"), rule);
+  assert.ok(rule.includes("without a recorded stop rule, every event stops for a person"), rule);
   assert.ok(rule.includes("`untrusted-provenance`, stops for a person whatever the reason"), rule);
 });
 

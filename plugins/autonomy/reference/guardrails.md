@@ -112,13 +112,13 @@ Six escalation event classes:
 | `verification-divergence` | a verification outcome diverges from the expected or claimed result, or two checkers of one class disagree | only under the stop rule |
 | `admission-rejection` | the admission seam rejects a signal as an audited rejection | only under the stop rule |
 | `demotion` | contrary evidence automatically demotes a promoted cell | only under the stop rule |
-| `structural-plan-approval` | an org-bound step asks a human to approve a `C4` item's plan; no shipped step raises it | only when the plan changes intent or the primary design |
+| `structural-plan-approval` | an org-bound step asks a human to approve a `C4` item's plan; no shipped step raises it | only under the stop rule |
 | `untrusted-provenance` | always, for every `C5` item | always: a kept trust control |
 
 **Stop rule.** An event class names what happened, not who acts on it. An event stops for a
-person only when it carries one of three reasons: the original intent or vision changes, a
-finding alters intent, vision or the primary design, or a HIGH or CRITICAL security or cost
-risk. Any other event goes to the lane that owns the follow-up: a failed gate or a dissent to
+person only for a reason that the org's stop rule names. An org records its stop rule and its kept
+controls once, in its own governance docs; without a recorded stop rule, every event stops for a
+person. Any other event goes to the lane that owns the follow-up: a failed gate or a dissent to
 the lane doing the work, and a demotion to its fix issues through intake, the cell re-earning
 from run evidence ([work classes](guardrails/work-classes.md)). An audited rejection stays
 final on the audit trail; a follow-up enters intake only as a new signal. A trust control the
@@ -126,7 +126,7 @@ org keeps, such as `untrusted-provenance`, stops for a person whatever the reaso
 two classes split the same way: the
 [runner escalation leaf](runner/escalation.md#terminal-handoff-at-launch) keeps
 `runner-needs-human` as a kept control and sends `runner-cap-exceeded` to the lane that owns the
-work. An org records its stop rule and kept controls in its own governance docs.
+work.
 
 **Routing obligation.** Every event class has one org-bound route in the security binding: the
 queue of the lane that owns its follow-up, or the human gate for a class that always stops.

@@ -1,23 +1,17 @@
 # When work stops for the owner
 
-Once a work item is agent-ready and its intent and vision are codified in the work-item contract,
-lanes proceed autonomously. Work stops for human intervention only when one of the configured
-owner-stop conditions below applies:
+Once a work item is agent-ready, lanes proceed on their own. Work stops for the owner only for a
+reason in the organization's [owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract),
+the only list. This page says how a lane signals such a stop and which lane decides it.
 
-1. **Intent or vision change**: original intent or vision changes, or the work item cannot answer an
-   intent question.
-2. **Implementation-time design change**: a finding during implementation alters original intent,
-   vision, or the primary design.
-3. **HIGH or CRITICAL security or billing risk**: a concrete security risk (such as leaked tokens or
-   secrets, or account compromise, especially in a public repository) or any change that can incur
-   direct billing or paid spend.
-
-| Reason | Hold signal (configured per consumer) | Lane that decides |
+| Reason in the contract | Hold signal (configured per consumer) | Lane that decides |
 |---|---|---|
-| Original intent or vision changes, or the item cannot answer an intent question | Configured owner-decision hold (for example, `needs-owner-decision` or the tracker's human-gated role label) | Intake triage |
-| A finding during implementation alters intent, vision, or the primary design | Human-gated role label (`needs-human` by default, resolved via the tracker binding) | The lane doing the work (`work-loop`, issue-resolution lane, or verification once feedback rounds reach the configured [round cap](../pr-pipeline.md#loop-caps)) |
-| A HIGH or CRITICAL security risk (leaked tokens or secrets, account compromise, or exposed financial risk) | Human-gated role label for an existing weakness; owner-decision hold for work whose result would introduce one | Intake triage for issues; the security review lane for pull requests |
-| Anything that can incur direct billing or paid spend | Human-gated role label or configured cost hold | Intake triage for issues; for pull requests, the configured merge-gate cost hold, which clears only on a recorded owner cost decision comment that quotes the owner's words verbatim |
+| Intent | Configured owner-decision hold (for example, `needs-owner-decision` or the tracker's human-gated role label); during implementation, the human-gated role label | Intake triage; during implementation, the lane doing the work |
+| Hard to undo | Human-gated role label (`needs-human` by default, resolved via the tracker binding) | The lane doing the work (`work-loop`, issue-resolution lane, or verification once feedback rounds reach the configured [round cap](../pr-pipeline.md#loop-caps)) |
+| Planned acceptance | Human-gated role label on the pull request, set before it is marked ready | The lane that opens the pull request |
+| Security | Human-gated role label for an existing weakness; owner-decision hold for work whose result would introduce one | Intake triage for issues; the security review lane for pull requests |
+| Cost | Human-gated role label or configured cost hold | Intake triage for issues; for pull requests, the configured merge-gate cost hold, which clears only on a recorded owner cost decision comment |
+| Standards and public voice | Owner-decision hold on an issue; human-gated role label on a pull request | Intake triage for issues; the lane doing the work for pull requests |
 
 Before raising a security concern as a question, plan, or stop, name the concrete surface that runs
 today (or that the work would ship), how it is exposed, and in what mode. Without a concrete
