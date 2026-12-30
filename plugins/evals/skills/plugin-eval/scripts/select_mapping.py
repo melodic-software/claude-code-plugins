@@ -304,7 +304,24 @@ def adds_instruction_text(
     return diff is not None and diff_hunks.adds_words(*diff)
 
 
+def _is_json_layout_change(
+    repo_root: str, merge_base: str | None, rel_path: str
+) -> bool:
+    if merge_base is None or not rel_path.endswith(".json"):
+        return False
+    base = git_show(repo_root, merge_base, rel_path)
+    head = git_show(repo_root, "HEAD", rel_path)
+    return (
+        base is not None
+        and head is not None
+        and no_run_text.is_json_layout_change(base, head)
+    )
+
+
 def diff_has_cut(repo_root: str, diff_base: str, rel_path: str) -> bool:
+    merge_base = resolve_merge_base(repo_root, diff_base)
+    if _is_json_layout_change(repo_root, merge_base, rel_path):
+        return False
     cuts = diff_cut_hunks(repo_root, diff_base, rel_path)
     return cuts is None or bool(cuts)
 
@@ -395,6 +412,8 @@ def _is_subsequence(old_tokens, new_tokens):
 def is_no_run_file_change(
     repo_root: str, merge_base: str, rel_path: str, hidden: bool = False
 ) -> bool:
+    if _is_json_layout_change(repo_root, merge_base, rel_path):
+        return True
     done = run_git(
         repo_root, "diff", "-U0", f"{merge_base}:{rel_path}", f"HEAD:{rel_path}"
     )

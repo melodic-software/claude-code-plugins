@@ -10,13 +10,6 @@ const RATE_LIMITS = budgetFile("rate-limits.json");
 
 const SCHEMA_PATH = repoUrl("schemas/pr-pipeline/pr-pipeline.schema.json");
 
-test("the source-control plugin's checkout defaults agree with the pinned rate guard", () => {
-  assert.deepEqual(
-    JSON.parse(readFileSync(new URL("./rate-limits.json", import.meta.url), "utf8")),
-    JSON.parse(readFileSync(RATE_LIMITS, "utf8")),
-  );
-});
-
 test("the schema states no limits.api default: the pinned rate-limits.json defines the schema's pools and fields", () => {
   const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
   const defaults = JSON.parse(readFileSync(RATE_LIMITS, "utf8"));

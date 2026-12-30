@@ -8,9 +8,7 @@
         "substrate": "egress-denied-container-pool",
         "substrate_class": "container",
         "host_interop": "none",
-        "component_reachable_hosts": [
-          "example.com"
-        ],
+        "component_reachable_hosts": ["example.com"],
         "probe_evidence": "probe-transcripts/ci-pool-a-l2.json",
         "runtime_markers": {
           "runner-pool": "ci-pool-a",
@@ -59,10 +57,7 @@
         {
           "name": "reviewer-b",
           "role": "checker",
-          "distinct_model_from": [
-            "author",
-            "reviewer-a"
-          ]
+          "distinct_model_from": ["author", "reviewer-a"]
         }
       ]
     },

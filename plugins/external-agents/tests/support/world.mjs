@@ -113,7 +113,6 @@ export function world(scenario = {}, { local, team } = {}) {
 export const agyOpts = (w, extra) => ({
   ...w.opts,
   product: "antigravity",
-  providersRoot: fixtures,
   binary: fakeAgy,
   model: "m1",
   ...extra,

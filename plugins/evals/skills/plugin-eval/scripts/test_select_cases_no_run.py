@@ -22,6 +22,10 @@ SCAFFOLD = "plugins/alpha/evals/one-basic/scaffold.sh"
 CASE_YAML = "plugins/alpha/evals/one-basic/case.yaml"
 GRADER = "plugins/alpha/evals/one-basic/graders/check.md"
 SETUP = "plugins/alpha/evals/fixtures/setup.sh"
+CASE_JSON = "plugins/alpha/evals/one-basic/package.json"
+SKILL_JSON = "plugins/alpha/skills/one/reference/data.json"
+JSON_TEXT = '{"name": "a b", "count": 1, "tags": ["x"]}\n'
+JSON_SPREAD = '{\n  "name": "a b",\n  "count": 1,\n  "tags": ["x"]\n}\n'
 
 
 class SelectCasesNoRunTest(unittest.TestCase):
@@ -653,6 +657,66 @@ class SelectCasesNoRunTest(unittest.TestCase):
         data = json.loads(res.stdout)["plugins/alpha"]
         self.assertEqual(["alpha:one"], data["no-run-exempt"])
         self.assertEqual([], data["cases"])
+
+    def _agent_runs(self) -> int:
+        return int(self._select_block()["agent-runs"])
+
+    def _json_runs(self, rel_path: str, base: str, head: str) -> int:
+        path = self.repo / rel_path
+        path.write_bytes(base.encode())
+        commit_base(self.repo, "base")
+        path.write_bytes(head.encode())
+        _commit_all(self.repo, "head")
+        return self._agent_runs()
+
+    def test_json_layout_change_is_no_run(self) -> None:
+        for head in (JSON_SPREAD, JSON_SPREAD.replace("\n", "\r\n"), JSON_TEXT.strip()):
+            for rel_path in (CASE_JSON, SKILL_JSON):
+                with self.subTest(rel_path=rel_path, head=head):
+                    self.assertEqual(0, self._json_runs(rel_path, JSON_TEXT, head))
+
+    def test_changed_json_token_still_runs(self) -> None:
+        changes = {
+            "value": JSON_SPREAD.replace('"x"', '"y"'),
+            "space inside a string": JSON_SPREAD.replace("a b", "a  b"),
+            "key order": '{"count": 1, "name": "a b", "tags": ["x"]}\n',
+            "duplicate key": JSON_SPREAD.replace(
+                '"count": 1', '"count": 1, "count": 1'
+            ),
+            "number spelling": JSON_SPREAD.replace("1,", "1.0,"),
+            "number to string": JSON_SPREAD.replace("1,", '"1",'),
+            "comment": JSON_SPREAD.replace("{\n", "{\n  // note\n"),
+            "byte order mark": "\N{ZERO WIDTH NO-BREAK SPACE}" + JSON_SPREAD,
+        }
+        for name, head in changes.items():
+            for rel_path in (CASE_JSON, SKILL_JSON):
+                with self.subTest(rel_path=rel_path, change=name):
+                    self.assertGreater(self._json_runs(rel_path, JSON_TEXT, head), 0)
+
+    def test_layout_change_of_text_that_is_not_strict_json_still_runs(self) -> None:
+        for base in ('{"a": 1,}\n', '{"a": 1 /* note */}\n', '{"a": NaN}\n'):
+            with self.subTest(base=base):
+                head = base.replace(" ", "\n  ", 1)
+                self.assertGreater(self._json_runs(CASE_JSON, base, head), 0)
+
+    def test_json_repair_that_only_removes_whitespace_still_runs(self) -> None:
+        self.assertGreater(self._json_runs(CASE_JSON, "[1 2]\n", "[12]\n"), 0)
+
+    def test_added_renamed_and_deleted_json_files_still_run(self) -> None:
+        path = self.repo / CASE_JSON
+        moved = path.with_name("moved.json")
+        path.write_text(JSON_TEXT, encoding="utf-8")
+        _commit_all(self.repo, "add")
+        self.assertGreater(self._agent_runs(), 0, "added")
+        _git(self.repo, "branch", "-f", "base")
+        _git(self.repo, "mv", CASE_JSON, str(moved.relative_to(self.repo)))
+        moved.write_text(JSON_TEXT.replace(", ", ",  "), encoding="utf-8")
+        _commit_all(self.repo, "rename")
+        self.assertGreater(self._agent_runs(), 0, "renamed")
+        _git(self.repo, "branch", "-f", "base")
+        moved.unlink()
+        _commit_all(self.repo, "delete")
+        self.assertGreater(self._agent_runs(), 0, "deleted")
 
 
 if __name__ == "__main__":

@@ -9,8 +9,14 @@
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_checks.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot_requests.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot_review_only.py", "enforcement"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot_requests.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot_review_only.py",
+    "enforcement"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_feedback.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_gh_budget.py", "enforcement"],
@@ -45,22 +51,37 @@
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_adoption.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_assess.py", "trust"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_assess_steps.py", "trust"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_assess_steps.py",
+    "trust"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_carry.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_config.py", "trust"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_config_read.py", "trust"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_config_read.py",
+    "trust"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_controls.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_cost.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_demotion.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_dependabot.py", "trust"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_dependabot_files.py", "trust"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_dependabot_files.py",
+    "trust"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_diff.py", "trust"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_eligibility.py", "trust"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_eligibility.py",
+    "trust"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_files.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_gh.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_green_main.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_history.py", "trust"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_issue_status.py", "trust"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_issue_status.py",
+    "trust"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_lane.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_lift.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_lifters.py", "trust"],
@@ -85,13 +106,31 @@
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_check.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_cli.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_cli_modes.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_constants.py", "enforcement"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_cli_modes.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_constants.py",
+    "enforcement"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_context.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_checks.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_core.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_quarantine.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_runs.py", "enforcement"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_checks.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_core.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_quarantine.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_runs.py",
+    "enforcement"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_gate.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_gh.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_issues.py", "enforcement"],
@@ -99,7 +138,10 @@
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_models.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_pins.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_queue.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_remediate.py", "enforcement"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_remediate.py",
+    "enforcement"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_runs.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_shared.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_suites.py", "enforcement"],
@@ -112,31 +154,106 @@
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_tracker_binding.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_util.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_close.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_plan.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_text.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_cli.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_exemption.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_incremental.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_index.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_judge.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_lane.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_legacy_build.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_listing.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_models.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_pacer.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_pass_check.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_reader.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_reader_core.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_records.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_siblings.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_spec_read.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_spec_trust.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_split_child.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_supersede.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "enforcement"],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_close.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_plan.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_text.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_cli.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_exemption.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_incremental.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_index.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_judge.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_lane.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_legacy_build.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_listing.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_models.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_pacer.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_pass_check.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_reader.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_reader_core.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_records.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_siblings.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_spec_read.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_spec_trust.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_split_child.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_supersede.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py",
+    "enforcement"
+  ],
+  [
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py",
+    "enforcement"
+  ],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_workflow_yaml.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_workflow_yaml_flow.py", "trust"],

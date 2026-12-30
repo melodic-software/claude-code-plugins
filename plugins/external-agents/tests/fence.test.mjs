@@ -347,9 +347,7 @@ describe("write fences and extra writable directories", () => {
       envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" },
     });
     const [a] = dirs(w, "shared");
-    const { job } = await run(
-      agyOpts(w, { providersRoot: undefined, use: "task", prompt: "fix it", addDirs: [a] }),
-    );
+    const { job } = await run(agyOpts(w, { use: "task", prompt: "fix it", addDirs: [a] }));
     assert.equal(job.mode, "write");
     assert.deepEqual(cliArgs(job).map(withoutLimit), [
       "--mode",

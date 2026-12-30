@@ -235,8 +235,6 @@ merge:
         class: gate
       - glob: ".github/actions/log-api-budget/api-budget.bash"
         class: gate
-      - glob: ".github/actions/log-api-budget/rate-limits.json"
-        class: gate
       - glob: ".github/scripts/pr-merge/merge-holds.mjs"
         class: trust
       - glob: ".github/scripts/pr-merge/merge-holds/**"

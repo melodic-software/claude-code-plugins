@@ -7,9 +7,7 @@
       "L2": {
         "substrate": "egress-denied-container-pool",
         "substrate_class": "container",
-        "component_reachable_hosts": [
-          "example.com"
-        ],
+        "component_reachable_hosts": ["example.com"],
         "probe_evidence": "probe-transcripts/ci-pool-a-l2-concrete-dot-traversal.json",
         "runtime_markers": {
           "runner-pool": "ci-pool-a",

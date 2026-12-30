@@ -22,6 +22,8 @@
       "!plugins/themes/hooks/bedroom/{lights,core/signals.gen,pieces/index}.ts",
       // outside-limit: the color helper of Claude Code's own plugin-authoring skill, which says to copy it unchanged: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/themes/README.md#files
       "!plugins/themes/hooks/make-colors.{js,d.ts}",
+      // outside-limit: the file has a raw line break inside a string on purpose, so no JSON parser can read it: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-config/skills/audit-permission-state/scripts/automode-block-lint.test.sh
+      "!plugins/harness-config/skills/audit-permission-state/evals/fixtures/automode-config-rawctl.json",
       // outside-limit: a copy that check-good-css-drift.sh holds to its upstream blob: https://github.com/vojtaholik/good-css
       "!plugins/user-interface/skills/write-css/vendor/check-css.mjs"
     ]
@@ -107,6 +109,26 @@
         "lib/cdn-pins/pins.json",
         "plugins/playwright/skills/demo-video/scripts/fixture/motion/capture/timeline.json",
         "vendor/gitleaks/gitleaks-rules.json"
+      ],
+      "formatter": {
+        "enabled": false
+      }
+    },
+    {
+      // Invariant: test files whose layout is what the named test checks, so formatting one makes that test fail.
+      "includes": [
+        // outside-limit: the reader takes one JSON record per line, as the OpenTelemetry file exporter writes it: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-ops/skills/observability/otel/session-report.test.sh
+        "plugins/harness-ops/skills/observability/otel/fixtures/cc-logs.capture.json",
+        // outside-limit: the test compares the script's report with this file byte for byte: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-ops/skills/plugins/scripts/fleet-state.test.sh
+        "plugins/harness-ops/skills/plugins/scripts/fixtures/fleet-state-pin.json",
+        // outside-limit: the test checks that a saved state is written back byte for byte: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/shared/tests/test_session.py
+        "plugins/planning/shared/tests/fixtures/state-written-f6f1318.json",
+        // outside-limit: the scanner test needs a value on the line after its key: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.test.sh
+        "plugins/testing/skills/audit/evals/fixtures/config/multiline-guard/playwright.config.ts",
+        // outside-limit: the scanner test needs a value that continues on the next line: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.test.sh
+        "plugins/testing/skills/audit/evals/fixtures/config/split-value/playwright.config.ts",
+        // outside-limit: the test compares the evidence script's output with each file byte for byte: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_verify_index.py
+        "scripts/fixtures/verify-pass-out/{allow-pass,allow-pass-and-pass-notes,refusal}.json"
       ],
       "formatter": {
         "enabled": false

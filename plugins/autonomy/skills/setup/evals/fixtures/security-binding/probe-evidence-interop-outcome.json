@@ -8,9 +8,7 @@
         "substrate": "egress-denied-container-pool",
         "substrate_class": "container",
         "host_interop": "wsl2",
-        "component_reachable_hosts": [
-          "example.com"
-        ],
+        "component_reachable_hosts": ["example.com"],
         "probe_evidence": "probe-transcripts/ci-pool-a-l2-interop-outcome.json",
         "runtime_markers": {
           "runner-pool": "ci-pool-a",

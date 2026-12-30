@@ -9,7 +9,7 @@ import os
 import pathlib
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Protocol, cast
 
 sys.path.insert(
@@ -416,17 +416,26 @@ def sh_verify_approval_lift_default(indent: str) -> list[str]:
     ]
 
 
+FORMATTER_LINE_WIDTH = 100
+
+
+def _json_row(glob: str, path_class: str) -> str:
+    row = f"  [{json.dumps(glob)}, {json.dumps(path_class)}]"
+    if len(f"{row},") <= FORMATTER_LINE_WIDTH:
+        return row
+    return f"  [\n    {json.dumps(glob)},\n    {json.dumps(path_class)}\n  ]"
+
+
+def _json_rows(classes: Iterable[tuple[str, str]]) -> str:
+    return "[\n" + ",\n".join(_json_row(g, c) for g, c in classes) + "\n]\n"
+
+
 def render_hold_path_classes_json() -> str:
-    rows = [f"  [{json.dumps(g)}, {json.dumps(c)}]" for g, c in floor_classes()]
-    return "[\n" + ",\n".join(rows) + "\n]\n"
+    return _json_rows(floor_classes())
 
 
 def render_builtin_hold_path_classes_json() -> str:
-    rows = [
-        f"  [{json.dumps(g)}, {json.dumps(c)}]"
-        for g, c in PATH_RULES.floor_for().classes
-    ]
-    return "[\n" + ",\n".join(rows) + "\n]\n"
+    return _json_rows(PATH_RULES.floor_for().classes)
 
 
 MERGE_HOLDS_MODULES = ".github/scripts/pr-merge/merge-holds"
