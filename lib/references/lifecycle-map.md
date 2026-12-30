@@ -8,7 +8,7 @@ until a production repository exists. The rules each lane follows live
 in [the PR pipeline contract](pr-pipeline.md) and `config/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-27, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-30, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity, except that a
@@ -172,7 +172,7 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `formal-verification` | Required CI runs its `check.mjs` |
 | `guardrails` | Required CI runs its `reference-verify.sh` |
-| `harness-ops` | Apply a Claude Code release loads `harness-ops:changelog` and runs its changelog status script |
+| `harness-ops` | Apply a Claude Code release has the model read the instructions of its `changelog` skill and runs its changelog status script |
 | `instruction-placement` | Required CI runs its `render-index.sh check` on `AGENTS.md` |
 | `performance` | Required CI runs its `ratchet.py check` |
 | `playbooks` | File upstream drift runs the `boris` and `skill-authoring` skills' `update.sh --check` |
