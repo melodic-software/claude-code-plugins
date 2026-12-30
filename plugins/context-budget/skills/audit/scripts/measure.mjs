@@ -165,11 +165,11 @@ class ParseError extends Error {}
 function parseTokenCell(cell) {
   const t = cell.trim();
   let m = t.match(/^~?\s*([\d.]+)k$/i);
-  if (m) return { tokens: Math.round(parseFloat(m[1]) * 1000), rounded: true };
+  if (m) return { tokens: Math.round(Number.parseFloat(m[1]) * 1000), rounded: true };
   m = t.match(/^[~<]\s*(\d+)$/);
-  if (m) return { tokens: parseInt(m[1], 10), rounded: true };
+  if (m) return { tokens: Number.parseInt(m[1], 10), rounded: true };
   m = t.match(/^(\d+)$/);
-  if (m) return { tokens: parseInt(m[1], 10), rounded: false };
+  if (m) return { tokens: Number.parseInt(m[1], 10), rounded: false };
   throw new ParseError(`unrecognized token cell: ${JSON.stringify(cell)}`);
 }
 

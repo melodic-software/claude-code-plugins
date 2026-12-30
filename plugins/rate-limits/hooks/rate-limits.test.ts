@@ -1,5 +1,5 @@
 import { expect, mock, test as kitTest, type TestBody, type TestOptions } from 'claude-code/testing'
-import type { PromptOrigin, RenderSurface, TurnStepResult } from 'claude-code'
+import type { PromptOrigin, RenderSurface, SessionCompactTrigger, SessionEndReason, SessionMessage, TurnStepResult } from 'claude-code'
 
 type Kit = Parameters<TestBody>[0]
 type Stub = Parameters<TestBody>[1]
@@ -135,12 +135,12 @@ const BAND = {
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
-const MESSAGES = [{ role: 'user', text: 'hello', toolUses: [] }]
+const MESSAGES: SessionMessage[] = [{ role: 'user', text: 'hello', toolUses: [] }]
 const start = ($: Kit) => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
 const measure = ($: Kit, rateLimits: Limit[]) => $.session.measure({ context: { window: 200_000 }, rateLimits, changed: ['rateLimits'] })
-const complete = ($: Kit) => $.turn.complete({ text: 'done', reason: 'answer' } as any)
-const compact = ($: Kit, trigger = 'manual') => $.session.compact({ trigger, messages: MESSAGES } as any)
-const end = ($: Kit, reason: string, resumeId = 'sess-1') => $.session.end({ reason, sessionId: 'sess-1', resume: { id: resumeId } } as any)
+const complete = ($: Kit) => $.turn.complete({ answer: 'done', durationMs: 0, isAborted: false, turnId: 'turn-1', reason: 'answer' })
+const compact = ($: Kit, trigger: SessionCompactTrigger = 'manual') => $.session.compact({ trigger, messages: MESSAGES })
+const end = ($: Kit, reason: SessionEndReason, resumeId = 'sess-1') => $.session.end({ reason, sessionId: 'sess-1', resume: { id: resumeId } })
 
 const identity = (uuid: string | undefined, email: string, mtimeMs: number, extra: object = {}) => ({
   text: JSON.stringify({ ...extra, oauthAccount: { ...(uuid === undefined ? {} : { accountUuid: uuid }), emailAddress: email } }),
@@ -161,9 +161,7 @@ const TOAST_EDGE_7D = '7d at the 95% line threshold · resets 2026-10-08 09:00 U
 const STEP = { turnId: 't', index: 0, model: 'm', messageCount: 1 }
 const STEP_ANSWER: TurnStepResult = { turnId: 't', index: 0, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: null }
 const answerStep = (on: Stub, $: Kit) => {
-  on('turn.step', async function* () {
-    return STEP_ANSWER
-  })
+  on('turn.step', async function* () { yield* []; return STEP_ANSWER })
   return (async () => {
     for await (const chunk of $.turn.step(STEP)) void chunk
   })()
@@ -603,8 +601,8 @@ const BAND_ON = { options: { rate_limits_enabled: false, rate_limits_band: true 
 const BAND_ROW = /^rate-limits: 5h \S+ \| 7d /
 const drawn = ($: Kit, surface: 'terminal' | 'desktop' | 'vscode') =>
   mounted($, surface, async ui => (await ui.findAll({ type: 'Text' })).map(t => t.text))
-const command = ($: Kit, args?: string, name = 'rate-limits') =>
-  $.command.run({ command: name, ...(args === undefined ? {} : { args }) } as any)
+const command = ($: Kit, args = '', name = 'rate-limits') =>
+  $.command.run({ command: name, args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })
 
 test('band: off by default, so a terminal mount returns only what is drawn beneath', NO_WRITES, async ($, on) => {
   world(on)
@@ -818,7 +816,7 @@ test('toast: a refused toast leaves the line to Claude, the transcript line and 
   let runs = 0
   const { w } = world(on, {}, { HOME }, ['ui.toast', 'tool.call'])
   on('ui.toast', () => ({ deny: 'no toasts here' }))
-  on('tool.call', () => (runs += 1, { result: { stdout: 'ok' }, text: 'ok' }))
+  on('tool.call', () => { runs += 1; return { result: { stdout: 'ok' }, text: 'ok' } })
   await bash($)
   w.limits = limits(96)
   expect(await toolLines($)).toEqual([EDGE_5H])
@@ -862,7 +860,7 @@ test('toast: a rise the /rate-limits command or the status tool reads is shown a
   await command($)
   expect(w.toasts).toEqual([TOAST_EDGE])
   w.limits = limits(undefined, 96)
-  await $.tool.call({ tool: 'mcp__rate-limits__status' } as any)
+  await $.tool.call({ tool: 'mcp__rate-limits__status' })
   expect(w.toasts).toEqual([TOAST_EDGE, '5h reset, below the 95% line threshold', TOAST_EDGE_7D])
 })
 
@@ -914,7 +912,7 @@ test('notice: on desktop Dismiss clears the row, which names no command and carr
 
 test('pull tool: latest figures, verdicts and the spend limit, with no line attached', NO_WRITES, async ($, on) => {
   world(on, { limits: [...limits(96), { kind: 'spend_limit', percentUsed: 104.5 }] })
-  const answer = await $.tool.call({ tool: 'mcp__rate-limits__status' } as any)
+  const answer = await $.tool.call({ tool: 'mcp__rate-limits__status' })
   expect(answer.context).toBeUndefined()
   expect(JSON.parse(resultText(answer))).toEqual({
     source: 'the last API response',
@@ -1394,7 +1392,7 @@ test(
         register(on) {
           on('tool.call', async ($, e, next) => {
             const result = await next(e)
-            return { ...result, context: [...(result.context ?? []), 'other-mod line'] } as any
+            return { ...result, context: [...(result.context ?? []), 'other-mod line'] } as typeof result
           })
         },
       },

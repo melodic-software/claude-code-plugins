@@ -1,11 +1,17 @@
-import { expect, test } from "claude-code/testing";
+import type {
+  ContextCategory,
+  RenderSurface,
+  SessionContextBreakdown,
+  UsageUnit,
+} from "claude-code";
+import { expect, type Mounted, type TestBody, test } from "claude-code/testing";
 
 import { SKILLS_FIX, tokens } from "./parts";
 
 const PANE = "context-budget-live";
 const HEADER = "◆ context 90k of 1M · compacts at 955k 9%";
 
-const CATEGORIES = [
+const CATEGORIES: ContextCategory[] = [
   { name: "System prompt", tokens: 10_000, color: "promptBorder", isDeferred: false, kind: "used" },
   { name: "Messages", tokens: 80_000, color: "permission", isDeferred: false, kind: "used" },
   {
@@ -29,7 +35,7 @@ type Usage =
   | "skills-over"
   | "skills-under";
 
-const withSkills = (skills: number) =>
+const withSkills = (skills: number): ContextCategory[] =>
   CATEGORIES.flatMap((c) =>
     c.kind === "free"
       ? [{ ...c, tokens: c.tokens - skills }]
@@ -49,12 +55,12 @@ const withSkills = (skills: number) =>
 
 const SKILLS: Partial<Record<Usage, number>> = { "skills-over": 10_000, "skills-under": 9_000 };
 
-const breakdown = (threshold: boolean, skills?: number) => ({
-  categories: skills !== undefined ? withSkills(skills) : CATEGORIES,
+const breakdown = (threshold: boolean, skills?: number): SessionContextBreakdown => ({
+  categories: skills === undefined ? CATEGORIES : withSkills(skills),
   totalTokens: 90_000,
   maxTokens: 1_000_000,
   rawMaxTokens: 1_000_000,
-  autocompactSource: "model",
+  autocompactSource: "model-default",
   percentage: 9,
   gridRows: [],
   model: "Opus 5.5",
@@ -66,8 +72,11 @@ const breakdown = (threshold: boolean, skills?: number) => ({
   apiUsage: null,
 });
 
+type Kit = Parameters<TestBody>[0];
+type Stub = Parameters<TestBody>[1];
+
 const world = (
-  on: any,
+  on: Stub,
   usage: Usage = "breakdown",
   held?: { call: number; until: Promise<void>; reached?: () => void },
 ) => {
@@ -76,7 +85,7 @@ const world = (
     registered: [] as unknown[],
     usageCalls: 0,
     toasts: [] as string[],
-    surfaces: ["terminal"],
+    surfaces: ["terminal"] as RenderSurface[],
   };
   on("session.surfaces", () => ({ value: w.surfaces }));
   on("session.usage", async ($: unknown, e: { breakdown?: string }) => {
@@ -124,31 +133,44 @@ const world = (
   });
   on("session.start", () => ({ cwd: "/work" }));
   on("session.end", ($: unknown, e: { sessionId: string }) => ({ sessionId: e.sessionId }));
-  on("session.measure", ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }));
+  on("session.measure", ($: unknown, e: { changed: readonly UsageUnit[] }) => ({
+    changed: [...e.changed],
+  }));
   on("prompt.submit", ($: unknown, e: { text: string }) => ({ text: e.text }));
-  on("ui.render", { component: "AbovePrompt" }, () => h("Text", {}, "other plugin row"));
+  on("ui.render", { component: "AbovePrompt" }, () => ({
+    type: "Text",
+    children: ["other plugin row"],
+  }));
   return w;
 };
 
-const submit = ($: any) =>
-  $.prompt.submit({ text: "hello", wait: false, origin: { kind: "user" } });
-const run = ($: any, args: string) => $.command.run({ command: "context-budget", args });
-const live = ($: any) => run($, "live");
-const start = ($: any) => $.session.start({ cwd: "/work" });
-const measure = ($: any, changed: string[] = ["context"]) =>
+const submit = ($: Kit) =>
+  $.prompt.submit({ text: "hello", wait: false, origin: { kind: "composer" } });
+const run = ($: Kit, args: string) =>
+  $.command.run({
+    command: "context-budget",
+    args,
+    origin: { kind: "composer" },
+    presentation: { isFullscreen: false, columns: 120 },
+  });
+const live = ($: Kit) => run($, "live");
+const start = ($: Kit) =>
+  $.session.start({ cwd: "/work", surface: "terminal", isInteractive: true });
+const measure = ($: Kit, changed: UsageUnit[] = ["context"]) =>
   $.session.measure({
     context: { window: 1_000_000, tokens: 88_000, percent: 9 },
     rateLimits: [],
     changed,
   });
-const showBand = async ($: any) => {
+const showBand = async ($: Kit) => {
   await run($, "live band");
   await measure($);
 };
 
+type Drawing = Pick<Mounted, "findAll" | "unmount">;
 type Found = { type: string; text: string; props: Record<string, unknown>; children: unknown[] };
 
-const mountPane = ($: any, surface: "terminal" | "desktop" = "terminal") =>
+const mountPane = ($: Kit, surface: "terminal" | "desktop" = "terminal") =>
   $.ui.mount({
     plugin: "context-budget",
     surface,
@@ -164,13 +186,21 @@ const mountPane = ($: any, surface: "terminal" | "desktop" = "terminal") =>
     },
   });
 
-const mountBand = ($: any, { bodyColumns = 60, hasSurvey = false, surface = "terminal" } = {}) =>
+const mountBand = (
+  $: Kit,
+  {
+    bodyColumns = 60,
+    hasSurvey = false,
+    surface = "terminal",
+  }: { bodyColumns?: number; hasSurvey?: boolean; surface?: RenderSurface } = {},
+) =>
   $.ui.mount({
     plugin: "context-budget",
     surface,
     component: "AbovePrompt",
     props: {
       hasSurvey,
+      isCollapsed: false,
       isWorking: false,
       maxRows: 12,
       bodyColumns,
@@ -179,12 +209,12 @@ const mountBand = ($: any, { bodyColumns = 60, hasSurvey = false, surface = "ter
     },
   });
 
-const textNodes = async (ui: any): Promise<Found[]> => {
+const textNodes = async (ui: Drawing): Promise<Found[]> => {
   const found: Found[] = await ui.findAll({ type: "Text" });
   await ui.unmount();
   return found;
 };
-const texts = async (ui: any): Promise<string[]> => (await textNodes(ui)).map((t) => t.text);
+const texts = async (ui: Drawing): Promise<string[]> => (await textNodes(ui)).map((t) => t.text);
 
 const segments = (found: Found[]) => found.filter((t) => /^[█░]+$/.test(t.text));
 
@@ -370,7 +400,7 @@ test("band: a bordered band of header, bar and legend, five rows, above other pl
   );
 });
 
-const desktopBand = async ($: any) => {
+const desktopBand = async ($: Kit) => {
   await showBand($);
   const ui = await mountBand($, { surface: "desktop" });
   const boxes: Found[] = await ui.findAll({ type: "Box" });
@@ -534,7 +564,7 @@ for (const reason of ["clear", "resume"] as const) {
   test(`band: a session.end (${reason}) clears the old figures until the next measurement`, async ($, on) => {
     world(on);
     await showBand($);
-    await $.session.end({ reason, sessionId: "s1", resume: { id: "s1" } } as any);
+    await $.session.end({ reason, sessionId: "s1", resume: { id: "s1" } });
     expect(await texts(await mountBand($))).toEqual(["other plugin row"]);
     await measure($);
     expect(await texts(await mountBand($))).toContain(HEADER);
@@ -552,7 +582,7 @@ test("band: a refresh in flight when the session ends writes nothing", BAND_OPT,
   });
   const inFlight = measure($);
   await held;
-  await $.session.end({ reason: "clear", sessionId: "s1" } as any);
+  await $.session.end({ reason: "clear", sessionId: "s1", resume: { id: "s1" } });
   release();
   await inFlight;
   expect(await texts(await mountBand($))).toEqual(["other plugin row"]);
@@ -639,7 +669,7 @@ test("command: session.start registers /context-budget to run mid-turn", async (
 for (const reason of ["clear", "resume"] as const) {
   test(`command: the prompt after a session.end (${reason}) registers /context-budget again`, async ($, on) => {
     const w = world(on);
-    await $.session.end({ reason, sessionId: "s1", resume: { id: "s1" } } as any);
+    await $.session.end({ reason, sessionId: "s1", resume: { id: "s1" } });
     expect(await submit($)).toEqual({ text: "hello" });
     expect(w.registered).toEqual([expect.objectContaining({ name: "context-budget" })]);
     await submit($);
@@ -654,7 +684,7 @@ test("command: a prompt with no session.end before it registers nothing and pass
 });
 
 const stubEnablementLayers = (
-  on: any,
+  on: Stub,
   { repoYaml, userConfig }: { repoYaml?: string; userConfig?: Record<string, unknown> } = {},
 ) => {
   const repoFile = "/work/docs/conventions/context-budget.yaml";

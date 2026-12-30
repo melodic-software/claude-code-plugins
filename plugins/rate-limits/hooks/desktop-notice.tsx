@@ -32,7 +32,7 @@ function line(Text: Elements["Text"], c: DesktopChange, nowMs: number) {
         <Text dimColor>{now}</Text>
       </Text>
     );
-  const resetsMs = c.resetsAt === undefined ? NaN : Date.parse(c.resetsAt) - nowMs;
+  const resetsMs = c.resetsAt === undefined ? Number.NaN : Date.parse(c.resetsAt) - nowMs;
   const resets =
     Number.isFinite(resetsMs) && resetsMs > 0 ? ` · resets in ${inWords(resetsMs)}` : "";
   const mark = `${c.event === "edge" ? "past" : "nearing"} ${c.threshold}%`;
