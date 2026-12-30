@@ -46,7 +46,7 @@ config, or install anything.
    (remediation: Claude Code's plugin configuration prompt for `knowledge`) or a machine-absolute
    path (not portable for repository work).
 2. **Extraction node deps**. INFO. Probe whether
-   `${CLAUDE_PLUGIN_DATA}/node_modules/@melodic/video-digestion` exists (the video-digest and
+   `${CLAUDE_PLUGIN_DATA}/node_modules/@melodic-software/video-digestion` exists (the video-digest and
    course-digest pipelines share it). Missing is INFO, not FAIL: each ingest skill self-provisions
    on first run, and `apply install-deps` pre-provisions. Remediation: `apply install-deps`.
 3. **Playwright Chromium**. INFO. Probe whether the browsers path

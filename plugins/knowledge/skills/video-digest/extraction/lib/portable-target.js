@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { parseGitHubUrl } from "@melodic/repo-analysis";
+import { parseGitHubUrl } from "@melodic-software/repo-analysis";
 
 /** @param {string[]} args */
 function git(args) {

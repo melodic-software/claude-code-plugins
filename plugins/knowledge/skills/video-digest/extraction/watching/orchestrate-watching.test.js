@@ -1,4 +1,4 @@
-import { deduplicateFrames as realDeduplicateFrames } from "@melodic/video-digestion/frames/dedup";
+import { deduplicateFrames as realDeduplicateFrames } from "@melodic-software/video-digestion/frames/dedup";
 import { describe, expect, it, vi } from "vitest";
 
 import { cuesInMediaTime, watchingInVideoTime } from "../lib/time-range.js";

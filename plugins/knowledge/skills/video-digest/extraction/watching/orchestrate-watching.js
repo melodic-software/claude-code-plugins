@@ -1,8 +1,8 @@
-import { createContactSheet } from "@melodic/video-digestion/frames/contact-sheet";
-import { deduplicateFrames, hashImageFile } from "@melodic/video-digestion/frames/dedup";
-import { extractSceneFrames } from "@melodic/video-digestion/frames/scene-detect";
-import { probeVideoDuration } from "@melodic/video-digestion/media/ffprobe-duration";
-import { createLogger } from "@melodic/video-digestion/shared/logger";
+import { createContactSheet } from "@melodic-software/video-digestion/frames/contact-sheet";
+import { deduplicateFrames, hashImageFile } from "@melodic-software/video-digestion/frames/dedup";
+import { extractSceneFrames } from "@melodic-software/video-digestion/frames/scene-detect";
+import { probeVideoDuration } from "@melodic-software/video-digestion/media/ffprobe-duration";
+import { createLogger } from "@melodic-software/video-digestion/shared/logger";
 
 import {
   cueAnchorTimestamps,

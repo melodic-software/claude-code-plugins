@@ -15,7 +15,7 @@ const captured = vi.hoisted(() => ({
   stdout: [],
 }));
 
-vi.mock("@melodic/video-digestion/shared/terminal", () => ({
+vi.mock("@melodic-software/video-digestion/shared/terminal", () => ({
   writeStderr: (text) => {
     captured.stderr.push(String(text));
   },

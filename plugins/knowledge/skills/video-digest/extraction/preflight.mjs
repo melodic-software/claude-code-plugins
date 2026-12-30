@@ -40,7 +40,9 @@ try {
 if (dataProblem) {
   lines.push(`video-extraction deps: UNKNOWN - ${dataProblem}`);
 } else if (data) {
-  const installed = fs.existsSync(path.join(data, "node_modules", "@melodic", "video-digestion"));
+  const installed = fs.existsSync(
+    path.join(data, "node_modules", "@melodic-software", "video-digestion"),
+  );
   lines.push(
     installed
       ? "video-extraction deps: installed"

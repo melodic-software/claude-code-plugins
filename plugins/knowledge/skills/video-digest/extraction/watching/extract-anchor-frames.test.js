@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { isIntervalFrame } from "@melodic/video-digestion/frames/dedup";
+import { isIntervalFrame } from "@melodic-software/video-digestion/frames/dedup";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {

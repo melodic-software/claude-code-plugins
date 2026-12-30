@@ -5,7 +5,7 @@ import { runWatchCli } from "../watch/run-watch.js";
 
 const captured = vi.hoisted(() => ({ stderr: [] }));
 
-vi.mock("@melodic/video-digestion/shared/terminal", () => ({
+vi.mock("@melodic-software/video-digestion/shared/terminal", () => ({
   writeStderr: (text) => {
     captured.stderr.push(String(text));
   },

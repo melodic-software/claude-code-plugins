@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { toIsoTime } from "../acquisition/caption-wait.js";
 import { readJsonFile } from "../lib/watch-frame-index.js";

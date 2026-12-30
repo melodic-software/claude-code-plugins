@@ -1,5 +1,5 @@
-import { fail, ok, timed } from "@melodic/video-digestion/shared/result";
-import { writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { fail, ok, timed } from "@melodic-software/video-digestion/shared/result";
+import { writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { loginOrPromptManual } from "../lib/auth/manual-login.js";
 import { login as teachableLogin } from "../lib/auth/teachable-sso.js";
