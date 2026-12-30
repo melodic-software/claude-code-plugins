@@ -48,7 +48,7 @@ file, before the first board operation:
 - **markdown** (the default): [markdown.md](../../reference/board-backends/markdown.md). One file
   per board in the repository's board directory, written only through the checked-in script.
 - **miro**: [miro.md](../../reference/board-backends/miro.md). Live board via Miro MCP server
-  (`melodic-software/mcp-servers`), configured separately.
+  (`melodic-software/tools`), configured separately.
 
 Choose the backend before anything else, by the first rule that answers: a `--backend markdown|miro`
 argument; the board reference's shape (a Miro board URL is `miro`, a `.md` path is `markdown`);

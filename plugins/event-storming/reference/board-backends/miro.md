@@ -2,9 +2,9 @@
 
 The live-board backend. It maps each operation in [board-operations.md](../board-operations.md)
 to the first-party Miro MCP server's tools
-([`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers),
-`servers/miro`), and holds every Miro detail: tool names, colors, shapes and coordinates. Skill
-bodies name operations only.
+([`servers/miro`](https://github.com/melodic-software/tools/tree/main/servers/miro) in
+`melodic-software/tools`), and holds every Miro detail: tool names, colors, shapes and
+coordinates. Skill bodies name operations only.
 
 ---
 
@@ -21,15 +21,15 @@ bodies name operations only.
 
 ## Miro board access via the Miro MCP server
 
-The live-board path uses the first-party **Miro MCP server** in
-[`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers) (`servers/miro`),
-a standalone local-stdio MCP server that exposes the full board lifecycle (create → populate →
-delete-teardown) plus connectors, frames, tags, and overlap detection. It is **separate from
-`event-storming`**: markdown is the default output, and the board capability is opt-in, so enabling
-`event-storming` does not start a Miro MCP server.
+The live-board path uses the first-party **Miro MCP server**,
+[`servers/miro`](https://github.com/melodic-software/tools/tree/main/servers/miro) in
+`melodic-software/tools`, a standalone local-stdio MCP server that exposes the full board
+lifecycle (create → populate → delete-teardown) plus connectors, frames, tags, and overlap
+detection. It is **separate from `event-storming`**: markdown is the default output, and the board
+capability is opt-in, so enabling `event-storming` does not start a Miro MCP server.
 
 > **Why the first-party server and not Miro's hosted one.** The live-board path targets the
-> first-party local-stdio server in `melodic-software/mcp-servers` so that board teardown is
+> first-party local-stdio server in `melodic-software/tools` so that board teardown is
 > possible and board and workshop content never leaves for a third-party remote MCP. For the tools
 > Miro's hosted server exposes, fetch
 > [MCP Tools and Capabilities](https://developers.miro.com/docs/mcp-intro#-mcp-tools-and-capabilities)
@@ -55,8 +55,8 @@ failing call is unavailable too.
 A fresh consumer has only `event-storming` installed, so the Miro MCP server must be **configured
 in your MCP harness** before using `--backend miro`.
 
-1. **Get the server:** follow the `servers/miro` install and registration instructions in
-   [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers).
+1. **Get the server:** clone its repository and follow the install and registration instructions in
+   [`servers/miro/README.md`](https://github.com/melodic-software/tools/blob/main/servers/miro/README.md).
 2. **Create a Miro API token:** get a token from
    https://miro.com/app/settings/user-profile/apps and supply it as `MIRO_API_TOKEN` through your
    harness's secret mechanism (never hardcode secrets in committed repo files). Grant only the
@@ -109,8 +109,9 @@ facilitator also gives persona agents a summary ordered by zone.
 ### Valid sticky note colors
 
 The colors the sticky tools accept are the `STICKY_NOTE_COLORS` list in
-`servers/miro/src/tools/sticky-notes.ts` in `melodic-software/mcp-servers`; the mapping below
-gives each of them one EventStorming role. Correlate that list with Miro's own
+[`servers/miro/src/tools/sticky-notes.ts`](https://github.com/melodic-software/tools/blob/main/servers/miro/src/tools/sticky-notes.ts)
+in `melodic-software/tools`; the mapping below gives each of them one EventStorming role.
+Correlate that list with Miro's own
 [`StickyNoteStyle.fill_color`](https://miroapp.github.io/api-clients/python/miro_api/models/sticky_note_style.html#StickyNoteStyle.fill_color).
 
 ### EventStorming → Miro Color + Shape Mapping (Every Color Assigned)
