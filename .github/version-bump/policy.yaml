@@ -20,6 +20,8 @@ tools:
         digest: {asset: 'lefthook_{version}_Linux_x86_64'}
       - path: {regex: '^LEFTHOOK_SHA256_ARM64=([0-9a-f]{64})$'}
         digest: {asset: 'lefthook_{version}_Linux_arm64'}
+      - path: {regex: '^LEFTHOOK_SHA256_WINDOWS_X64=([0-9a-f]{64})$'}
+        digest: {asset: 'lefthook_{version}_Windows_x86_64.exe'}
 
   go:
     class: third-party
@@ -96,6 +98,22 @@ tools:
     file: .github/scripts/pr-require-checks/install-hook-linters.sh
     version: {regex: '^GDTOOLKIT_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
     source: {type: pypi, package: gdtoolkit}
+
+  hyperfine:
+    class: third-party
+    line: major
+    file: .github/scripts/pr-require-checks/install-hook-linters.sh
+    version: {regex: '^HYPERFINE_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
+    source: {type: github-release, repo: sharkdp/hyperfine, tagPrefix: v}
+    verify:
+      unverified: sharkdp/hyperfine publishes no checksum file; the digest is of the archive GitHub serves after the cooldown.
+    fields:
+      - path: {regex: '^HYPERFINE_LINUX_AMD64_SHA256="([0-9a-f]{64})"$'}
+        digest: {assetFile: 'hyperfine-v{version}-x86_64-unknown-linux-musl.tar.gz'}
+      - path: {regex: '^HYPERFINE_LINUX_ARM64_SHA256="([0-9a-f]{64})"$'}
+        digest: {assetFile: 'hyperfine-v{version}-aarch64-unknown-linux-musl.tar.gz'}
+      - path: {regex: '^HYPERFINE_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$'}
+        digest: {assetFile: 'hyperfine-v{version}-x86_64-pc-windows-msvc.zip'}
 
   gh-preflight:
     class: own

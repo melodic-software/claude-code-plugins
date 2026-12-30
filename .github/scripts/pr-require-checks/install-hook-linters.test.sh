@@ -152,7 +152,7 @@ gdformat --version"
 
   action="$ROOT/.github/actions/pr-require-checks/check-hook-budget-${os,,}/action.yml"
   requested=" $(sed -n 's|^    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh ||p' "$action") "
-  if [[ "$requested" == *" tombi "* && "$requested" == *" gdtoolkit "* && "$requested" == *" sqruff "* && "$requested" == *" gh-preflight "* ]]; then
+  if [[ "$requested" == *" tombi "* && "$requested" == *" gdtoolkit "* && "$requested" == *" sqruff "* && "$requested" == *" gh-preflight "* && "$requested" == *" hyperfine "* ]]; then
     ok "$os requests every language tool that the shared hooks need"
   else
     bad "$os hook budget requests the wrong tools" "$requested"

@@ -83,7 +83,7 @@ graphql-operations ci-only ci-workflows composite
 queued-pr ci-only merge queue only
 changelog-fragments-release ci-only release pull request only, scripts/check-changelog-fragments.sh --check-release <base>
 vendor-version-bump ci-only scripts/check-vendor-version-bump.sh --check-bump <base>
-git-hook-time-budget ci-only scripts/check-git-hook-time-budget.sh --base <base>
+git-hook-times ci-only components/command-timing/time-git-hooks.sh of standards
 evals-quality ci-only bash plugins/skill-quality/scripts/check-evals-quality.sh <eval sets>
 eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.py <plugin eval dir>
 eval-grader-separation ci-only diff-scoped gate, scripts/check-eval-grader-separation.sh <base>
