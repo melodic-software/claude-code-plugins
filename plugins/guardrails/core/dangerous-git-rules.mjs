@@ -525,8 +525,35 @@ function isTransferValueLong(longs, word) {
   return false;
 }
 
+const FETCH_SWITCHES = [
+  ["all", 2, { all: 1 }],
+  ["no-all", 5, { all: 0 }],
+  ["multiple", 1, { multiple: true }],
+  ["no-multiple", 4, { multiple: false }],
+];
+const EXACT_SWITCHES = FETCH_SWITCHES.slice(0, 3).map(([full, , set]) => [full, full.length, set]);
+
+function readTransferShorts(sub, word) {
+  const set = {};
+  for (let i = 1; i < word.length; i++) {
+    if (sub === "fetch" && word[i] === "m") set.multiple = true;
+    if (TRANSFER_VALUE_OPTIONS[sub].shorts.includes(word[i])) {
+      return { set, takesNext: i === word.length - 1 };
+    }
+  }
+  return { set };
+}
+
+function readTransferOption(sub, word) {
+  if (!word.startsWith("--")) return readTransferShorts(sub, word);
+  if (word.includes("=")) return {};
+  const switches = sub === "fetch" ? FETCH_SWITCHES : EXACT_SWITCHES;
+  const found = switches.find(([full, min]) => abbrevMatch(full, word, min));
+  if (found) return { set: found[2] };
+  return { takesNext: isTransferValueLong(TRANSFER_VALUE_OPTIONS[sub].longs, word) };
+}
+
 function scanTransferOperands(sub, words, subIdx) {
-  const { longs, shorts } = TRANSFER_VALUE_OPTIONS[sub];
   const scan = { operands: [], all: -1, multiple: false };
   for (let k = subIdx + 1; k < words.length; k++) {
     const x = words[k];
@@ -534,28 +561,13 @@ function scanTransferOperands(sub, words, subIdx) {
       scan.operands.push(...words.slice(k + 1));
       break;
     }
-    if (x.startsWith("--") && x.includes("=")) continue;
-    if (x.startsWith("--") && x.length > 2) {
-      if (sub === "fetch" && abbrevMatch("all", x, 2)) scan.all = 1;
-      else if (sub === "fetch" && abbrevMatch("no-all", x, 5)) scan.all = 0;
-      else if (sub === "fetch" && abbrevMatch("multiple", x, 1)) scan.multiple = true;
-      else if (sub === "fetch" && abbrevMatch("no-multiple", x, 4)) scan.multiple = false;
-      else if (x === "--all") scan.all = 1;
-      else if (x === "--no-all") scan.all = 0;
-      else if (x === "--multiple") scan.multiple = true;
-      else if (isTransferValueLong(longs, x)) k += 1;
-    } else if (x.startsWith("-") && x.length > 1) {
-      for (let i = 1; i < x.length; i++) {
-        if (sub === "fetch" && x[i] === "m") {
-          scan.multiple = true;
-        } else if (shorts.includes(x[i])) {
-          if (i === x.length - 1) k += 1;
-          break;
-        }
-      }
-    } else {
+    if (!x.startsWith("-") || x === "-") {
       scan.operands.push(x);
+      continue;
     }
+    const { set, takesNext } = readTransferOption(sub, x);
+    Object.assign(scan, set);
+    if (takesNext) k += 1;
   }
   return scan;
 }
@@ -580,29 +592,26 @@ function percentDecodeFilePath(raw) {
   return Buffer.from(bytes).toString("utf8");
 }
 
-export function localSourcePath(src, home) {
-  if (!src) return null;
-  if (/^[A-Za-z0-9._~-]+::/.test(src) || src.startsWith("\\\\") || src.startsWith("//"))
-    return null;
-  let p;
+function pathOfSource(src) {
   if (src.startsWith("file://")) {
-    let raw = src.slice("file://".length);
-    if (/^localhost\//i.test(raw)) raw = raw.slice("localhost".length);
-    p = percentDecodeFilePath(raw);
-  } else if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(src)) {
-    return null;
-  } else if (src.includes(":") && !/^[A-Za-z]:[\\/]/.test(src)) {
-    if (!src.slice(0, src.indexOf(":")).includes("/")) return null;
-    p = src;
-  } else {
-    p = src;
+    return percentDecodeFilePath(src.slice("file://".length).replace(/^localhost\//i, "/"));
   }
-  if (!p) return null;
-  if (home) {
-    if (p === "~") p = home;
-    else if (p.startsWith("~/")) p = `${home}/${p.slice(2)}`;
-  }
-  return p;
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(src)) return null;
+  const isWindowsPath = /^[A-Za-z]:[\\/]/.test(src);
+  const isHostAndPath = /^[^/:]*:/.test(src) && !isWindowsPath;
+  return isHostAndPath ? null : src;
+}
+
+function expandHome(sourcePath, home) {
+  if (!home) return sourcePath;
+  if (sourcePath === "~") return home;
+  return sourcePath.startsWith("~/") ? `${home}/${sourcePath.slice(2)}` : sourcePath;
+}
+
+export function localSourcePath(src, home) {
+  if (!src || /^(?:[A-Za-z0-9._~-]+::|\\\\|\/\/)/.test(src)) return null;
+  const sourcePath = pathOfSource(src);
+  return sourcePath ? expandHome(sourcePath, home) : null;
 }
 
 function chdirOptsOf(locatingOpts) {
@@ -635,6 +644,12 @@ export function evaluateClone(ctx, words, subIdx, locatingOpts) {
   if (scan.operands.length > 0) checkTransferSource(ctx, "clone", scan.operands[0], locatingOpts);
 }
 
+function expandRemoteGroup(ctx, locatingOpts, name) {
+  const members = name ? ctx.readRemoteGroup(locatingOpts, name) : [];
+  if (members.length === 0) return [name];
+  return members.length === 1 && members[0] !== name ? [...members, name] : members;
+}
+
 function expandFetchTargets(ctx, sub, scan, locatingOpts) {
   const useAll =
     scan.all === 1 ||
@@ -643,21 +658,7 @@ function expandFetchTargets(ctx, sub, scan, locatingOpts) {
   const rawNames =
     scan.multiple && scan.operands.length > 0 ? scan.operands : [scan.operands[0] ?? ""];
   if (sub !== "fetch") return rawNames;
-  const expanded = [];
-  for (const name of rawNames) {
-    if (!name) {
-      expanded.push("");
-      continue;
-    }
-    const members = ctx.readRemoteGroup(locatingOpts, name);
-    if (members.length > 0) {
-      expanded.push(...members);
-      if (members.length === 1 && members[0] !== name) expanded.push(name);
-    } else {
-      expanded.push(name);
-    }
-  }
-  return expanded;
+  return rawNames.flatMap((name) => expandRemoteGroup(ctx, locatingOpts, name));
 }
 
 export function evaluateFetch(ctx, sub, words, subIdx, locatingOpts) {
@@ -690,24 +691,25 @@ export function evaluateFetch(ctx, sub, words, subIdx, locatingOpts) {
   }
 }
 
-function scanRestoreTargets(words, subIdx) {
-  let staged = false;
-  let worktree = false;
-  for (let k = subIdx + 1; k < words.length; k++) {
-    const x = words[k];
-    if (x === "--") break;
-    if (x.startsWith("--no-")) {
-      const rest = `--${x.slice(5)}`;
-      if (abbrevMatch("staged", rest, 2)) staged = false;
-      if (abbrevMatch("worktree", rest, 1)) worktree = false;
-    } else if (x.startsWith("--s") || x.startsWith("--w")) {
-      if (abbrevMatch("staged", x, 2)) staged = true;
-      if (abbrevMatch("worktree", x, 1)) worktree = true;
-    } else if (/^-[A-Za-z]+$/.test(x)) {
-      if (x.includes("S")) staged = true;
-      if (x.includes("W")) worktree = true;
-    }
+function readRestoreTargets(word) {
+  if (/^-[A-Za-z]+$/.test(word)) {
+    return {
+      ...(word.includes("S") && { staged: true }),
+      ...(word.includes("W") && { worktree: true }),
+    };
   }
+  const on = !word.startsWith("--no-");
+  const long = on ? word : `--${word.slice("--no-".length)}`;
+  return {
+    ...(abbrevMatch("staged", long, 2) && { staged: on }),
+    ...(abbrevMatch("worktree", long, 1) && { worktree: on }),
+  };
+}
+
+function scanRestoreTargets(words, subIdx) {
+  const end = words.indexOf("--", subIdx + 1);
+  const options = words.slice(subIdx + 1, end < 0 ? undefined : end);
+  const { staged, worktree } = Object.assign({}, ...options.map(readRestoreTargets));
   if (!staged) return "unstaged";
   return worktree ? "all" : "";
 }
@@ -716,6 +718,12 @@ function restoreOptionStep(x) {
   if (["-s", "--source", "--conflict"].includes(x)) return 2;
   if (!x.includes("=") && (abbrevMatch("source", x, 2) || abbrevMatch("conflict", x, 1))) return 2;
   return 0;
+}
+
+function recordRestoreOperand(counts, x) {
+  if (x.startsWith("-")) return;
+  if (isExcludePathspec(x)) counts.excl++;
+  else counts.pos++;
 }
 
 export function evaluateRestore(ctx, words, subIdx, inv) {
@@ -744,10 +752,7 @@ export function evaluateRestore(ctx, words, subIdx, inv) {
       continue;
     }
     if (isTreeWidePathspec(x)) discard({ form: "restore-dot", msg: wideMsg, fix: wideFix });
-    if (!x.startsWith("-")) {
-      if (isExcludePathspec(x)) counts.excl++;
-      else counts.pos++;
-    }
+    recordRestoreOperand(counts, x);
     k += 1;
   }
   if (counts.excl > 0 && counts.pos === 0) {

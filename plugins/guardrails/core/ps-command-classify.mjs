@@ -51,78 +51,62 @@ function lineConfirmsHerestringOpener(line) {
   return stripped.endsWith("@'") || stripped.endsWith('@"');
 }
 
-function checkHerestringOpenerTrust(prefix, sawBlockComment, markUntrusted) {
-  if (prefix.includes("#")) markUntrusted("herestring-comment-char");
-  else if (/['"\\`]/.test(prefix)) markUntrusted("herestring-opener-untrusted");
-  if (sawBlockComment) markUntrusted("herestring-comment-span");
+function readHerestrings(text) {
+  const items = [];
+  let open = null;
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    if (open && line.startsWith(`${open.quote}@`)) {
+      open.tail = line.slice(2);
+      open = null;
+    } else if (open) {
+      open.body.push(line);
+    } else if (lineConfirmsHerestringOpener(line)) {
+      open = { line, prefix: line.slice(0, -2), quote: line.slice(-1), body: [], tail: "" };
+      items.push(open);
+    } else {
+      items.push({ line });
+    }
+  }
+  return { items, open };
+}
+
+const joinHerestrings = (items, placeholder) =>
+  items
+    .map(({ line, prefix, quote, tail }) => (quote ? `${prefix}${placeholder}${tail}` : line))
+    .join("\n");
+
+function untrustedOpener(prefix, sawBlockComment) {
+  if (prefix.includes("#")) return "herestring-comment-char";
+  if (/['"\\`]/.test(prefix)) return "herestring-opener-untrusted";
+  return sawBlockComment ? "herestring-comment-span" : "";
+}
+
+function findUntrustedLine(items) {
+  let sawBlockComment = false;
+  for (const { line, prefix, quote } of items) {
+    if (/^(?:'@|"@)/.test(line)) return "herestring-orphan-closer";
+    sawBlockComment ||= line.includes("<#");
+    const reason = quote ? untrustedOpener(prefix, sawBlockComment) : "";
+    if (reason) return reason;
+  }
+  return "";
 }
 
 function blankHerestrings(cmd, rawPayload = "") {
   const normalized = String(cmd ?? "").replace(TOKEN_SEPARATING_SPACES_RE, " ");
-  const out = [];
-  const state = {
-    pending: "",
-    inHs: false,
-    hsQuote: "",
-    sawBlockComment: false,
-    expandable: false,
-    expandableSubexpr: false,
-    untrusted: false,
-    untrustedReason: "",
-  };
-  const markUntrusted = (reason) => {
-    if (!state.untrusted) {
-      state.untrusted = true;
-      state.untrustedReason = reason;
-    }
-  };
-  if (hasBareCr(cmd) || payloadHasBareCr(rawPayload)) markUntrusted("bare-cr");
-
-  for (const rawLine of normalized.split("\n")) {
-    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    if (state.inHs) {
-      if (line.startsWith(`${state.hsQuote}@`)) {
-        out.push(`${state.pending}${line.slice(2)}`);
-        state.pending = "";
-        state.inHs = false;
-        state.hsQuote = "";
-      } else if (state.hsQuote === '"' && line.includes("$(")) {
-        state.expandableSubexpr = true;
-      }
-      continue;
-    }
-    if (line.startsWith("'@") || line.startsWith('"@')) markUntrusted("herestring-orphan-closer");
-    if (line.includes("<#")) state.sawBlockComment = true;
-    if (lineConfirmsHerestringOpener(line)) {
-      const prefix = line.slice(0, -2);
-      checkHerestringOpenerTrust(prefix, state.sawBlockComment, markUntrusted);
-      state.hsQuote = line.slice(-1);
-      if (state.hsQuote === '"') state.expandable = true;
-      state.pending = `${prefix}${PS_HERESTRING_PLACEHOLDER}`;
-      state.inHs = true;
-      continue;
-    }
-    out.push(line);
-  }
-  if (state.inHs) {
-    return {
-      blanked: normalized,
-      unbalanced: true,
-      quote: state.hsQuote,
-      expandable: false,
-      expandableSubexpr: false,
-      untrusted: state.untrusted,
-      untrustedReason: state.untrustedReason,
-    };
-  }
+  const { items, open } = readHerestrings(normalized);
+  const bareCr = hasBareCr(cmd) || payloadHasBareCr(rawPayload);
+  const untrustedReason = bareCr ? "bare-cr" : findUntrustedLine(items);
+  const expandable = open ? [] : items.filter((item) => item.quote === '"');
   return {
-    blanked: out.join("\n"),
-    unbalanced: false,
-    quote: "",
-    expandable: state.expandable,
-    expandableSubexpr: state.expandableSubexpr,
-    untrusted: state.untrusted,
-    untrustedReason: state.untrustedReason,
+    blanked: open ? normalized : joinHerestrings(items, PS_HERESTRING_PLACEHOLDER),
+    unbalanced: open !== null,
+    quote: open?.quote ?? "",
+    expandable: expandable.length > 0,
+    expandableSubexpr: expandable.some(({ body }) => body.some((line) => line.includes("$("))),
+    untrusted: untrustedReason !== "",
+    untrustedReason,
   };
 }
 
@@ -167,20 +151,22 @@ function skipQuoted(cmd, idx) {
   return cmd[idx] === "'" ? skipSingleQuote(cmd, idx) : skipDoubleQuote(cmd, idx);
 }
 
+const isQuote = (c) => c === "'" || c === '"';
+
+const isStatementEnd = (cmd, i) =>
+  ";\n|".includes(cmd[i]) || (cmd[i] === "&" && cmd[i + 1] === "&");
+
 function skipStatementTail(cmd, idx) {
   let i = idx;
   let depth = 0;
   while (i < cmd.length) {
-    const c = cmd[i];
-    if (depth === 0) {
-      if (c === "'" || c === '"') {
-        i = skipQuoted(cmd, i);
-        continue;
-      }
-      if (c === ";" || c === "\n" || c === "|" || (c === "&" && cmd[i + 1] === "&")) return i;
+    if (depth === 0 && isQuote(cmd[i])) {
+      i = skipQuoted(cmd, i);
+      continue;
     }
-    if (c === "{" || c === "(") depth++;
-    else if ((c === "}" || c === ")") && depth > 0) depth--;
+    if (depth === 0 && isStatementEnd(cmd, i)) return i;
+    if ("{(".includes(cmd[i])) depth++;
+    else if ("})".includes(cmd[i])) depth = Math.max(0, depth - 1);
     i++;
   }
   return cmd.length;
@@ -203,25 +189,27 @@ function stepBashReadyOp(cmd, i, state) {
   return i + 1;
 }
 
+function endOfUnreadText(cmd, i, out) {
+  if (isQuote(cmd[i])) return skipQuoted(cmd, i);
+  if (cmd[i] !== "#" || (out && !/[\s;|&]$/.test(out))) return i;
+  const nl = cmd.indexOf("\n", i);
+  return nl < 0 ? cmd.length : nl;
+}
+
 function toBashReady(cmd) {
   const state = { out: "", word: false };
   let i = 0;
   while (i < cmd.length) {
     const c = cmd[i];
-    if (c === "'" || c === '"') {
-      const end = skipQuoted(cmd, i);
+    const end = endOfUnreadText(cmd, i, state.out);
+    if (end > i) {
       state.out += cmd.slice(i, end);
-      state.word = true;
+      state.word ||= isQuote(c);
       i = end;
-    } else if (c === "#" && (!state.out || /[\s;|&]/.test(state.out.slice(-1)))) {
-      const nl = cmd.indexOf("\n", i);
-      const end = nl < 0 ? cmd.length : nl;
-      state.out += cmd.slice(i, end);
-      i = end;
-    } else if (c === ";" || c === "\n" || c === "&" || c === "|") {
+    } else if (";\n&|".includes(c)) {
       i = stepBashReadyOp(cmd, i, state);
     } else {
-      if (!/\s/.test(c)) state.word = true;
+      state.word ||= !/\s/.test(c);
       state.out += c;
       i++;
     }
@@ -240,58 +228,53 @@ function reduceSafePsCommand(blanked) {
   return toBashReady(chompTrailingNewlines(reduced));
 }
 
+function findTrigger(hs) {
+  if (hs.unbalanced) return "herestring-unbalanced";
+  if (hasSpecialConstructs(walkQuotedSpans(hs.blanked, "blank").text)) return "special-construct";
+  if (hasDynamicInvocation(hs.blanked)) return "dynamic-invocation";
+  if (hasLauncher(hs.blanked)) return "launcher";
+  return hs.expandableSubexpr ? "herestring-subexpr" : "";
+}
+
+function triggerCannotReachGit(hs, trigger) {
+  if (hs.untrusted || hs.expandable) return false;
+  if (!mightInvokeGit(hs.blanked)) return true;
+  return trigger === "special-construct" && isGitInterrogationOnly(hs.blanked);
+}
+
 export function classifyPowerShellGitCommand(cmd, options = {}) {
   const hs = blankHerestrings(cmd, options.rawPayload ?? "");
-  const scan = walkQuotedSpans(hs.blanked, "blank").text;
-  let trigger = "";
-  if (hs.unbalanced) trigger = "herestring-unbalanced";
-  else if (hasSpecialConstructs(scan)) trigger = "special-construct";
-  else if (hasDynamicInvocation(hs.blanked)) trigger = "dynamic-invocation";
-  else if (hasLauncher(hs.blanked)) trigger = "launcher";
-  else if (hs.expandableSubexpr) trigger = "herestring-subexpr";
-
-  const result = (status, resultTrigger) => ({
-    status,
+  const trigger = findTrigger(hs) || hs.untrustedReason;
+  if (!trigger) {
+    return {
+      status: "parse",
+      safeCommand: reduceSafePsCommand(hs.blanked),
+      trigger: "",
+      herestringQuote: "",
+      untrusted: false,
+      untrustedReason: "",
+    };
+  }
+  return {
+    status: triggerCannotReachGit(hs, trigger) ? "skip" : "block",
     safeCommand: cmd,
-    trigger: resultTrigger,
+    trigger,
     herestringQuote: hs.quote,
     untrusted: hs.untrusted,
     untrustedReason: hs.untrustedReason,
-  });
-  if (trigger) {
-    if (hs.untrusted || hs.expandable) return result("block", trigger);
-    const cannotReachGit =
-      !mightInvokeGit(hs.blanked) ||
-      (trigger === "special-construct" && isGitInterrogationOnly(hs.blanked));
-    return result(cannotReachGit ? "skip" : "block", trigger);
-  }
-  if (hs.untrusted) return result("block", hs.untrustedReason || "herestring-comment-char");
-  return {
-    status: "parse",
-    safeCommand: reduceSafePsCommand(hs.blanked),
-    trigger: "",
-    herestringQuote: "",
-    untrusted: false,
-    untrustedReason: "",
   };
+}
+
+function findDynamicBlankStart(cmd, i) {
+  const word = /^(?:iex|invoke-expression)(?![a-z0-9_-])/.exec(cmd.slice(i, i + 32).toLowerCase());
+  if (word) return i + word[0].length;
+  return /^[&.]\s*['"]/.test(cmd.slice(i)) ? i : -1;
 }
 
 function findCommandStatementBlankStart(cmd, i, kind) {
   if (i > 0 && !/[\s;|&{}()]/.test(cmd[i - 1])) return -1;
-  const lc = cmd.slice(i, i + 32).toLowerCase();
-  if (kind === "dynamic") {
-    if (/^(?:iex|invoke-expression)(?:[^a-z0-9_-]|$)/.test(lc)) {
-      return i + (lc.startsWith("iex") ? 3 : 18);
-    }
-    if (cmd[i] === "&" || cmd[i] === ".") {
-      let j = i + 1;
-      while (j < cmd.length && /\s/.test(cmd[j])) j++;
-      if (j < cmd.length && (cmd[j] === "'" || cmd[j] === '"')) return i;
-    }
-  } else if (kind === "launcher") {
-    if (LAUNCHER_START_RE.test(lc)) return i;
-  }
-  return -1;
+  if (kind === "dynamic") return findDynamicBlankStart(cmd, i);
+  return LAUNCHER_START_RE.test(cmd.slice(i, i + 32).toLowerCase()) ? i : -1;
 }
 
 function blankCommandStatements(cmd, kind) {
@@ -299,7 +282,7 @@ function blankCommandStatements(cmd, kind) {
   let out = "";
   while (i < cmd.length) {
     const c = cmd[i];
-    if (c === "'" || c === '"') {
+    if (isQuote(c)) {
       const end = skipQuoted(cmd, i);
       out += cmd.slice(i, end);
       i = end;
@@ -324,7 +307,7 @@ function skipBalancedGroup(cmd, startIdx) {
   let i = startIdx + 1;
   while (i < cmd.length && depth > 0) {
     const c = cmd[i];
-    if (c === "'" || c === '"') i = skipQuoted(cmd, i);
+    if (isQuote(c)) i = skipQuoted(cmd, i);
     else if (c === "`") i += 2;
     else {
       if (c === open) depth++;
@@ -340,7 +323,7 @@ function blankSpecialConstructRegions(cmd) {
   let out = "";
   while (i < cmd.length) {
     const c = cmd[i];
-    if (c === "'" || c === '"') {
+    if (isQuote(c)) {
       const end = skipQuoted(cmd, i);
       out += cmd.slice(i, end);
       i = end;
@@ -361,32 +344,7 @@ function blankSpecialConstructRegions(cmd) {
   return out;
 }
 
-function blankUnbalancedHerestringTail(cmd) {
-  const out = [];
-  let pending = "";
-  let inHs = false;
-  let hsQuote = "";
-  for (const rawLine of cmd.split("\n")) {
-    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    if (inHs) {
-      if (line.startsWith(`${hsQuote}@`)) {
-        out.push(`${pending}${line.slice(2)}`);
-        pending = "";
-        inHs = false;
-        hsQuote = "";
-      }
-      continue;
-    }
-    if (lineConfirmsHerestringOpener(line)) {
-      hsQuote = line.slice(-1);
-      pending = line.slice(0, -2);
-      inHs = true;
-      continue;
-    }
-    out.push(line);
-  }
-  return inHs ? `${out.join("\n")}${out.length ? "\n" : ""}${pending}` : out.join("\n");
-}
+const blankUnbalancedHerestringTail = (cmd) => joinHerestrings(readHerestrings(cmd).items, "");
 
 export function blankPowerShellSinkOpaqueRegions(cmd, trigger) {
   switch (trigger) {

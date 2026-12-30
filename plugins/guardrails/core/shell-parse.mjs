@@ -66,21 +66,11 @@ export function resolveShfmt(env = process.env, platform = process.platform) {
   const pathEnv = env.PATH || env.Path || "";
   const sep = platform === "win32" ? ";" : ":";
   const names = platform === "win32" ? ["shfmt.exe", "shfmt"] : ["shfmt"];
-  for (const dir of pathEnv.split(sep)) {
-    if (!dir) continue;
-    for (const name of names) {
-      const cand = path.join(dir, name);
-      if (isExecutableFile(cand)) return cand;
-    }
-  }
+  const dirs = pathEnv.split(sep).filter(Boolean);
   const home = env.HOME || env.USERPROFILE || "";
-  if (home) {
-    for (const name of names) {
-      const localCand = path.join(home, ".local", "bin", name);
-      if (isExecutableFile(localCand)) return localCand;
-    }
-  }
-  return null;
+  if (home) dirs.push(path.join(home, ".local", "bin"));
+  const candidates = dirs.flatMap((dir) => names.map((name) => path.join(dir, name)));
+  return candidates.find(isExecutableFile) ?? null;
 }
 
 function decodeUnicodeCodePoint(hexDigits) {
@@ -152,23 +142,16 @@ function sliceSpan(buf, node) {
   return buf.subarray(start, end).toString("utf8");
 }
 
-function decodeWordParts(parts, buf) {
-  let out = "";
-  for (const p of parts ?? []) {
-    if (p.Type === "Lit") {
-      out += litText(p.Value);
-    } else if (p.Type === "SglQuoted") {
-      out += p.Dollar ? decodeAnsiC(p.Value ?? "") : (p.Value ?? "");
-    } else if (p.Type === "DblQuoted") {
-      for (const d of p.Parts ?? []) {
-        out += d.Type === "Lit" ? dqText(d.Value) : sliceSpan(buf, d);
-      }
-    } else {
-      out += sliceSpan(buf, p);
-    }
-  }
-  return out;
+function decodeWordPart(p, buf) {
+  if (p.Type === "Lit") return litText(p.Value);
+  if (p.Type === "SglQuoted") return p.Dollar ? decodeAnsiC(p.Value ?? "") : (p.Value ?? "");
+  if (p.Type !== "DblQuoted") return sliceSpan(buf, p);
+  return (p.Parts ?? [])
+    .map((d) => (d.Type === "Lit" ? dqText(d.Value) : sliceSpan(buf, d)))
+    .join("");
 }
+
+const decodeWordParts = (parts, buf) => (parts ?? []).map((p) => decodeWordPart(p, buf)).join("");
 
 function decodeAssign(assign, buf) {
   if (assign.Array != null) return sliceSpan(buf, assign);
@@ -298,6 +281,61 @@ function multilineNodesExceptBodyAndListHolders(all) {
   );
 }
 
+function opensInEndedSubst(opPos, substs, buf) {
+  const ends = substs.filter(([s, e]) => s < opPos && opPos < e).map(([, e]) => e);
+  return ends.length > 0 && !buf.subarray(opPos, Math.min(...ends)).includes(0x0a);
+}
+
+function startsOnAnotherLine(h, { multiline, lineEnd, previous }) {
+  const opPos = h.OpPos?.Offset ?? 0;
+  if (multiline.some((o) => o.Pos.Offset > opPos && o.Pos.Line === h.OpPos?.Line)) return true;
+  const start = h.Hdoc?.Pos?.Offset ?? -1;
+  if (start < 0 || start === lineEnd) return false;
+  return start !== previous.end || previous.start < lineEnd;
+}
+
+function findDelimiterLine(buf, start, delim, stripTabs) {
+  let end = start;
+  while (end < buf.length) {
+    const nlIdx = buf.indexOf(0x0a, end);
+    const line = buf.subarray(end, nlIdx < 0 ? buf.length : nlIdx).toString("utf8");
+    const isFirstLine = end === start;
+    end = nlIdx < 0 ? buf.length : nlIdx + 1;
+    if ((stripTabs ? line.replace(/^\t+/, "") : line) === delim) return { end, isFirstLine };
+  }
+  return null;
+}
+
+function readHeredoc(h, { substs, multiline, previous, buf }) {
+  const opPos = h.OpPos?.Offset ?? 0;
+  if (delimHasDblQuotedEscape(h.Word)) return { error: DBLQUOTED_ESCAPE_DELIM };
+  if (opensInEndedSubst(opPos, substs, buf)) return { error: HEREDOC_AFTER_SUBST };
+  const nlIdx = buf.indexOf(0x0a, opPos);
+  const lineEnd = nlIdx < 0 ? buf.length : nlIdx + 1;
+  if (startsOnAnotherLine(h, { multiline, lineEnd, previous })) {
+    return { error: HEREDOC_LINE_SPLIT };
+  }
+  const shfmtStart = h.Hdoc?.Pos?.Offset ?? -1;
+  const start = shfmtStart < 0 ? Math.max(lineEnd, previous.end) : shfmtStart;
+  const closing = findDelimiterLine(buf, start, stripDelimQuotes(h.Word), h.Op === "<<-");
+  if (!closing) return { error: UNCLOSED_HEREDOC };
+  if (shfmtStart < 0 && !closing.isFirstLine) return { error: EMPTY_HEREDOC_CLOSES_LATER };
+  return { body: { start, end: closing.end, redir: h, quoted: wordHasQuoteOrEsc(h.Word) } };
+}
+
+function joinedReading({ start, end, redir, quoted }, buf) {
+  const rawBody = buf.subarray(start, end).toString("utf8");
+  if (quoted || !rawBody.includes("\\\n")) return [];
+  return [
+    {
+      kind: "joined",
+      spanLabel:
+        "an unquoted here-doc body, its backslash-newlines joined, after a `: <<DELIMITER` first line",
+      text: `: ${redir.Op}${stripDelimQuotes(redir.Word)}\n${rawBody.replaceAll("\\\n", "")}`,
+    },
+  ];
+}
+
 function scanHeredocBodies(all, buf) {
   const substs = all
     .filter((o) => (o.Type === "CmdSubst" && !o.Backquotes) || o.Type === "ProcSubst")
@@ -307,70 +345,13 @@ function scanHeredocBodies(all, buf) {
     .sort((a, b) => (a.OpPos?.Offset ?? 0) - (b.OpPos?.Offset ?? 0));
   const multiline = heredocs.length > 0 ? multilineNodesExceptBodyAndListHolders(all) : [];
   const bodies = [];
-  const more = [];
-  let prevStart = 0;
-  let prevEnd = 0;
-
   for (const h of heredocs) {
-    const opPos = h.OpPos?.Offset ?? 0;
-    const opLine = h.OpPos?.Line;
-    if (delimHasDblQuotedEscape(h.Word)) return { error: DBLQUOTED_ESCAPE_DELIM };
-    const enclosing = substs.filter(([s, e]) => s < opPos && opPos < e).map(([, e]) => e);
-    if (enclosing.length > 0) {
-      const substEnd = Math.min(...enclosing);
-      if (!buf.subarray(opPos, substEnd).includes(0x0a)) return { error: HEREDOC_AFTER_SUBST };
-    }
-    const nlIdx = buf.indexOf(0x0a, opPos);
-    const lineEnd = nlIdx < 0 ? buf.length : nlIdx + 1;
-    let start = h.Hdoc?.Pos?.Offset ?? -1;
-    if (
-      multiline.some((o) => o.Pos.Offset > opPos && o.Pos.Line === opLine) ||
-      (start >= 0 && start !== lineEnd && (start !== prevEnd || prevStart < lineEnd))
-    ) {
-      return { error: HEREDOC_LINE_SPLIT };
-    }
-    const quoted = wordHasQuoteOrEsc(h.Word);
-    const stripTabs = h.Op === "<<-";
-    const delim = stripDelimQuotes(h.Word);
-    const emptyInShfmt = start < 0;
-    if (start < 0) {
-      start = lineEnd;
-      if (prevEnd > start) start = prevEnd;
-    }
-    let end = start;
-    let closed = false;
-    let firstLine = true;
-    while (end < buf.length) {
-      const nlIdx = buf.indexOf(0x0a, end);
-      const lineEnd = nlIdx < 0 ? buf.length : nlIdx;
-      let line = buf.subarray(end, lineEnd).toString("utf8");
-      end = nlIdx < 0 ? buf.length : nlIdx + 1;
-      if (stripTabs) line = line.replace(/^\t+/, "");
-      if (line === delim) {
-        closed = true;
-        break;
-      }
-      firstLine = false;
-    }
-    if (!closed) return { error: UNCLOSED_HEREDOC };
-    if (emptyInShfmt && !firstLine) return { error: EMPTY_HEREDOC_CLOSES_LATER };
-    prevStart = start;
-    prevEnd = end;
-    bodies.push({ start, end, redir: h, quoted });
-    if (!quoted) {
-      const rawBody = buf.subarray(start, end).toString("utf8");
-      if (rawBody.includes("\\\n")) {
-        const op = stripTabs ? "<<-" : "<<";
-        more.push({
-          kind: "joined",
-          spanLabel:
-            "an unquoted here-doc body, its backslash-newlines joined, after a `: <<DELIMITER` first line",
-          text: `: ${op}${delim}\n${rawBody.replaceAll("\\\n", "")}`,
-        });
-      }
-    }
+    const previous = bodies.at(-1) ?? { start: 0, end: 0 };
+    const { error, body } = readHeredoc(h, { substs, multiline, previous, buf });
+    if (error) return { error };
+    bodies.push(body);
   }
-  return { bodies, more };
+  return { bodies, more: bodies.flatMap((body) => joinedReading(body, buf)) };
 }
 
 function inspectBackticks(all, buf, heredocBodies) {
@@ -478,24 +459,23 @@ function runShfmtJson(command, shfmtPath, run = spawnSync) {
   }
 }
 
+function isAssignmentCmd(cmd) {
+  if (cmd?.Type === "DeclClause") return String(cmd.Variant?.Value ?? "") !== "local";
+  return (
+    cmd?.Type === "CallExpr" && (cmd.Args?.length ?? 0) === 0 && (cmd.Assigns?.length ?? 0) > 0
+  );
+}
+
+const isProvenAssignment = (s) =>
+  Boolean(s) &&
+  !s.Background &&
+  !s.Negated &&
+  (s.Redirs?.length ?? 0) === 0 &&
+  isAssignmentCmd(s.Cmd);
+
 function collectProvenTopLevelStmts(ast, isPrimary) {
-  const proven = new Set();
-  if (!isPrimary || !Array.isArray(ast?.Stmts)) return proven;
-  for (const s of ast.Stmts) {
-    if (!s || s.Background || s.Negated || (s.Redirs?.length ?? 0) > 0) continue;
-    const cmd = s.Cmd;
-    if (!cmd) continue;
-    if (
-      cmd.Type === "CallExpr" &&
-      (cmd.Args?.length ?? 0) === 0 &&
-      (cmd.Assigns?.length ?? 0) > 0
-    ) {
-      proven.add(s);
-    } else if (cmd.Type === "DeclClause" && String(cmd.Variant?.Value ?? "") !== "local") {
-      proven.add(s);
-    }
-  }
-  return proven;
+  if (!isPrimary || !Array.isArray(ast?.Stmts)) return new Set();
+  return new Set(ast.Stmts.filter(isProvenAssignment));
 }
 
 function collectNonLinearStmts(all) {
@@ -530,6 +510,13 @@ function stdinText(redirs, bodies, buf) {
   return text;
 }
 
+function statementWords(o, buf) {
+  const argv = extractArgv(o.Cmd, buf);
+  if (argv.length > 0) return argv;
+  const redirected = o.Cmd != null && (o.Redirs?.length ?? 0) > 0;
+  return redirected ? [CLOSERS[o.Cmd.Type] ?? ")"] : [];
+}
+
 function buildStatements(ast, all, buf, isPrimary, bodies) {
   const bodyRanges = all
     .filter((o) => o.Hdoc?.Pos != null)
@@ -537,16 +524,8 @@ function buildStatements(ast, all, buf, isPrimary, bodies) {
   const provenStmts = collectProvenTopLevelStmts(ast, isPrimary);
   const nonLinearStmts = collectNonLinearStmts(all);
   const stmts = [];
-  for (const o of all) {
-    if (!isStmtNode(o)) continue;
-    const argv = extractArgv(o.Cmd, buf);
-    const redirs = o.Redirs ?? [];
-    const words =
-      argv.length > 0
-        ? argv
-        : o.Cmd != null && redirs.length > 0
-          ? [CLOSERS[o.Cmd.Type] ?? ")"]
-          : [];
+  for (const o of all.filter(isStmtNode)) {
+    const words = statementWords(o, buf);
     if (words.length === 0) continue;
     const pos = o.Pos?.Offset ?? 0;
     const inHdoc = bodyRanges.some(([a, b]) => pos >= a && pos < b) ? 1 : 0;
@@ -557,7 +536,7 @@ function buildStatements(ast, all, buf, isPrimary, bodies) {
       meta: {
         provenAssign: inHdoc === 0 && provenStmts.has(o),
         nonLinear: nonLinearStmts.has(o),
-        stdin: stdinText(redirs, bodies, buf),
+        stdin: stdinText(o.Redirs ?? [], bodies, buf),
       },
     });
   }
@@ -603,51 +582,48 @@ function parseFailure(detail, spanLabel, text) {
   return { ok: false, error: detail, reason: formatParseError(detail, spanLabel, text) };
 }
 
-function parseRecursive(command, state, { spanLabel = "", isPrimary = false } = {}) {
-  const { segments, segmentMeta } = state;
+function readCommand(command, state, isPrimary) {
   state.parses += 1;
   if (state.parses > MAX_PARSES) {
-    const detail = `more than ${MAX_PARSES} parses for one command (nested second readings)`;
-    return parseFailure(detail, spanLabel, command);
+    return { error: `more than ${MAX_PARSES} parses for one command (nested second readings)` };
   }
   const parsed = runShfmtJson(command, state.shfmtPath, state.run);
-  if (parsed.error) return parseFailure(parsed.error, spanLabel, command);
+  if (parsed.error) return { error: parsed.error };
   const all = collectObjects(parsed.ast);
   if (all.some((o) => o.Type === "ExtGlob")) {
-    const detail = "an extglob pattern, which shfmt and bash do not read the same way";
-    return parseFailure(detail, spanLabel, command);
+    return { error: "an extglob pattern, which shfmt and bash do not read the same way" };
   }
   const buf = Buffer.from(command, "utf8");
-  const hd = scanHeredocBodies(all, buf);
-  if (hd.error) {
-    return parseFailure(hd.error, spanLabel, command);
-  }
-  const bt = inspectBackticks(all, buf, hd.bodies);
-  if (bt.error) {
-    return parseFailure(bt.error, spanLabel, command);
-  }
-  for (const stmt of buildStatements(parsed.ast, all, buf, isPrimary, hd.bodies)) {
-    segments.push(stmt.words);
-    segmentMeta.push(stmt.meta);
-  }
+  const heredocs = scanHeredocBodies(all, buf);
+  if (heredocs.error) return { error: heredocs.error };
+  const backticks = inspectBackticks(all, buf, heredocs.bodies);
+  if (backticks.error) return { error: backticks.error };
+  return {
+    bodies: heredocs.bodies,
+    statements: buildStatements(parsed.ast, all, buf, isPrimary, heredocs.bodies),
+    arrayHash: rewriteArrayHash(all, buf),
+    more: [...heredocs.more, ...backticks.more],
+  };
+}
 
-  const arr = rewriteArrayHash(all, buf);
-  if (arr.rewritten !== null) {
-    const sub = parseRecursive(arr.rewritten, state, { spanLabel, isPrimary: false });
-    if (!sub.ok) return sub;
-    const err = checkSecondaryHeredocs("map", sub.heredocs, hd.bodies, arr.inserts);
-    if (err) return parseFailure(err, spanLabel, arr.rewritten);
+function parseRecursive(command, state, { spanLabel = "", isPrimary = false } = {}) {
+  const { error, bodies, statements, arrayHash, more } = readCommand(command, state, isPrimary);
+  if (error) return parseFailure(error, spanLabel, command);
+  for (const stmt of statements) {
+    state.segments.push(stmt.words);
+    state.segmentMeta.push(stmt.meta);
   }
-  for (const extra of [...hd.more, ...bt.more]) {
-    const sub = parseRecursive(extra.text, state, {
-      spanLabel: extra.spanLabel,
-      isPrimary: false,
-    });
-    if (!sub.ok) return sub;
-    const err = checkSecondaryHeredocs(extra.kind, sub.heredocs, hd.bodies, []);
-    if (err) return parseFailure(err, extra.spanLabel, extra.text);
+  const readings = [...more];
+  if (arrayHash.rewritten !== null) {
+    readings.unshift({ kind: "map", spanLabel, text: arrayHash.rewritten });
   }
-  return { ok: true, heredocs: hd.bodies };
+  for (const reading of readings) {
+    const sub = parseRecursive(reading.text, state, { spanLabel: reading.spanLabel });
+    if (!sub.ok) return sub;
+    const err = checkSecondaryHeredocs(reading.kind, sub.heredocs, bodies, arrayHash.inserts);
+    if (err) return parseFailure(err, reading.spanLabel, reading.text);
+  }
+  return { ok: true, heredocs: bodies };
 }
 
 export function parseBashSegments(command, options = {}) {
@@ -677,40 +653,27 @@ function encodeMsvcrtArg(word) {
   return `${enc}${"\\".repeat(2 * backslashes)}"`;
 }
 
-function wslOperand(args) {
+const WSL_DISTRIBUTION_ID_RE = /^\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?$/;
+
+function readWslOptions(args) {
   let i = 0;
   let execMode = false;
-  if (
-    i < args.length &&
-    /^\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?$/.test(args[i])
-  ) {
-    i++;
-  }
-  if (i < args.length && args[i] === "~") i++;
-  while (i < args.length) {
+  if (i < args.length && WSL_DISTRIBUTION_ID_RE.test(args[i])) i++;
+  if (args[i] === "~") i++;
+  while (i < args.length && args[i].startsWith("-")) {
     const a = args[i];
-    if (a === "--") {
-      i++;
-      break;
-    }
-    if (a === "-e" || a === "--exec") {
-      execMode = true;
-      i++;
-      break;
-    }
-    if (a === "--shell-type") {
-      execMode = execMode || args[i + 1] === "none";
-      i += 2;
-    } else if (WSL_VALUE_OPTS.has(a)) {
-      i += 2;
-    } else if (a.startsWith("-")) {
-      i++;
-    } else {
-      break;
-    }
+    if (a === "--") return { execMode, next: i + 1 };
+    if (a === "-e" || a === "--exec") return { execMode: true, next: i + 1 };
+    if (a === "--shell-type") execMode ||= args[i + 1] === "none";
+    i += a === "--shell-type" || WSL_VALUE_OPTS.has(a) ? 2 : 1;
   }
-  if (i >= args.length) return null;
-  const tail = args.slice(i);
+  return { execMode, next: i };
+}
+
+function wslOperand(args) {
+  const { execMode, next } = readWslOptions(args);
+  if (next >= args.length) return null;
+  const tail = args.slice(next);
   if (!execMode) return tail.map(encodeMsvcrtArg).join(" ");
   return tail
     .map((w) => (/^[[\]A-Za-z0-9_./:=+,@%~*?^-]+$/.test(w) ? w : `'${w.replaceAll("'", "'\\''")}'`))
