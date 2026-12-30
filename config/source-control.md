@@ -64,17 +64,3 @@ Watch open PRs with `scripts/watch-pr.sh <pr>` (wrapping `monitor-poll.sh --unti
 `/source-control:pull-request monitor`. Do not run unredirected `gh run watch` (ANSI redraw bloat)
 or `gh pr checks --watch`. On `EVENTS-LIMIT` / `HTTP 422`, prune terminal (merged/closed)
 subscriptions via `plugins/source-control/skills/pull-request/scripts/terminal-pr-subscriptions.sh`.
-
-## Pre-PR local parity checklist
-
-Before pushing or opening a PR:
-
-1. Run `bash scripts/pre-pr-check.sh` and `bash scripts/check-affected.sh --no-fetch` (plus touched
-   unit test suites).
-2. Run `bash scripts/plan-test-lanes.sh --base origin/main` (or `prep-warnings.sh --base origin/main`)
-   before bundling whole-corpus triggers with unrelated changes.
-3. Verify the PR title and body contract with `scripts/check-pr-contract-local.sh`: linkage line,
-   required sections (`Summary`, `Fix`, `Verification`, `Related`) and `Basis:`.
-4. Add `.changes/<plugin>/<name>.md` fragments for every touched fragment-mode plugin and verify
-   `bash scripts/check-changelog-fragments.sh --check-required origin/main`.
-5. Never place linter configs (`biome.json`, `biome.jsonc`, etc.) inside `.work/`.

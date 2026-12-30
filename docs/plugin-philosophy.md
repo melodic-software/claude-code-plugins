@@ -421,7 +421,7 @@ obliges re-deriving a row.
 
 ### Windows exec-form probe
 
-`scripts/check-exec-form-windows-probe.sh` rejects an exec-form `command` that is not a real Windows executable ([#3686](https://github.com/melodic-software/claude-code-plugins/issues/3686)). It does not rewrite rows. A `.sh` path, a `.cmd`/`.bat` shim, or bare `bash` as `command` stays illegal. `scripts/check-hook-exec-form.sh` keeps rejecting bare `bash` with the script in `args`. Every shipped hook row is exec form, except the shell-form rows listed under Scope in the [hook budget](../lib/references/hook-budget.md#exec-form-fleet-sweep): `"command": "node"` with `hooks/exec-bash.mjs` (canonical `lib/exec-bash.mjs`, bundled into each plugin through `scripts/plugin-bundles.txt`) and then the script. The launcher finds Git Bash and never `System32\bash.exe`. A default-off option is `--require-true NAME` (exit 0 unless `CLAUDE_PLUGIN_OPTION_NAME` is `true`). A default-on option is `--run-if-unset-or-true NAME` (exit 0 only when that variable is set to something other than `true`). Skill-frontmatter `args` is a YAML sequence, one element per argument.
+`scripts/check-exec-form-windows-probe.sh` rejects an exec-form `command` that is not a real Windows executable ([#3686](https://github.com/melodic-software/claude-code-plugins/issues/3686)). It does not rewrite rows. A `.sh` path, a `.cmd`/`.bat` shim, or bare `bash` as `command` stays illegal. `scripts/check-hook-exec-form.sh` keeps rejecting bare `bash` with the script in `args`. Every shipped hook row is exec form, except the shell-form rows listed under Scope in the [hook budget](../lib/references/hook-budget.md#exec-form-fleet-sweep): `"command": "node"` with `hooks/exec-bash.mjs` (canonical `lib/exec-bash.mjs`, bundled into each plugin through `scripts/plugin-bundles.d/`) and then the script. The launcher finds Git Bash and never `System32\bash.exe`. A default-off option is `--require-true NAME` (exit 0 unless `CLAUDE_PLUGIN_OPTION_NAME` is `true`). A default-on option is `--run-if-unset-or-true NAME` (exit 0 only when that variable is set to something other than `true`). Skill-frontmatter `args` is a YAML sequence, one element per argument.
 
 - **Decision:** every exec-form `command` is a real Windows executable (`node`), never a shebang script, a `.cmd`/`.bat` shim, or bare `bash`, and no row relies on a shell or on the `shell` field while `args` is set. If a Windows spawn of that shape drops `args` or the process image is `bash.exe`, the fleet sweep stops.
 - **Pointer:** for exec form on Windows, see <https://code.claude.com/docs/en/hooks#exec-form-and-shell-form> (read from the raw `.md`, 330,813 bytes, SHA-256 `57e3b47d55acfbae3dcdc112866c8c0f75528d8b5c4fca9bfcdaa904d4728218`); for the args drop, see [anthropics/claude-code#90495](https://github.com/anthropics/claude-code/issues/90495), open as of this date.
@@ -933,7 +933,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Shared concern | Owner |
 |---|---|
 | Lifecycle artifact protocol | [`docs/plugin-artifact-protocol.md`](plugin-artifact-protocol.md) |
-| Shared hook utility modules | `lib/hook-*.sh`, delivered to plugins through `scripts/shared-copies.txt` or `scripts/plugin-bundles.txt` |
+| Shared hook utility modules | `lib/hook-*.sh`, delivered to plugins through `scripts/plugin-bundles.d/` |
 | Cross-plugin shared-source clusters | `scripts/cross-plugin-source-registry.txt` |
 | Config cascade: consumer-config layering, precedence, personal override naming, and expression form | [`lib/references/config-cascade.md`](../lib/references/config-cascade.md) |
 | Worktree placement root (`worktreeroot.path` git config vendor section) | [`plugins/source-control/reference/worktree-root-convention.md`](../plugins/source-control/reference/worktree-root-convention.md) |
@@ -1523,8 +1523,7 @@ same depth on two models):
   Recheck trigger: any provider changes which model revision the `haiku` alias resolves to, or
   changes effort-level support on `haiku`).
 - **Every other named agent pins the level its work's task row gives it**, never below `medium`
-  for code-changing or verifying work (the [effort floor](#effort-floor); the per-pin rows under
-  pinned agents name each row). Only a skill with no consequential output omits the pin and
+  for code-changing or verifying work (the [effort floor](#effort-floor)). Only a skill with no consequential output omits the pin and
   inherits the session level. A pin is a design-time choice made once for that lane; the session
   level belongs to the user, who overrides a pin through the [override levers](#effort-tiers).
   - **Pointer:** for which level fits which kind of work, see
@@ -1578,30 +1577,35 @@ same depth on two models):
 
 **Pinned agents.** Every named agent in this repository that sets its own `model` pins its effort, so
 a session tuned down for cost does not silently cheapen a worker. Most `model: inherit` agents pin
-neither; the ones that pin an effort are in the per-pin rows below. Each of the others leaves the
-model to its dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leaves the
-level to that dispatch or the session. Every other agent pins the level its lane rule above gives it. In
-`plugins/implementation`, `phase-verifier` pins `medium` (measured exception to the `high` review
-rule, holding the `>= medium` verifier floor; see
-[effort-calibration.md](../lib/references/effort-calibration.md));
-`implementer` pins `medium`, because a phase brief is scoped feature work; and `scoped-implementer`
-pins `medium`, because a plan routes only well-scoped work to it. The per-pin rows below give every
-other
-pin and its reason. No pin goes below `medium` except a read-only bulk mechanical sweep's (the lane
-rule above), because in this repository's judgment a low-effort executor stops detecting that it is
-stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin holds for every dispatch that passes no `effort` of its own
-(see "Where per-task effort is set" below).
+neither, leaving both model and effort to their dispatcher or the session; exceptions that pin an
+effort live directly in their frontmatter. Review, verification, and verdict lanes pin `high`, and
+well-specified mechanical work pins `medium`, with four recorded exceptions that hold `medium`
+instead of `high` or have no upstream task row:
 
-- **Pointer:** the agent definitions themselves, listed by
-  `git grep -n '^effort:' -- 'plugins/*/agents/*.md'`, and `git grep -L` for the agents with no
-  pin (all `model: inherit`, plus a test fixture under `plugins/harness-ops`);
+- `implementation` `phase-verifier` and `instruction-placement` `placement-reviewer`: measured
+  exceptions holding the `>= medium` verifier floor
+  ([effort-calibration.md](../lib/references/effort-calibration.md)).
+- `planning` `plan-reviewer`: held to `medium` by its [recorded exception](#named-agent-bar).
+- `songwriting` `object-writer`: creative generation has no upstream task row; `medium` is our
+  judgment.
+
+No pin goes below `medium` except a read-only bulk mechanical sweep's (the lane rule above), because
+in this repository's judgment a low-effort executor stops detecting that it is stuck (the upstream
+pointers are under the [effort floor](#effort-floor)). A pin holds for every dispatch that passes no
+`effort` of its own (see "Where per-task effort is set" below).
+
+- **Pointer:** live agent pins are `git grep -n '^effort:' -- 'plugins/*/agents/*.md'` (and
+  `git grep -L` for unpinned agents);
   [#4253](https://github.com/melodic-software/claude-code-plugins/issues/4253) for the filed pin
   list; for the task rows, see
   [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
   for how a frontmatter pin ranks against the session, see
   [model config: set the effort level](https://code.claude.com/docs/en/model-config#set-the-effort-level)
   and the `effort` field in
-  [subagents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
+  [subagents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields);
+  for model aliases and default levels, see
+  [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases) and
+  [model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level).
 - **Recheck trigger:** any new model on Claude Code's model page, or a pinned agent's `model`
   changes, since a level name means a different depth on each model; the task rows change; a
   checker pinned `medium` misses a defect a `high` pin caught; or a maintainer changes or drops a
@@ -1615,41 +1619,6 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
   [effort-calibration.md](../lib/references/effort-calibration.md). Model
   config is the source we follow, because a docs section outranks a blog post under the
   [skill review rules](review/skills-and-agents.md).
-
-**Per-pin rows.** Each pinned agent outside `plugins/implementation` follows one row of model
-config's effort-level table, read for the model its `model` alias resolves to. Review, verification
-and verdict lanes follow the `high` row unless a recorded measurement overrides it (for example,
-the worker lane's measured `medium` pin in `prompts/loops/models-effort.md` and
-`placement-reviewer` below); well-specified
-mechanical work follows the `medium` row.
-
-| Agent | Model | Pin | Row | Why that row |
-|---|---|---|---|---|
-| `code-tidying` `comment-reviewer` | `inherit` | `high` | `high` | Review verdict: triages comments at or above the caller tier |
-| `discovery` `explorer` | `sonnet` | `medium` | `medium` | Reads and indexes a scope it is handed |
-| `discovery` `intent-tracer` | `opus` | `high` | `high` | Reconstructed rationale feeds decisions |
-| `discovery` `research-verifier` | `opus` | `high` | `high` | Verdict on a research artifact |
-| `discovery` `researcher` | `opus` | `high` | `high` | Research that feeds decisions |
-| `instruction-placement` `placement-reviewer` | `inherit` | `medium` | `medium` | Placement verdict held to `medium` by the measured exception in [effort-calibration.md](../lib/references/effort-calibration.md) (holds the `>= medium` verifier floor; see `/instruction-placement:realign` for per-call overrides on older Opus models) |
-| `performance` `go-faster-sweeper` | `inherit` | `medium` | `medium` | Checks each named area of the development process and records findings |
-| `planning` `plan-reviewer` | `inherit` | `medium` | `medium` | A review lane held to `medium` by its [recorded exception](#named-agent-bar), not by the review rule |
-| `planning` `upload-reader` | `inherit` | `medium` | `medium` | Reads and summarizes one uploaded file it is handed |
-| `plugin-quality` `auditor` | `inherit` | `high` | `high` | Audit verdict |
-| `review` `architecture-guardian` | `opus` | `high` | `high` | Review verdict |
-| `review` `ci-log-auditor` | `opus` | `high` | `high` | Audit verdict on a CI run |
-| `review` `code-reviewer` | `opus` | `high` | `high` | Review verdict |
-| `review` `security-reviewer` | `opus` | `high` | `high` | Security verdict |
-| `songwriting` `object-writer` | `opus` | `medium` | `medium` | Creative generation, which no row names; the `medium` choice is our judgment |
-| `user-experience` `evaluator` | `opus` | `high` | `high` | Verdict on a UX artifact |
-
-- **Pointer:** for the rows, see
-  [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
-  for the model each alias resolves to, see
-  [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases); for
-  each model's default level, see
-  [model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level).
-- **Recheck trigger:** a row named in the table changes, the default effort of the model an agent's
-  alias resolves to changes, or an agent's `model` or `effort` changes.
 
 **Override levers.** We name three levers for a user who wants a pinned agent at another level.
 `CLAUDE_CODE_EFFORT_LEVEL` sets one level for a whole session and replaces every pin, a spawn's
