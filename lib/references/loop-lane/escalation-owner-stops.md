@@ -23,7 +23,7 @@ the work decides it on evidence, per
 [The owner's standing direction](escalation-owner-direction.md#the-owners-standing-direction).
 Pre-edit pushback from an implementation lane stops for the owner only when it declares a
 reason of the contract through a configured stop code: `design` for a choice that is hard to undo,
-`security`, `cost`, and `intent` for every other reason. Any
+`security`, `cost`, and `intent` for every other reason, which its summary then names. Any
 other pushback routes back through intake triage up to the repository's configured retry limit,
 where intake's intent, security, and cost rules decide whether to stop or re-admit the item;
 exceeding that retry limit fails the run. A pushback whose reason, summary, or cause names a

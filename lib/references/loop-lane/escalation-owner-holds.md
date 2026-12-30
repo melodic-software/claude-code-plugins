@@ -22,7 +22,8 @@ owner's words quoted verbatim cover every one of those reasons. In the same pass
 pull request with the quote and the escalation it answers, then takes the
 resume step the escalation comment names. Where no recorded decision covers a reason, the label
 stays the owner's to remove. The rule reaches no hold the owner keeps: an operator-parked item,
-which carries no marker; a review-lane hold
+which carries no marker; a stop for planned acceptance or for standards and public voice, which the
+owner answers on the exact result; a review-lane hold
 ([Review-lane holds](../pr-pipeline.md#review-lane-holds)), whose
 `critical-security` lift stays a listed human's and whose `cost` hold clears only on the owner
 cost decision comment that ci-status's cost hold (`costHold` in
