@@ -61,7 +61,7 @@ Views: G = every person, M = owner and leaders, O = owner only.
 | `id`, `text`, `round`, `dependsOn`, `references`, `lockedText` | same | same |
 | `format` (`"choice"`, `"confirm"`, absent) | `format.kind` | `text` becomes absent |
 | `options[{id, label, image}]` | `format.options` (choice), `format.variants` (prototype) | same ids |
-| confirm option ids `opt-yes`, `opt-no` | option ids `yes`, `no` | renamed both ways in `core.js` |
+| confirm option ids `opt-yes`, `opt-no` | option ids `yes`, `no` | renamed in `snapshot-view.js`, and back in `core.js` |
 | `image`, `rect` (confirm) | `format.image`, `format.rect` | same |
 | `needsReview` (`{because, ts}` or absent) | `needsReview` (list) | newest flag, `ts` from `at` |
 | `from` (suggested by, a name) | `origin.kind === "proposal"` | the proposal author's name when visible |

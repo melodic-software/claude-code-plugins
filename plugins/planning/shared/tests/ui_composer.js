@@ -258,7 +258,7 @@ async function main() {
     const OWN = "My own Claude says Post.";
     await ann.waitForTimeout(1100);
     const ownId = await ann.evaluate(async a => {
-      const { id } = await window.Core.request("Q3", "ask", "Which carrier, per my own Claude?", undefined, "self");
+      const { id } = await window.Core.request("Q3", "ask", "Which carrier, per my own Claude?", undefined, { runner: "self" });
       await window.Core.myClaim(id);
       await window.Core.myResult(id, { summary: a, sources: [], report: "", used: [], why: "Pasted back from my own Claude." });
       return id;
@@ -268,7 +268,7 @@ async function main() {
       await useHiddenStates(ann, OWN));
 
     await ann.waitForTimeout(1100);
-    await ann.evaluate(() => window.Core.request("Q3", "ask", "A long one for my own Claude", undefined, "self"));
+    await ann.evaluate(() => window.Core.request("Q3", "ask", "A long one for my own Claude", undefined, { runner: "self" }));
     await ann.keyboard.press("Escape");
     if (await ann.evaluate(() => document.querySelector(".vf-apform")?.offsetParent === null)) await ann.click(".vf-asktop");
     const longItem = ann.locator(".vf-apreq", { hasText: "A long one for my own Claude" });

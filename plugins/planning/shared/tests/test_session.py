@@ -7814,7 +7814,7 @@ class TestChatReactions(SessionCase):
             f'const OTHER = "{session.OTHER}";',
             (web / "question-shape.js").read_text(encoding="utf-8"),
         )
-        for name in ("core.js", "app.js"):
+        for name in ("core.js", "snapshot-view.js", "app.js"):
             with self.subTest(name=name):
                 self.assertNotIn(
                     f'=== "{session.OTHER}"', (web / name).read_text(encoding="utf-8")

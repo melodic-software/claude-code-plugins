@@ -261,7 +261,7 @@ export function initAskPanel(ctx) {
     if (!own && attWaits(apSlot)) return;
     apSend.disabled = true;
     const ex = own ? undefined : attExtra(apSlot);
-    Core.request(qid, mode, text, ex, own ? "self" : "host", own ? undefined : aud)
+    Core.request(qid, mode, text, ex, own ? { runner: "self" } : { audience: aud })
       .then(() => {
         apTa.value = "";
         Kit.grow(apTa);

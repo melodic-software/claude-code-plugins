@@ -1,12 +1,13 @@
 (() => {
   const { OTHER } = window.QuestionShape;
+  const { errorText } = window.ErrorMessages;
+  const { CLAUDE_KEY, DEFAULTS, cidOf, initialsOf, isOther, labelRe, mentionLabel, mentionLabels, optOut, plain, qOf, toView, tokenize } = window.SnapshotView;
   const memory = new Map();
   const local = (() => { try { const s = window.localStorage; s.setItem("_t", "1"); s.removeItem("_t"); return s; } catch { return null; } })();
   const store = local || { getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k) };
   const get = k => { try { return store.getItem(k); } catch { return memory.get(k) ?? null; } };
   const put = (k, v) => { try { store.setItem(k, v); } catch { memory.set(k, v); } };
   const drop = k => { try { store.removeItem(k); } catch {} memory.delete(k); };
-  const attOf = x => (x.attachments ? { att: x.attachments.map(id => ({ kind: "file", upload: id })) } : {});
   const withAtt = extra => (extra?.attachments?.length ? { attachments: extra.attachments } : {});
   const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, "0")).join("");
 
@@ -42,288 +43,29 @@
   if (ownerToken) secret = "";
   const ownerDevice = !!ownerToken && ownerToken === get("ownerDevice");
 
-  const listeners = new Set(), reloadHooks = new Set();
+  const listeners = new Set();
+  const reloadHooks = new Set();
   const AVATARS = new Map();
-  let focusQ = "", typingUntil = 0, chatTypingUntil = 0, lastOk = 0, shownAt = null, joining = null;
-  let snap = null, rev = 0, etag = "", build = "";
-  const DEFAULTS = {
-    questions: [], answers: {}, ideas: [], presence: [], locks: {}, disagreements: {}, suggestions: {}, chat: [], leaders: [], trusted: [],
-    round: { current: 1, status: "open" }, rounds: [], title: "", people: {}, research: {}, requestCounts: { open: 0, byQ: {} }, requests: [],
-    myRequests: [], ended: false, youRemoved: false, youWaiting: false, removed: [], joinRequests: [], cleared: [], guestKey: "", shareChanged: false, shareUrl: "", shareTunnel: "",
-    goal: "", intro: "", repo: "", commit: "", annotations: [], lives: [], uploads: [], reports: [], myReports: [], passes: {}, myUploads: [], files: {}, questionPics: {}, mergeRequests: [], claudeProposals: [], myMergeRequests: [], inbox: [], discussions: {}, discussionSeen: {}, me: null, joinNeedsKey: false,
-    settings: { voting: true, signoff: false, chat: true, follow: true, showNames: true, digestNames: false, uploads: false, hideClaude: true, prototypeTiers: ["screenshot", "snapshot"] },
-  };
-
+  let focusQ = "";
+  let typingUntil = 0;
+  let chatTypingUntil = 0;
+  let lastOk = 0;
+  let shownAt = null;
+  let joining = null;
+  let snap = null;
+  let rev = 0;
+  let etag = "";
+  let build = "";
   const COLORS = ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10"];
   const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-  const optIn = o => (o === "yes" || o === "no" ? "opt-" + o : o);
-  const optOut = o => (o === "opt-yes" || o === "opt-no" ? o.slice(4) : o);
-  const CLAUDE_CID = { rec: "claude", a: "claude-a", b: "claude-b", c: "claude-c" };
-  const CLAUDE_KEY = Object.fromEntries(Object.entries(CLAUDE_CID).map(([k, v]) => [v, k]));
-  function cidOf(ref) {
-    const [kind, id] = ref.split(":");
-    return kind === "p" ? id : kind === "c" ? CLAUDE_CID[id] : optIn(id);
-  }
   function refOf(qid, target) {
     if (/^[pco]:/.test(target)) return target;
     if (CLAUDE_KEY[target]) return "c:" + CLAUDE_KEY[target];
     const opts = (qOf(Core.state.questions, qid)?.options || []).map(o => o.id);
     return opts.includes(target) ? "o:" + optOut(target) : "p:" + target;
   }
-  const qOf = (qs, id) => qs.find(q => q.id === id);
   const contractPick = f => ("option" in f ? { option: f.option ? optOut(f.option) : "" } : f);
-  const isOther = c => c.pick === OTHER || (c.picks || []).includes(OTHER) || (c.order || []).includes(OTHER);
-
-  const TOKEN = /<@([A-Za-z0-9_-]{1,32})>/g;
-  const initialsOf = name => ((name || "").match(/[\p{L}\p{N}]+/gu) || ["?"]).map(w => [...w][0]).join("").slice(0, 2).toUpperCase();
-  const labelRe = labels => (labels.length ? new RegExp(`(^|[^\\p{L}\\p{N}])@(${labels.map(([l]) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}_])`, "giu") : null);
-  let MENTIONS = { live: [], all: [], label: () => "someone" };
-
-  function toView(s) {
-    const people = {}, nameOf = pid => (pid === "host" && !people.host ? "Host" : people[pid]?.name || "Someone");
-    const roles = {};
-    for (const p of [...(s.people || []), ...(s.removed || [])]) { people[p.pid] = { name: p.name, ts: p.joinedAt, color: p.color, ...(p.avatar ? { avatar: p.avatar } : {}), ...(s.lastSeen?.[p.pid] ? { seen: s.lastSeen[p.pid] } : {}) }; roles[p.pid] = p; }
-    const live = (s.people || []);
-    const rounds = s.rounds || [], last = rounds[rounds.length - 1];
-    const settings = s.settings || {};
-    const shown = n => (settings.names === "full" ? n : n === "Someone" ? "someone" : initialsOf(n));
-    const label = pid => (people[pid] ? shown(people[pid].name) : s.mentions?.[pid] ? shown(s.mentions[pid]) : "someone");
-    const labels = pids => {
-      const by = new Map();
-      for (const p of pids) { const l = label(p), k = l.toLowerCase(); by.set(k, by.has(k) && by.get(k)[1] !== p ? [l, ""] : [l, p]); }
-      return [...by.values()].sort((a, b) => b[0].length - a[0].length);
-    };
-    MENTIONS = { live: labels(live.map(p => p.pid)), all: labels([...Object.keys(people), ...Object.keys(s.mentions || {})]), label };
-    const { plain } = Core;
-    const view = {
-      ...structuredClone(DEFAULTS),
-      rev: s.rev, title: s.title || "", goal: s.goal || "", intro: s.intro || "", repo: s.repo || "", commit: s.commit || "", ended: !!s.ended, serverTime: s.serverTime,
-      settings: { ...settings, showNames: settings.names === "full", hideClaude: settings.claudeTake !== "always", lightning: settings.style === "lightning", reviewAnswers: !Object.is(settings.reviewAnswers, false),
-        prototypeTiers: settings.prototypeTiers || DEFAULTS.settings.prototypeTiers },
-      people, ownerPid: "host",
-      leaders: live.filter(p => p.role === "leader").map(p => p.pid), trusted: live.filter(p => p.trusted && p.pid !== "host").map(p => p.pid),
-      removed: (s.removed || []).map(p => p.pid),
-      rounds: rounds.map(r => ({ n: r.n, status: r.status.kind })),
-      round: last ? { current: last.n, status: last.status.kind, sentAt: last.status.sentAt, ackAt: last.status.ackAt,
-        ...(last.status.ready ? { ready: { by: nameOf(last.status.ready.by), cid: last.status.ready.by, ts: last.status.ready.at } } : {}) } : { current: 1, status: "open" },
-      requestCounts: s.requestCounts || DEFAULTS.requestCounts, behind: s.behind || {}, aboutYou: s.aboutYou || {}, myAbout: s.me?.aboutYou || null,
-      shareUrl: s.share?.url || "", shareChanged: !!s.share?.changedAt, shareTunnel: s.share?.tunnel || "", guestKey: s.guestKey || "", ownerDevices: s.ownerDevices || [],
-      lives: s.lives || [],
-    };
-    const proposals = s.proposals || [];
-    const reqText = new Map([...(s.requests || []), ...(s.myRequests || [])].map(r => [r.id, r]));
-    view.questions = (s.questions || []).map(q => {
-      const { format, needsReview, ...rest } = q;
-      const f = format || { kind: "text" }, nr = needsReview || [], last = nr.at(-1);
-      const flag = last?.why?.kind === "possibly-reopened" ? nr.findLast(x => x.because === last.because && x.why?.kind !== "possibly-reopened") || last : last;
-      const out = { ...rest, text: plain(q.text), purpose: q.purpose || "decide" };
-      if (["choice", "multi", "rank"].includes(f.kind)) { out.format = f.kind; out.options = f.options; }
-      else if (f.kind === "prototype") {
-        out.format = "choice"; out.options = f.variants.map(v => ({ id: v.id, label: v.label })); out.variants = f.variants;
-        if (f.lookAt) out.lookAt = f.lookAt;
-      }
-      else if (f.kind === "confirm") { out.format = "confirm"; out.image = f.image; out.rect = f.rect; out.options = [{ id: "opt-yes", label: "Yes" }, { id: "opt-no", label: "No" }]; }
-      else if (f.kind === "scale") {
-        out.format = "scale"; out.min = f.min; out.max = f.max; out.labels = f.labels || {};
-        out.options = Array.from({ length: f.max - f.min + 1 }, (_, i) => ({ id: String(f.min + i), label: String(f.min + i) }));
-      }
-      if (q.context) out.context = plain(q.context);
-      out.formatKind = f.kind;
-      if (flag) out.needsReview = { because: flag.because, ts: flag.at, why: flag.why?.kind, ...(flag.why?.suggestion ? { suggestion: flag.why.suggestion } : {}) };
-      if (q.origin?.kind === "proposal") { const p = proposals.find(x => x.id === q.origin.proposal); out.proposal = q.origin.proposal; if (p) out.from = nameOf(p.pid); }
-      if (q.origin?.kind === "host") { out.proposal = q.origin.proposal; out.addedBy = nameOf(q.origin.by); out.byHost = q.origin.by === "host"; }
-      return out;
-    });
-    const details = s.cardDetails || {};
-    const masked = settings.names !== "full" && !["owner", "leader"].includes(s.me?.role);
-    const shownPid = pid => (masked && pid !== s.me?.pid ? "" : pid);
-    function backers(q, cards) {
-      const by = {}, points = {};
-      for (const c of cards) {
-        if (c.kind !== "person") continue;
-        const ranked = (c.order || []).filter(o => o !== OTHER);
-        const ids = q.format === "multi" ? c.picks || [] : q.format === "scale" ? ("value" in c ? [String(c.value)] : []) : ranked.slice(0, 1);
-        for (const o of ids) (by[o] ||= []).push(shownPid(c.pid));
-        ranked.forEach((o, i) => { points[o] = (points[o] || 0) + ranked.length - 1 - i; });
-      }
-      return { by, points };
-    }
-    for (const [qid, cards] of Object.entries(s.cards || {})) {
-      const q = qOf(view.questions, qid) || {};
-      const formatted = ["multi", "scale", "rank"].includes(q.format) ? backers(q, cards) : null;
-      view.answers[qid] = cards.map(c => {
-        const base = { cid: cidOf(c.ref), ref: c.ref, votes: c.votes || [], reactions: c.reactions || {} };
-        if (c.kind === "claude") {
-          const alt = (q.alternatives || []).find(a => a.key === c.key);
-          return { ...base, claude: true, rec: c.key === "rec", name: "Claude", text: c.key === "rec" ? q.recommendation || "" : alt?.text || "", ts: c.at || 0,
-            ...(c.key === "rec" && q.basis ? { basis: q.basis } : {}), ...(alt?.tradeoff ? { tradeoff: alt.tradeoff } : {}) };
-        }
-        if (c.kind === "option") {
-          const o = (q.options || []).find(x => x.id === optIn(c.option));
-          const extra = formatted ? { votes: formatted.by[c.option] || [], ...(q.format === "rank" ? { points: formatted.points[c.option] || 0 } : {}) } : {};
-          return { ...base, option: true, claude: false, name: "Option", text: o?.label || "", ts: 0, ...extra };
-        }
-        const d = details[qid]?.[c.ref], info = d?.deviceInfo;
-        return { ...base, name: nameOf(c.pid), text: plain(c.text || ""), ts: c.at, cites: c.cites || [], device: c.device,
-          ...attOf(c),
-          ...(c.pick ? { pick: optIn(c.pick) } : {}), ...(c.picks ? { picks: c.picks } : {}), ...("value" in c ? { value: c.value } : {}),
-          ...(c.order ? { order: c.order } : {}), ...(isOther(c) ? { other: true } : {}),
-          ...(c.editedAfterVotes ? { editedAfter: c.editedAfterVotes } : {}), ...(c.late ? { late: c.late } : {}),
-          ...(c.hidden ? { hidden: { ts: c.hidden.at, reason: c.hidden.reason || "" } } : {}), ...(c.edited ? { hostEdited: { ts: c.edited.at } } : {}),
-          ...(c.versions ? { versions: c.versions } : {}),
-          ...(d ? { ctx: { view: d.view, ...(info ? { device: info.kind, browser: info.browser, vw: info.screen?.w, vh: info.screen?.h } : {}) } } : {}) };
-      });
-    }
-    for (const [qid, lk] of Object.entries(s.locks || {})) {
-      const src = lk.source || {}, sug = src.kind === "suggestion" ? (s.suggestions?.[qid] || []).find(x => x.id === src.suggestion) : null;
-      const ref = src.kind === "card" ? src.card : src.kind === "edited" && /^[pco]:/.test(src.from || "") ? src.from : sug ? "p:" + sug.pid : "";
-      const kind = ref.split(":")[0];
-      view.locks[qid] = { text: plain(src.text || ""), answerCid: ref ? cidOf(ref) : "", by: nameOf(lk.by), ts: lk.at, edited: src.kind === "edited", hostEdited: !!src.editedBy, ...attOf(src),
-        name: kind === "c" ? "Claude" : kind === "o" ? "Option" : kind === "p" ? nameOf(ref.split(":")[1]) : "", poll: src.kind === "poll" };
-    }
-    for (const [qid, lst] of Object.entries(s.suggestions || {})) {
-      view.suggestions[qid] = lst.map(x => ({ id: x.id, cid: x.pid, name: nameOf(x.pid), text: plain(x.text), note: plain(x.note || ""), ts: x.at, status: x.status.kind, votes: x.votes || [], ...attOf(x) }));
-    }
-    view.ideas = proposals.map(p => ({ id: p.id, cid: p.pid, name: nameOf(p.pid), text: plain(p.text), ts: p.at,
-      status: p.status.kind === "not-placed" ? "notplaced" : p.status.kind, qid: p.status.question || "", reason: p.status.reason || "",
-      ...(p.via?.kind === "chat" ? { via: nameOf(p.via.by) } : {}), ...attOf(p) }));
-    const byClaude = new Set((s.chat || []).filter(m => m.claude).map(m => m.id));
-    const who = (pid, claude) => (claude ? { cid: "claude", name: "Claude" } : { cid: pid, name: nameOf(pid) });
-    view.chat = (s.chat || []).map(m => ({ id: m.id, ...who(m.pid, m.claude), text: plain(m.text), ts: m.at, ...(m.gapAbove ? { gapAbove: true } : {}),
-      ...(m.replyTo ? { replyTo: { id: m.replyTo.id, ...who(m.replyTo.pid, m.replyTo.claude || byClaude.has(m.replyTo.id)), text: plain(m.replyTo.excerpt) } } : {}),
-      ...(m.proposed ? { forwarded: m.proposed } : {}), ...(m.claude ? { claude: true, result: m.claude.result } : {}), ...(m.request ? { request: m.request } : {}),
-      reactions: m.reactions || {}, ...attOf(m) }));
-    view.discussions = Object.fromEntries(Object.entries(s.discussions || {}).map(([qid, lst]) => [qid, lst.map(c => ({ id: c.id, cid: c.pid, name: nameOf(c.pid),
-      text: plain(c.text), ts: c.at, edited: !!c.edited, hidden: !!c.hidden, request: c.request || "", reactions: c.reactions || {}, ...attOf(c) }))]));
-    view.discussionSeen = s.me?.discussionSeen || {};
-    view.annotations = (s.annotations || []).map(a => ({ id: a.id, cid: a.pid, name: nameOf(a.pid), qid: a.qid, variant: a.variant, text: plain(a.text), ts: a.at,
-      selector: a.anchor?.selector || "", rect: a.anchor?.rect || null }));
-    view.joinRequests = (s.joinRequests || []).map(j => ({ pid: j.pid, name: j.name, ts: j.at, n: j.n, device: j.device || "", browser: j.browser || "" }));
-    view.cleared = Object.entries(s.cleared || {}).flatMap(([qid, lst]) => lst.map(t => ({ qid, ref: t.ref, cid: t.pid, name: nameOf(t.pid), ts: t.clearedAt, hidden: t.hidden })));
-    for (const [qid, lst] of Object.entries(s.results || {})) {
-      view.research[qid] = lst.map(x => {
-        const r = x.request ? reqText.get(x.request) : null, by = x.by?.kind === "guest-claude" ? x.by.pid : r?.pid;
-        return { id: x.id, kind: x.kind, summary: x.summary, msg: x.msg || "", sources: x.sources || [], report: x.report || "", ts: x.at, requestId: x.request || "",
-          skill: x.by?.kind === "guest-claude" ? "their own Claude" : (x.used || []).map(u => u.name).join(", "), why: x.why || "", published: !Object.is(x.published, false),
-          own: x.by?.kind === "guest-claude",
-          private: !!x.private, takenDown: !!x.takenDown, ...(r?.audience === "me" ? { justMe: true } : {}),
-          ...(r ? { ask: plain(r.text) } : {}), ...(by ? { byCid: by, by: nameOf(by) } : {}) };
-      });
-    }
-    const req = r => ({ id: r.id, qid: r.qid || "", kind: r.kind, text: plain(r.text), edited: r.edited, cid: r.pid, name: nameOf(r.pid), ts: r.at,
-      status: r.status.kind, runner: r.runner, ...(r.audience === "me" ? { justMe: true } : {}), ...(r.status.reason ? { reason: r.status.reason } : {}), ...attOf(r) });
-    view.requests = (s.requests || []).map(req);
-    view.myRequests = (s.myRequests || []).map(req);
-    const joinName = pid => (s.joinRequests || []).find(j => j.pid === pid)?.name;
-    view.inbox = (s.inbox || []).map(i => ({ ...i, ts: i.at, changedTs: i.changed, ...(i.by ? { byCid: i.by, by: people[i.by] ? nameOf(i.by) : joinName(i.by) || nameOf(i.by) } : {}) }));
-    view.mergeRequests = (s.mergeRequests || []).map(m => ({ id: m.id, from: m.from, to: m.to, fromName: nameOf(m.from), toName: nameOf(m.to), ts: m.at, status: m.status.kind }));
-    view.claudeProposals = (s.claudeProposals || []).map(p => ({ id: p.id, kind: p.kind, cid: p.from || p.pid, name: p.names[p.from || p.pid],
-      ...(p.to ? { to: p.to, toName: p.names[p.to] } : {}), reasons: p.reasons, note: p.note || "", ts: p.at }));
-    view.myMergeRequests = (s.myMergeRequests || []).map(m => ({ id: m.id, status: m.status.kind, toName: nameOf(m.to) }));
-    const upView = u => ({ id: u.id, cid: u.pid, by: nameOf(u.pid), qid: u.qid || "", file: u.file, ext: u.ext, size: u.size, ts: u.at,
-      total: u.chunks, chunkSize: u.chunkSize, status: u.status.kind, received: u.status.received || 0, bytes: u.status.bytes || 0,
-      ...(u.status.reason ? { reason: u.status.reason } : {}), ...(u.thumb ? { thumb: u.thumb } : {}), ...(u.image ? { image: true } : {}), ...(u.shown ? { shown: true } : {}), ...(u.carried ? { carried: true } : {}), ...(u.avatar ? { avatar: true } : {}) });
-    view.myUploads = (s.myUploads || []).map(upView);
-    view.uploads = (s.uploads || []).map(upView);
-    view.reports = (s.reports || []).map(r => ({ id: r.id, cid: r.by, name: nameOf(r.by), text: r.text, ctx: r.ctx, image: r.image, images: r.images || 0, status: r.status, asked: !!r.asked, ts: r.ts, adds: r.adds || [] }));
-    view.myReports = (s.myReports || []).map(r => ({ id: r.id, text: r.text, image: r.image, images: r.images || 0, status: r.status, ts: r.ts, adds: r.adds || [] }));
-    view.files = { ...held.files, ...(s.files || {}) };
-    view.questionPics = s.questionPics || {};
-    view.passes = s.passes || {};
-    view.decisions = (s.decisions || []).map(e => ({ ...e, ts: e.at, cid: e.by, by: nameOf(e.by), ...(e.text ? { text: plain(e.text) } : {}) }));
-    view.presence = (s.presence || []).map(p => ({ cid: p.pid, name: nameOf(p.pid), q: p.q, typing: p.typing, chatTyping: p.chatTyping,
-      away: p.state === "away", ...(p.state === "away" ? { awaySince: p.since } : {}),
-      owner: p.pid === "host", leader: roles[p.pid]?.role === "leader", trusted: !!roles[p.pid]?.trusted }));
-    view.disagreements = {};
-    for (const [qid, lst] of Object.entries(s.disagreements || {})) {
-      view.disagreements[qid] = lst.map(d => ({ cid: d.pid, card: d.card, reason: d.reason, ts: d.at, name: d.pid ? nameOf(d.pid) : "Someone" }));
-    }
-    if (s.me) {
-      view.me = { ...s.me, notifications: (s.me.notifications || []).map(n => ({ ...n, ...(n.body ? { body: plain(n.body) } : {}), ts: n.at, ...(n.by ? { byCid: n.by, by: nameOf(n.by) } : {}) })) };
-      view.myReactions = s.me.reactions || {};
-    }
-    return view;
-  }
-
-  const MESSAGES = {
-    "bad-json": "The page sent something the session could not read. Reload and try again.",
-    empty: "Write something first.",
-    "too-long": "That is too long.",
-    "no-such-option": "That option is gone. Reload the page.",
-    "cannot-vote-own": "You cannot vote for your own answer.",
-    "unknown-session": "The session no longer knows this browser. Join again.",
-    "merged-into-owner": "This browser was merged into the owner. Open your owner link here.",
-    removed: "The host removed you from this session.",
-    "no-such-person": "That person is not in this session.",
-    waiting: "The host has not let you in yet. This page opens by itself once they do.",
-    "reaction-cap": "That message has as many reactions as it takes.",
-    "notes-full": "This session holds as many notes as it takes, so this one was not pinned.",
-    ended: "This session has ended.",
-    "bad-guest-key": "This invite link is no longer valid. Ask the host for the new one.",
-    "bad-pair-code": "That code is wrong or has expired. Make a new one on your first device.",
-    "no-site-data": "This browser is not keeping site data, so it cannot stay signed in as the host. Allow site data for this page, or open your owner link here.",
-    "host-device-only": "Do that on the device where you opened your owner link.",
-    "devices-full": "As many other devices as a session takes are signed in. Sign one out first.",
-    "owner-only": "Only the host can do that.",
-    "moderator-only": "Only the host or a leader can do that.",
-    "uploads-off": "Uploads are off in this session.",
-    "chat-off": "Chat is off in this session.",
-    "voting-off": "Voting is off in this session.",
-    locked: "This question was locked. Suggest a change instead.",
-    "round-sent": "This round went to Claude, so it is read-only now.",
-    "round-not-open": "This round has not opened yet.",
-    "not-locked": "This question is not locked.",
-    "no-votes": "No answer has a vote yet.",
-    tie: "Answers are tied.",
-    "round-full": "The next round is full.",
-    "wrong-status": "That already changed. The page shows where it stands now.",
-    "wrong-purpose": "That does not apply to this kind of question.",
-    "body-too-large": "That is too large to send.",
-    "slow-down": "You sent that a moment ago. Try again in a second.",
-    "join-rate": "Too many people joined from your network just now. Wait a minute, then try again.",
-    "too-many-pending": "You have 10 requests waiting already.",
-    "too-many-reports": "This session holds as many problem reports as it takes.",
-    "too-many-proposals": "This session holds as many proposals as it takes.",
-    "no-such-upload": "That file is gone. The page shows what is there now.",
-    "file-type": "Guests can send pictures, PDF, text, CSV and Office files.",
-    "upload-too-large": "That is more than this session takes. Guests can send up to 100 MB in all.",
-    "hash-mismatch": "The file did not arrive intact. Offer it again.",
-    "chunk-gap": "A piece went missing on the way. It is sent again.",
-    "bytes-required": "The page sent something the session could not read. Reload and try again.",
-    "state-invalid": "The session could not save that. Nothing was changed.",
-    full: "This session is full right now. Try again later, or ask the host.",
-    busy: "The session is busy. Try again in a moment.",
-    "bad-action": "That does not work on this question. Reload the page to see how it takes answers now.",
-    "bad-field": "The page sent something the session does not take. Reload and try again.",
-    "bad-request": "The page sent something the session could not read. Reload and try again.",
-    "json-required": "The page sent something the session could not read. Reload and try again.",
-    "bad-host": "This address does not serve the session. Open the link the host shared.",
-    "body-timeout": "That took too long to arrive. Check your connection and try again.",
-    "no-such-card": "That answer is gone. The page shows what is there now.",
-    "no-such-question": "That question is gone. Reload the page.",
-    "no-such-proposal": "That proposal is gone. The page shows what is there now.",
-    "no-such-request": "That request is gone. The page shows what is there now.",
-    "not-found": "That is gone. The page shows what is there now.",
-    "not-agreed": "Not everyone here has voted for that answer yet.",
-  };
-  const FIELD_MESSAGES = {
-    "empty:other": "Write your own option first.",
-    "empty:reason": "Say why you disagree first.",
-    "too-long:reason": "Keep the reason to 200 characters or fewer.",
-    "too-long:other": "Your own option is too long.",
-    "too-long:comment": "That comment is too long.",
-    "too-many-pending:file": "You have 10 files waiting already.",
-    "too-many-pending:text": "You have 10 proposals waiting already.",
-    "upload-too-large:accept": "This session holds 5 GB of files at most, and this one would pass that. Decline it, or a file still on its way.",
-    "too-long:attachments": "An answer carries four files at most.",
-    "file-type:file": "That file's contents are not what its name says.",
-  };
-  const GENERIC = new Set(["bad-json", "bytes-required", "bad-field", "bad-request", "json-required"]);
-  const errorText = e => FIELD_MESSAGES[`${e?.error}:${e?.field}`]
-    || (GENERIC.has(e?.error) && e?.status < 500 && e?.message) || MESSAGES[e?.error] || e?.message
-    || (e?.status ? "The session refused that." : "The session is out of reach. Check your connection.");
-
   const OPPOSITE = { thumbs: "down", down: "thumbs" };
   const ownRecord = a => a.cid === Core.me.cid && !a.claude && !a.option;
   const afterTyping = p => p.then(r => { typingUntil = 0; return r; });
@@ -347,15 +89,10 @@
     colorIdOf: id => (COLORS.includes(Core.state.people?.[id]?.color) ? Core.state.people[id].color : COLORS[hash(id || "") % COLORS.length]),
     colorFor: id => `var(--pc-${Core.colorIdOf(id)})`,
     initials: initialsOf,
-    plain: t => (typeof t === "string" ? t.replace(TOKEN, (_, p) => "@" + MENTIONS.label(p)) : t),
-    mentionLabel: pid => MENTIONS.label(pid),
-    mentionLabels: () => MENTIONS.all,
-    tokenize: t => {
-      const re = typeof t === "string" && t.includes("@") ? labelRe(MENTIONS.live.filter(([, p]) => p)) : null;
-      if (!re) return t;
-      const by = new Map(MENTIONS.live.map(([l, p]) => [l.toLowerCase(), p]));
-      return t.split(/(<@[A-Za-z0-9_-]{1,32}>)/).map((part, i) => (i % 2 ? part : part.replace(re, (m, pre, l) => (by.get(l.toLowerCase()) ? `${pre}<@${by.get(l.toLowerCase())}>` : m)))).join("");
-    },
+    plain,
+    mentionLabel,
+    mentionLabels,
+    tokenize,
     labelRe,
     el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; },
     avatar(personCid, name, size = 28) {
@@ -375,7 +112,8 @@
       return s.people?.[id]?.avatar || "";
     },
     paintAvatar(a) {
-      const id = Core.avatarOf(a.dataset.who), img = a.querySelector(":scope > img.core-avatar-img");
+      const id = Core.avatarOf(a.dataset.who);
+      const img = a.querySelector(":scope > img.core-avatar-img");
       if (a.dataset.avatar === id && !!img === !!id) return;
       a.dataset.avatar = id;
       img?.remove();
@@ -420,19 +158,23 @@
     approveLive: (id, attest) => act("/api/live/approve", { id, ...(attest ? { attest: true } : {}) }),
     stopLive: id => act("/api/live/stop", { id }),
     viewsOff(v) {
-      const { shots, snapshot, live } = Core.viewsOf(v), on = Core.state.settings.prototypeTiers;
+      const { shots, snapshot, live } = Core.viewsOf(v);
+      const on = Core.state.settings.prototypeTiers;
       if (!shots.length && !snapshot && !live) return ["off"];
       return [...(shots.length && !on.includes("screenshot") ? ["screenshot"] : []), ...(snapshot && !on.includes("snapshot") ? ["snapshot"] : []),
         ...(live && !on.includes("live") ? ["live"] : [])];
     },
     versionsOf(qid, vid) {
-      const at = new Map(), next = new Map(), key = (q, v) => `${q}/${v}`;
+      const at = new Map();
+      const next = new Map();
+      const key = (q, v) => `${q}/${v}`;
       for (const q of Core.state.questions) for (const v of q.formatKind === "prototype" ? q.variants || [] : []) {
         at.set(key(q.id, v.id), { qid: q.id, variant: v.id, label: v.label, views: Core.viewsOf(v), round: q.round, previous: v.previous });
         if (v.previous) next.set(key(v.previous.qid, v.previous.variant), key(q.id, v.id));
       }
       if (!at.has(key(qid, vid))) return [];
-      const line = [key(qid, vid)], seen = new Set(line);
+      const line = [key(qid, vid)];
+      const seen = new Set(line);
       for (let p = at.get(line[0]).previous; p && at.has(key(p.qid, p.variant)) && !seen.has(key(p.qid, p.variant)); p = at.get(line[0]).previous) {
         line.unshift(key(p.qid, p.variant)); seen.add(line[0]);
       }
@@ -443,7 +185,7 @@
     answerCiting: (qid, text, cites, extra) => afterTyping(act("/api/answer", { qid, text, cites, ...(extra?.attachments ? { attachments: extra.attachments } : {}), ...where(), ...scopeOf(qid) })),
     pick: (qid, option, comment, opts) => Core.pickWith(qid, { option: option || "" }, { comment, other: opts?.other }),
     pickWith: (qid, fields, { comment, other, attachments } = {}) => {
-      const body = { qid, ...contractPick(fields), ...(other != null ? { other } : { comment: comment || "" }), ...(attachments ? { attachments } : {}), ...where(), ...scopeOf(qid) };
+      const body = { qid, ...contractPick(fields), ...(other == null ? { comment: comment || "" } : { other }), ...(attachments ? { attachments } : {}), ...where(), ...scopeOf(qid) };
       return afterTyping(act("/api/pick", body, { key: "pick:" + qid, patch: (s, pid) => patchPick(s, pid, qid, body) }));
     },
     idea: (text, extra) => afterTyping(act("/api/propose", { text, ...withAtt(extra) })),
@@ -456,7 +198,8 @@
           if (x) x.votes = [...without(x.votes, pid), pid];
         } });
       }
-      const card = refOf(qid, target), multi = qOf(Core.state.questions, qid)?.format === "multi";
+      const card = refOf(qid, target);
+      const multi = qOf(Core.state.questions, qid)?.format === "multi";
       return act("/api/vote", { qid, card, on }, { key: multi ? `vote:${qid}:${card}` : "vote:" + qid, patch: (s, pid) => patchVote(s, pid, qid, card, on) });
     },
     react: (qid, target, reaction, on = true) => {
@@ -464,7 +207,9 @@
       return act("/api/react", { qid, card, reaction, on }, { key: `react:${qid}:${card}:${reaction}`, patch: s => {
         s.me.reactions ||= {};
         s.me.reactions[qid] ||= {};
-        const mine = s.me.reactions[qid], was = mine[card] || [], c = cardsOf(s, qid).find(x => x.ref === card);
+        const mine = s.me.reactions[qid];
+        const was = mine[card] || [];
+        const c = cardsOf(s, qid).find(x => x.ref === card);
         const now = Core.REACTIONS.map(([r]) => r).filter(r => (r === reaction ? on : was.includes(r) && !(on && r === OPPOSITE[reaction])));
         if (c) {
           c.reactions ||= {};
@@ -492,7 +237,8 @@
     myPass: qid => Core.state.me?.passes?.[qid] || null,
     askedOf: qid => qOf(Core.state.questions, qid)?.for || [],
     tookPart: qid => {
-      const me = Core.state.me, pid = Core.me.cid;
+      const me = Core.state.me;
+      const pid = Core.me.cid;
       if (!me || !pid) return false;
       const answers = Core.answersFor(qid);
       const mine = Core.myRecord(qid);
@@ -504,7 +250,8 @@
     setFor: (qid, pids) => act("/api/question/for", { qid, for: pids }),
     goWith: (qid, target) => act("/api/go-with", { qid, card: refOf(qid, target) }),
     lock: (qid, target) => act("/api/lock", { qid, ...(target ? { card: refOf(qid, target) } : {}) }).catch(e => {
-      throw e?.error === "tie" ? { ...e, tied: (e.tied || []).map(cidOf) } : e;
+      if (e?.error === "tie") e.tied = (e.tied || []).map(cidOf);
+      throw e;
     }),
     unlock: qid => act("/api/unlock", { qid }),
     suggest: (qid, text, note, extra) => act("/api/suggest", { qid, text, note: note || "", ...withAtt(extra) }),
@@ -512,10 +259,13 @@
     dismissSuggestion: (qid, id) => act("/api/suggestion/act", { qid, id, action: "dismiss" }),
     lockEdit: (qid, text, from) => act("/api/lock/edit", { qid, text, ...(from ? { from } : {}) }),
     chat: (text, replyTo, extra) => {
-      const before = new Set((withChat(snap)?.chat || []).map(m => m.id)), id = `sending-${++sends}`, body = { text, ...(replyTo ? { replyTo } : {}), ...withAtt(extra) };
+      const before = new Set((withChat(snap)?.chat || []).map(m => m.id));
+      const id = `sending-${++sends}`;
+      const body = { text, ...(replyTo ? { replyTo } : {}), ...withAtt(extra) };
       return act("/api/chat", body, { key: "chat:" + id, patch: (s, pid) => {
         s.chat ||= [];
-        const chat = s.chat, text = body.text;
+        const chat = s.chat;
+        const text = body.text;
         if (chat.some(m => m.pid === pid && m.text === text && !before.has(m.id))) return;
         const to = replyTo && chat.find(m => m.id === replyTo);
         chat.push({ id, pid, text, at: s.serverTime, ...(to ? { replyTo: { id: to.id, pid: to.pid, excerpt: to.text } } : {}), ...withAtt(extra) });
@@ -572,7 +322,7 @@
     },
     setPurpose: (qid, purpose) => act("/api/question/purpose", { qid, purpose }),
     sendRound: () => act("/api/round/send", {}),
-    request: (qid, kind, text, extra, runner, audience) => act("/api/request", { ...(qid === Core.GENERAL ? { scope: qid } : { qid }), kind, text,
+    request: (qid, kind, text, extra, { runner, audience } = {}) => act("/api/request", { ...(qid === Core.GENERAL ? { scope: qid } : { qid }), kind, text,
       ...(runner === "self" ? { runner } : {}), ...(audience === "me" ? { audience } : {}), ...withAtt(extra) }),
     shareResult: id => act("/api/result/share", { id }),
     myClaim: id => act("/api/mine/requests/claim", { id }),
@@ -582,7 +332,7 @@
     revokeWatcher: () => act("/api/watcher/revoke", {}),
     later: (id, reason) => act("/api/proposal/act", { id, action: "later", reason }),
     requestAct: (id, action, text) => (action === "run" ? Core.runRequests([id])
-      : act("/api/request/act", { id, action, ...(text != null ? { text } : {}) })),
+      : act("/api/request/act", { id, action, ...(text == null ? {} : { text }) })),
     moveRequest: (id, to) => act("/api/request/act", { id, action: "move", ...(to === Core.GENERAL ? { scope: to } : { qid: to }) }),
     runRequests: ids => act("/api/request/act", { action: "run", ids }, { key: "run:" + ids.join(), patch: s => {
       for (const r of [...(s.requests || []), ...(s.myRequests || [])]) {
@@ -614,7 +364,7 @@
     claudeProposalAct: (id, action) => act("/api/claude-proposal/act", { id, action }),
     uploadOffer: body => act("/api/upload/offer", body),
     uploadAct: (id, action, draftOnly) => act("/api/upload/act", { id, action, ...(draftOnly ? { draftOnly: true } : {}) }),
-    uploadChunk: (id, index, total, bytes, sha, whole) => spaced("/api/upload/chunk", async () => {
+    uploadChunk: (id, { index, total, bytes, sha, whole }) => spaced("/api/upload/chunk", async () => {
       const headers = { "Content-Type": "application/octet-stream", ...ident(), "X-Upload-Id": id, "X-Chunk-Index": String(index),
         "X-Chunk-Total": String(total), "X-Chunk-Sha256": sha, ...(whole ? { "X-File-Sha256": whole } : {}) };
       return answered(await fetch("/api/upload/chunk", { method: "POST", headers, body: bytes }));
@@ -646,9 +396,12 @@
 
   const json = (body, headers) => ({ method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
   const ident = () => (ownerToken ? { "X-Owner-Token": ownerToken } : secret ? { "X-Session-Secret": secret } : {});
+  class Refusal extends Error {
+    constructor(fields) { super(); Object.assign(this, fields); }
+  }
   async function answered(r) {
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw { status: r.status, ...j };
+    if (!r.ok) throw new Refusal({ status: r.status, ...j });
     return j;
   }
   async function getJson(url) { return answered(await fetch(url, { headers: ident() })); }
@@ -656,7 +409,8 @@
   const SESSION_PAGE = /^\/(?:proto\/Q[1-9][0-9]{0,5})?$/;
   function followAsOwner(e) {
     if (!ownerToken || ownerDevice || e.defaultPrevented || e.button !== (e.type === "auxclick" ? 1 : 0)) return;
-    const a = e.target.closest?.("a[href]"), u = a && new URL(a.href);
+    const a = e.target.closest?.("a[href]");
+    const u = a && new URL(a.href);
     if (!u || u.origin !== location.origin || !SESSION_PAGE.test(u.pathname) || (u.pathname === location.pathname && a.target !== "_blank" && e.type === "click" && !(e.ctrlKey || e.metaKey || e.shiftKey))) return;
     e.preventDefault();
     const h = new URLSearchParams(u.hash.slice(1));
@@ -670,7 +424,7 @@
 
   function join(name = Core.me.name) {
     const req = json({ name: name || "", key: joinKey, device: deviceKind(), browser: browserKind() });
-    return joining ||= fetch("/api/join", req).then(answered).then(j => {
+    joining ||= fetch("/api/join", req).then(answered).then(j => {
       secret = j.secret; Core.me.cid = j.pid;
       put("secret", secret); put("pid", j.pid);
       Core.renamedFrom = name && j.name && j.name !== name.trim() ? name.trim() : null;
@@ -678,6 +432,7 @@
       Core.joinedAs = j.was || null;
       return j;
     }).finally(() => { joining = null; });
+    return joining;
   }
 
   const SPACED = new Set(["/api/answer", "/api/pick", "/api/propose", "/api/chat", "/api/suggest", "/api/request", "/api/merge-request",
@@ -690,7 +445,7 @@
   const wait = ms => new Promise(res => setTimeout(res, Math.max(0, ms)));
   function spaced(path, run) {
     if (!SPACED.has(path)) return run();
-    const lane = lanes.get(path) || { tail: Promise.resolve(), done: -Infinity };
+    const lane = lanes.get(path) || { tail: Promise.resolve(), done: Number.NEGATIVE_INFINITY };
     lanes.set(path, lane);
     const mine = lane.tail.then(() => wait(lane.done + GAP - Date.now())).then(run).finally(() => { lane.done = Date.now(); });
     lane.tail = mine.catch(() => {});
@@ -700,7 +455,7 @@
   function send(path, body) {
     return spaced(path, async () => {
       if (!joined()) {
-        if (merged) throw { status: 401, error: "merged-into-owner" };
+        if (merged) throw new Refusal({ status: 401, error: "merged-into-owner" });
         await join();
       }
       const go = () => fetch(path, json(body, ident()));
@@ -726,7 +481,7 @@
   function forget() { secret = ""; drop("secret"); drop("pid"); Core.me.cid = ""; }
   let redeeming = false;
   async function redeemPair(code) {
-    if (!local) throw { error: "no-site-data" };
+    if (!local) throw new Refusal({ error: "no-site-data" });
     redeeming = true;
     try {
       const j = await answered(await fetch("/api/owner/pair/redeem", json({ code, device: deviceKind(), browser: browserKind() })));
@@ -784,13 +539,15 @@
     post({ ...body, fp }).catch(() => tel.seen.delete(fp));
   }
   function timed(route, ms) {
-    const b = tel.lat.get(route) || Array(LAT_EDGES.length + 1).fill(0), i = LAT_EDGES.findIndex(e => ms <= e);
+    const b = tel.lat.get(route) || Array(LAT_EDGES.length + 1).fill(0);
+    const i = LAT_EDGES.findIndex(e => ms <= e);
     b[i < 0 ? LAT_EDGES.length : i]++;
     tel.lat.set(route, b);
   }
   function flush() {
     if (!joined()) return;
-    const base = `pv=${tel.pv}${ownerToken ? " owner=1" : ""}`, items = [];
+    const base = `pv=${tel.pv}${ownerToken ? " owner=1" : ""}`;
+    const items = [];
     if (tel.missing && !tel.sentMissing) items.push([tel.missing, () => { tel.sentMissing = true; }]);
     if (tel.inp && tel.inp !== tel.sentInp) { const v = tel.inp; items.push([`inp=${v}`, () => { tel.sentInp = v; }]); }
     if (tel.lcp && tel.lcp !== tel.sentLcp) { const v = tel.lcp; items.push([`lcp=${v}`, () => { tel.sentLcp = v; }]); }
@@ -816,7 +573,8 @@
   }
   const TAPPABLE = "button, a[href], [role=button], summary, input[type=button], input[type=submit]";
   const STYLE = /^(?:vf|core)-(?:btn|tbtn|lbtn|icon-btn|toggle|chip)(?:-[a-z-]+)?$/;
-  const RAGE_TAPS = 3, RAGE_MS = 1000;
+  const RAGE_TAPS = 3;
+  const RAGE_MS = 1000;
   const DEAD_MS = 1000;
   function tapName(el) {
     for (; el && el !== document.body; el = el.parentElement) {
@@ -825,7 +583,8 @@
     }
     return null;
   }
-  const rages = new Map(), waiting = new Set();
+  const rages = new Map();
+  const waiting = new Set();
   let quiet = false;
   const changed = () => { waiting.clear(); seer.disconnect(); };
   const seer = new MutationObserver(() => quiet || changed());
@@ -836,11 +595,13 @@
   }
   addEventListener("scroll", () => waiting.size && changed(), { capture: true, passive: true });
   document.addEventListener("click", e => {
-    const el = e.isTrusted && e.target?.closest?.(TAPPABLE), name = el && tapName(el);
+    const el = e.isTrusted && e.target?.closest?.(TAPPABLE);
+    const name = el && tapName(el);
     if (!name) return;
     bump(tel.use, name);
     const key = `${name}#${[...document.getElementsByClassName(name)].indexOf(el.closest(`.${name}`))}`;
-    const now = performance.now(), r = rages.get(key);
+    const now = performance.now();
+    const r = rages.get(key);
     if (r && now - r.at <= RAGE_MS) { if (++r.n === RAGE_TAPS) bump(tel.rage, name); } else rages.set(key, { at: now, n: 1 });
     if (el.matches("a[target], a[download]")) return;
     const tap = { name };
@@ -861,7 +622,8 @@
       const inp = window.PerformanceEventTiming && "interactionId" in PerformanceEventTiming.prototype;
       const lcp = window.PerformanceObserver?.supportedEntryTypes?.includes("largest-contentful-paint");
       tel.missing = [!inp && "inp=missing", !lcp && "lcp=missing"].filter(Boolean).join(" ");
-      const named = new Set(), target = el => { const c = componentOf(el); named.add(c); return c; };
+      const named = new Set();
+      const target = el => { const c = componentOf(el); named.add(c); return c; };
       const only = t => named.has(t) ? t : "-";
       const opts = { generateTarget: target };
       wv.onINP(m => { tel.inp = `${Math.round(m.value)}:${m.attribution?.interactionType || "-"}:${only(m.attribution?.interactionTarget)}`; }, opts);
@@ -873,7 +635,10 @@
 
   const FIELD = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select, [contenteditable=true]";
   function layoutNow() {
-    const out = new Map(), vv = window.visualViewport, bandTop = vv ? vv.offsetTop : 0, bandBottom = bandTop + (vv ? vv.height : innerHeight);
+    const out = new Map();
+    const vv = window.visualViewport;
+    const bandTop = vv ? vv.offsetTop : 0;
+    const bandBottom = bandTop + (vv ? vv.height : innerHeight);
     const kb = getComputedStyle(document.documentElement).getPropertyValue("--kb").trim() || "0px";
     const app = document.getElementById("app");
     for (const c of app ? [app, ...app.querySelectorAll("*")] : []) {
@@ -881,9 +646,11 @@
       const cs = getComputedStyle(c);
       if (c !== app && !(/auto|scroll/.test(cs.overflowY) && /hidden|clip|auto/.test(cs.overflowX))) continue;
       const right = c.getBoundingClientRect().right;
-      let widest = null, max = right + 1;
+      let widest = null;
+      let max = right + 1;
       for (const d of c.querySelectorAll("*")) { const r = d.getBoundingClientRect().right; if (r > max) { max = r; widest = d; } }
-      const at = componentOf(c), el = widest ? componentOf(widest) : "-";
+      const at = componentOf(c);
+      const el = widest ? componentOf(widest) : "-";
       out.set(`overflow|${at}|${el}`, `anomaly=overflow at=${at} el=${el} w=${c.clientWidth} sw=${c.scrollWidth} vw=${innerWidth}`);
     }
     const f = document.activeElement;
@@ -901,10 +668,11 @@
     }
     return out;
   }
-  let layoutTimer = 0, layoutAt = -Infinity;
+  let layoutTimer = 0;
+  let layoutAt = Number.NEGATIVE_INFINITY;
   function checkLayout() {
     layoutTimer = 0;
-    if (document.getAnimations().some(a => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity)) return layoutSoon();
+    if (document.getAnimations().some(a => a.playState === "running" && a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)) return layoutSoon();
     layoutAt = performance.now();
     if (!joined()) return;
     const now = layoutNow();
@@ -919,8 +687,11 @@
   document.addEventListener("click", layoutSoon, true);
 
   Core.reportContext = () => {
-    const c = Core.context?.() || {}, w = where(), v = window.visualViewport, n = x => Math.round(x * 100) / 100;
-    return { view: w.view, ...(c.tab ? { tab: c.tab } : {}), ...(c.qid ? { qid: c.qid } : {}), ...(c.round != null ? { round: c.round } : {}),
+    const c = Core.context?.() || {};
+    const w = where();
+    const v = window.visualViewport;
+    const n = x => Math.round(x * 100) / 100;
+    return { view: w.view, ...(c.tab ? { tab: c.tab } : {}), ...(c.qid ? { qid: c.qid } : {}), ...(c.round == null ? {} : { round: c.round }),
       device: w.deviceInfo.kind, browser: w.deviceInfo.browser, viewport: w.deviceInfo.screen,
       ...(v ? { visualViewport: { w: n(v.width), h: n(v.height), scale: n(v.scale) } } : {}), ...(build ? { build } : {}), errors: [...recentErrors] };
   };
@@ -928,7 +699,7 @@
     route: cut(location.pathname, 200), ua: ua() }).catch(() => {});
   addEventListener("error", e => fault("error", e.message, e.filename ? { source: cut(`${new URL(e.filename, location.href).pathname}:${e.lineno}`, 200) } : {}));
   addEventListener("unhandledrejection", e => { const r = e.reason;
-    fault("rejection", r && !(r instanceof Error) && r.error ? `${r.error} ${r.status ?? ""}`.trim() : r?.message || String(r)); });
+    fault("rejection", r?.error ? `${r.error} ${r.status ?? ""}`.trim() : r?.message || String(r)); });
 
   const REC_LINE = "This page records errors, slow or failed actions, layout problems and how often its controls are tapped on this device, so the host can fix them. It never records what you type.";
   const RECORDED = ["Script errors on this page, and actions that never reached the host", "How long each action takes to get an answer, and how often one is undone",
@@ -944,7 +715,8 @@
     focusOn.focus();
   }
   function openRecords() {
-    const dlg = Core.el("dialog", "core-records"), h = Core.el("h2", null, "What this page records");
+    const dlg = Core.el("dialog", "core-records");
+    const h = Core.el("h2", null, "What this page records");
     h.id = "core-records-h"; dlg.setAttribute("aria-labelledby", h.id);
     const list = (title, items) => { const ul = Core.el("ul"); for (const t of items) ul.append(Core.el("li", null, t)); return [Core.el("h3", null, title), ul]; };
     const close = Core.el("button", null, "Close"); close.type = "button";
@@ -954,7 +726,9 @@
     return dlg;
   }
   function notice(cls = "core-rec") {
-    const box = Core.el("div", cls), p = Core.el("p", "core-rec-line", REC_LINE + " "), a = Core.el("a", "core-rec-link", "What this page records");
+    const box = Core.el("div", cls);
+    const p = Core.el("p", "core-rec-line", REC_LINE + " ");
+    const a = Core.el("a", "core-rec-link", "What this page records");
     a.href = "#records";
     a.addEventListener("click", e => { e.preventDefault(); openRecords(); });
     p.append(a);
@@ -969,16 +743,17 @@
   function withPending(s) {
     if (!pending.size || !s?.me) return s;
     const out = structuredClone(s);
-    for (const p of pending.values()) { try { p.patch(out, out.me.pid); } catch (e) { console.error(e); } }
+    for (const p of pending.values()) { try { p.patch(out, out.me.pid); } catch (e) { reportError(e); } }
     return out;
   }
-  const view = () => toView(withPending(withChat(snap)));
+  const view = () => toView(withPending(withChat(snap)), held.files);
   const repaint = () => { if (snap) { Core.state = view(); emit(); } };
   const MENTION_ROUTES = new Set(["/api/answer", "/api/pick", "/api/card/edit", "/api/suggest", "/api/lock/edit", "/api/propose", "/api/chat", "/api/annotate", "/api/request", "/api/request/act",
     "/api/discussion", "/api/discussion/edit"]);
   function act(path, body, opt) {
     if (MENTION_ROUTES.has(path)) for (const k of ["text", "comment", "other", "note"]) if (typeof body[k] === "string") body[k] = Core.tokenize(body[k]);
-    const entry = opt?.patch && { patch: opt.patch, after: null }, t0 = performance.now();
+    const entry = opt?.patch && { patch: opt.patch, after: null };
+    const t0 = performance.now();
     const mine = () => !!entry && pending.get(opt.key) === entry;
     const drop = () => { if (mine()) { pending.delete(opt.key); repaint(); bump(tel.rb, path); } };
     if (entry) { pending.delete(opt.key); pending.set(opt.key, entry); repaint(); }
@@ -998,14 +773,17 @@
   }
   const without = (list, x) => (list || []).filter(v => v !== x);
   function toggleEmoji(m, emoji, pid, on) {
-    const r = m.reactions ||= {}, pids = without(r[emoji], pid);
+    m.reactions ||= {};
+    const r = m.reactions;
+    const pids = without(r[emoji], pid);
     if (on) pids.push(pid);
     if (pids.length) r[emoji] = pids; else delete r[emoji];
     if (!Object.keys(r).length) delete m.reactions;
   }
   const fmtOf = (s, qid) => qOf(s.questions || [], qid)?.format || {};
   function patchVote(s, pid, qid, ref, on) {
-    const cards = cardsOf(s, qid), multi = fmtOf(s, qid).kind === "multi";
+    const cards = cardsOf(s, qid);
+    const multi = fmtOf(s, qid).kind === "multi";
     if (on && !multi) for (const c of cards) c.votes = without(c.votes, pid);
     const c = cards.find(x => x.ref === ref);
     if (c) c.votes = on ? [...without(c.votes, pid), pid] : without(c.votes, pid);
@@ -1015,14 +793,17 @@
     }
   }
   function patchPick(s, pid, qid, body) {
-    const kind = fmtOf(s, qid).kind, cards = cardsOf(s, qid), device = body.device;
+    const kind = fmtOf(s, qid).kind;
+    const cards = cardsOf(s, qid);
+    const device = body.device;
     const ids = (fmtOf(s, qid).options || []).map(o => o.id).filter(id => id !== OTHER);
     const fields = "option" in body ? (body.option ? { pick: body.option } : {})
       : "options" in body ? (body.options.length ? { picks: [...ids, OTHER].filter(id => body.options.includes(id)) } : {})
       : "value" in body ? (body.value == null ? {} : { value: body.value })
       : body.order?.length ? { order: body.order } : {};
     const i = cards.findIndex(c => c.kind === "person" && c.pid === pid && (c.device || "") === (device || ""));
-    const mine = cards[i], chose = isOther(fields);
+    const mine = cards[i];
+    const chose = isOther(fields);
     if ("option" in body) {
       for (const c of cards) if (kind !== "text" || c.kind === "option") c.votes = without(c.votes, pid);
       const o = fields.pick && !chose && cards.find(c => c.ref === "o:" + fields.pick);
@@ -1037,10 +818,10 @@
   }
   let sends = 0;
 
-  const emit = () => listeners.forEach(fn => { try { fn(Core.state, Core); } catch (e) { console.error(e); } });
+  const emit = () => { for (const fn of listeners) { try { fn(Core.state, Core); } catch (e) { reportError(e); } } };
 
   function reload(why) {
-    for (const fn of reloadHooks) { try { fn(why); } catch (e) { console.error(e); } }
+    for (const fn of reloadHooks) { try { fn(why); } catch (e) { reportError(e); } }
     location.reload();
   }
 
@@ -1062,7 +843,8 @@
   function keepWindow(s) {
     const key = `${s.settings?.names}|${s.me.role}`;
     if (key !== held.key) { held.chat.clear(); held.linked.clear(); held.files = {}; held.key = key; }
-    const win = s.chat || [], skipped = !!s.chatBefore && win.length > 0 && held.chat.size > 0 && !held.chat.has(win[0].id);
+    const win = s.chat || [];
+    const skipped = !!s.chatBefore && win.length > 0 && held.chat.size > 0 && !held.chat.has(win[0].id);
     const touched = (s.chatTouched || 0) !== held.touched && held.chat.size > win.length;
     held.touched = s.chatTouched || 0;
     keepChat(win, s.chatBefore);
@@ -1081,7 +863,8 @@
   }
   async function fillChat(id) {
     for (let n = 0; n < 20 && id; n++) {
-      const j = await chatPage({ before: id, limit: 100 }), joined = j.chat.some(m => held.chat.has(m.id));
+      const j = await chatPage({ before: id, limit: 100 });
+      const joined = j.chat.some(m => held.chat.has(m.id));
       keepChat(j.chat, j.before, id);
       id = joined ? "" : j.before;
     }
@@ -1089,7 +872,8 @@
   }
   function withChat(s) {
     if (!s?.me || !held.chat.size) return s;
-    const live = new Set((s.people || []).map(p => p.pid)), win = new Map((s.chat || []).map(m => [m.id, m]));
+    const live = new Set((s.people || []).map(p => p.pid));
+    const win = new Map((s.chat || []).map(m => [m.id, m]));
     const all = [...[...held.chat.values()].filter(m => !win.has(m.id) && live.has(m.pid)), ...win.values()];
     all.sort((a, b) => a.at - b.at || seqOf(a.id) - seqOf(b.id));
     return { ...s, chat: all.map(m => (held.chat.has(m.id) && !held.linked.has(m.id) ? { ...m, gapAbove: true } : m)) };
@@ -1113,7 +897,9 @@
     if (m && !(snap?.chat || []).some(x => x.id === id)) { const c = structuredClone(m); fn(c); held.chat.set(id, c); }
   }
 
-  let polling = null, pollNext = null, nextTimed = true;
+  let polling = null;
+  let pollNext = null;
+  let nextTimed = true;
   let waitPolled = 0;
   function poll(timed = false) {
     if (Core.state.youWaiting && !polling) { if (Date.now() - waitPolled < 5000) return Promise.resolve(); waitPolled = Date.now(); }
@@ -1134,7 +920,8 @@
     lastOk = Date.now();
     if (shownAt != null) { tel.gaps.push(Math.round(performance.now() - shownAt)); tel.gaps.splice(0, tel.gaps.length - 20); shownAt = null; }
   }
-  let moving = false, holdsUnsent = () => false;
+  let moving = false;
+  let holdsUnsent = () => false;
   Core.movedTo = "";
   Core.keepUnsent = fn => { holdsUnsent = fn; };
   Core.moveNow = () => moveTo(Core.movedTo, true);
@@ -1196,14 +983,16 @@
     try { const t = sessionStorage.getItem("tab"); if (/^[0-9a-f]{24}$/.test(t || "")) return t; sessionStorage.setItem("tab", fresh); } catch {}
     return fresh;
   })();
-  const HB = { busy: false, timer: 0, wanted: false, done: -Infinity, changeDone: -Infinity, visible: null, away: null };
-  let away = false, lastInputAt = Date.now();
+  const HB = { busy: false, timer: 0, wanted: false, done: Number.NEGATIVE_INFINITY, changeDone: Number.NEGATIVE_INFINITY, visible: null, away: null };
+  let away = false;
+  let lastInputAt = Date.now();
   const visibleNow = () => document.visibilityState !== "hidden";
   let focusAt = visibleNow() ? Date.now() : null;
   function beat() { HB.wanted = true; pumpBeat(); }
   function pumpBeat() {
     if (HB.busy || !HB.wanted || !joined() || Core.state.youWaiting) return;
-    const visible = visibleNow(), change = HB.visible !== null && (visible !== HB.visible || away !== HB.away);
+    const visible = visibleNow();
+    const change = HB.visible !== null && (visible !== HB.visible || away !== HB.away);
     if (HB.timer && !change) return;
     clearTimeout(HB.timer); HB.timer = 0;
     const due = (change ? HB.changeDone : HB.done) + GAP - Date.now();
@@ -1239,7 +1028,7 @@
   const catchUp = e => {
     if (!visibleNow()) { hidden = true; return; }
     if (hidden || e?.persisted) { shownAt ??= performance.now(); hidden = false; }
-    poll();
+    void poll();
   };
   document.addEventListener("visibilitychange", catchUp);
   window.addEventListener("pageshow", catchUp);
@@ -1247,9 +1036,12 @@
   window.addEventListener("focus", catchUp);
 
   function askSwitch(other) {
-    const dlg = Core.el("dialog", "core-switch"), h = Core.el("h2", null, "This link signs you in as someone else on this device. Switch?");
+    const dlg = Core.el("dialog", "core-switch");
+    const h = Core.el("h2", null, "This link signs you in as someone else on this device. Switch?");
     h.id = "core-switch-h"; dlg.setAttribute("aria-labelledby", h.id); dlg.setAttribute("role", "alertdialog");
-    const row = Core.el("div", "core-row"), keep = Core.el("button", null, "Keep"), change = Core.el("button", "core-btn-quiet", "Switch");
+    const row = Core.el("div", "core-row");
+    const keep = Core.el("button", null, "Keep");
+    const change = Core.el("button", "core-btn-quiet", "Switch");
     keep.type = change.type = "button";
     keep.onclick = () => dlg.close();
     change.onclick = () => { put("secret", other); drop("pid"); drop("name"); Core.switching = true; location.reload(); };
@@ -1262,7 +1054,8 @@
     if (document.querySelector("dialog.core-name")) return;
     const dlg = Core.el("dialog", "core-name");
     dlg.setAttribute("aria-labelledby", "core-name-h");
-    const form = Core.el("form"), h = Core.el("h2", null, "Join the session"); h.id = "core-name-h";
+    const form = Core.el("form");
+    const h = Core.el("h2", null, "Join the session"); h.id = "core-name-h";
     const sub = Core.el("p", "core-sub"); sub.id = "core-name-sub";
     const paintSub = () => { sub.textContent = Core.state.title ? `You are invited to answer a few questions: ${Core.state.title}` : ""; };
     paintSub();
@@ -1280,19 +1073,23 @@
     dlg.addEventListener("cancel", e => e.preventDefault());
     dlg.addEventListener("keydown", e => {
       if (e.key !== "Tab") return;
-      const f = [...dlg.querySelectorAll("input, button, a[href]")].filter(x => !x.disabled), i = f.indexOf(document.activeElement);
+      const f = [...dlg.querySelectorAll("input, button, a[href]")].filter(x => !x.disabled);
+      const i = f.indexOf(document.activeElement);
       if (!f.length) return;
       e.preventDefault();
       f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
     });
-    const done = () => { unsub(); dlg.close(); dlg.remove(); beat(); poll(); };
+    const done = () => { unsub(); dlg.close(); dlg.remove(); beat(); void poll(); };
     function askCode(msg) {
-      const f = Core.el("form"), h2 = Core.el("h2", null, "Sign in as the host"); h2.id = "core-name-h";
+      const f = Core.el("form");
+      const h2 = Core.el("h2", null, "Sign in as the host"); h2.id = "core-name-h";
       const p = Core.el("p", "core-note", "On the device where you opened your owner link, open your menu and choose Sign in on another device. Type the code it shows.");
       const l = Core.el("label", null, "Code"); l.htmlFor = "core-code";
       const code = Core.el("input"); Object.assign(code, { id: "core-code", required: true, maxLength: 12, autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: false });
       const e2 = Core.el("p", "core-err", msg); e2.id = "core-code-err"; e2.setAttribute("role", "alert"); code.setAttribute("aria-describedby", e2.id);
-      const row = Core.el("div", "core-row"), back = Core.el("button", "core-btn-quiet", "Back"), ok = Core.el("button", null, "Sign in");
+      const row = Core.el("div", "core-row");
+      const back = Core.el("button", "core-btn-quiet", "Back");
+      const ok = Core.el("button", null, "Sign in");
       back.type = "button"; back.onclick = () => { f.replaceWith(form); input.focus(); };
       row.append(back, ok); f.append(h2, p, l, code, e2, row);
       f.addEventListener("submit", ev => {
@@ -1347,8 +1144,8 @@
         const visible = visibleNow();
         const r = await fetch("/api/heartbeat", json({ visible, tab: TAB }, { "X-Session-Secret": secret })).catch(() => null);
         HB.done = Date.now();
-        if (r?.status === 401 && await mergedIntoOwner(r)) throw "merged";
-        if (r?.status === 401 || r?.status === 403) throw r.status;
+        if (r?.status === 401 && await mergedIntoOwner(r)) throw new Refusal({ error: "merged-into-owner" });
+        if (r?.status === 401 || r?.status === 403) throw new Refusal({ status: r.status });
         const j = r?.ok ? await r.json().catch(() => ({})) : {};
         if (j.pid) {
           HB.visible = visible; HB.away = false;
@@ -1367,15 +1164,15 @@
     if (pairCode && (!ownerToken || ownerDevice)) {
       redeemPair(pairCode).catch(x => { askName("", errorText(x)); if (secret) beat(); });
     } else if (!ownerToken && secret && (adopt || !Core.me.name || !Core.me.cid)) {
-      adoptIdentity().then(beat).catch(status => {
-        if (status !== 401) return;
+      adoptIdentity().then(beat).catch(e => {
+        if (e?.status !== 401) return;
         forget(); drop("name"); Core.me.name = "";
         askName(adopt ? "That personal link no longer works. Join with your name; the host can merge you with your earlier self." : "");
       });
     } else if (!joined() && !merged) askName(wasSignedOut ? "This device was signed out as the host. Join as a guest, or sign in again with a new code." : "");
     else beat();
     if (switchTo) askSwitch(switchTo);
-    poll();
+    void poll();
     setInterval(poll, 1500, true); setInterval(beat, 2000);
   });
 })();

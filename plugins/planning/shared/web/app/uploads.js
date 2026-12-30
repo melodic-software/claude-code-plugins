@@ -261,7 +261,7 @@ export function initUploads(ctx) {
           whole = !last ? "" : hasher ? hasher.hex() : sha;
         for (let attempt = 0; ; attempt++) {
           try {
-            await Core.uploadChunk(u.id, i, u.total, buf, sha, whole);
+            await Core.uploadChunk(u.id, { index: i, total: u.total, bytes: buf, sha, whole });
             break;
           } catch (e) {
             if (e?.status || attempt >= 4) throw e;
