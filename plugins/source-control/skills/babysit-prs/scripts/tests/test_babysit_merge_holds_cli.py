@@ -176,10 +176,8 @@ class TheCliBoundaryDelegatesToMergeHolds(unittest.TestCase):
     def test_cost_decision_notices_exemptions_and_refs_contract(self) -> None:
         self.assertTrue(policy.names_pull("approved for #7.", 7))
         self.assertFalse(policy.names_pull("approved for #70.", 7))
-        self.assertEqual(
-            policy.decision_gaps('**Decision recorded.** Cost: ok\nverbatim: "yes"'), []
-        )
-        self.assertIn("quote", policy.decision_gaps("**Decision recorded.** Cost: ok"))
+        self.assertEqual(policy.decision_gaps("**Decision recorded.** Cost: ok"), [])
+        self.assertIn("record", policy.decision_gaps("> **Decision recorded.** Cost"))
         self.assertEqual(
             policy.lane_change(
                 {"files": [{"filename": ".github/workflows/pr-review-hosted.yml"}]}

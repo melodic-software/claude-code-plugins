@@ -174,24 +174,37 @@ function inspectRenderer({ dataDir, settings: s, releases }) {
 
 const print = (line) => process.stdout.write(`${line}\n`);
 
-export function inspect({ dataDir, jar, java, runtime, settings: s, releases = RELEASES }) {
-  const rows = [];
-  const add = (status, id, detail) => rows.push({ status, id, detail });
-
+function inspectRuntime(runtime) {
   let rt;
   for (const candidate of runtime ? [runtime] : ["node", "bun", "deno"]) {
     rt = probeRuntime(candidate);
-    if (rt.found) break;
+    if (rt.found) return { status: "PASS", id: "script-runtime", detail: rt.detail };
   }
   const none = runtime ? rt.detail : "no Node, Bun or Deno on PATH runs it";
-  add(
-    rt.found ? "PASS" : "FAIL",
-    "script-runtime",
-    rt.found
-      ? rt.detail
-      : `${none}; the chart scripts need ${RUNTIMES}. Install one, or set the script_runtime option.`,
-  );
+  return {
+    status: "FAIL",
+    id: "script-runtime",
+    detail: `${none}; the chart scripts need ${RUNTIMES}. Install one, or set the script_runtime option.`,
+  };
+}
 
+function inspectJava(java, s) {
+  const row = (status, detail) => ({ status, id: "java", detail });
+  const found = probeJava(java);
+  const min = Number(s.java.min_version);
+  if (!found.found)
+    return row(
+      "FAIL",
+      `${found.detail}. Install Java ${min} or later (for example ${s.java.distribution}), or set the java option. The plugin never installs Java.`,
+    );
+  if (found.major === null)
+    return row("INFO", `${java}: could not read its version; Java ${min} or later is needed.`);
+  if (found.major < min)
+    return row("FAIL", `${java} is Java ${found.major}; Java ${min} or later is needed.`);
+  return row("PASS", `${java} (Java ${found.major})`);
+}
+
+function assertUsable(s) {
   if (!/^[0-9]+$/.test(s.java.min_version))
     throw new Error(
       `java.min_version ${JSON.stringify(s.java.min_version)} is not a Java major version.`,
@@ -200,26 +213,27 @@ export function inspect({ dataDir, jar, java, runtime, settings: s, releases = R
     throw new Error(
       `bounds.heap ${JSON.stringify(s.bounds.heap)} is not a Java heap size such as 4g.`,
     );
+}
+
+export function inspect({ dataDir, jar, java, runtime, settings: s, releases = RELEASES }) {
+  const runtimeRow = inspectRuntime(runtime);
+  assertUsable(s);
   const j = java ?? "java";
-  const pj = probeJava(j);
-  const min = Number(s.java.min_version);
-  if (!pj.found)
-    add(
-      "FAIL",
-      "java",
-      `${pj.detail}. Install Java ${min} or later (for example ${s.java.distribution}), or set the java option. The plugin never installs Java.`,
-    );
-  else if (pj.major === null)
-    add("INFO", "java", `${j}: could not read its version; Java ${min} or later is needed.`);
-  else if (pj.major < min)
-    add("FAIL", "java", `${j} is Java ${pj.major}; Java ${min} or later is needed.`);
-  else add("PASS", "java", `${j} (Java ${pj.major})`);
-
-  const mc = inspectModelChecker({ dataDir, jar, settings: s, releases });
-  add(mc.status, mc.id, mc.detail);
-  rows.push(inspectRenderer({ dataDir, settings: s, releases }));
-
-  return { rows, jar: mc.jar, java: j, runtime: runtime ?? null };
+  const javaRow = inspectJava(j, s);
+  const {
+    jar: foundJar,
+    status,
+    id,
+    detail,
+  } = inspectModelChecker({
+    dataDir,
+    jar,
+    settings: s,
+    releases,
+  });
+  const renderer = inspectRenderer({ dataDir, settings: s, releases });
+  const rows = [runtimeRow, javaRow, { status, id, detail }, renderer];
+  return { rows, jar: foundJar, java: j, runtime: runtime ?? null };
 }
 
 export async function download(
@@ -292,6 +306,28 @@ export async function install(what, { dataDir, settings: s, releases = RELEASES,
   throw new Error(`install takes model-checker or renderer, not ${what}`);
 }
 
+function printCheck(rows) {
+  for (const { status, id, detail } of rows) print(`${status}\t${id}\t${detail}`);
+  const failed = rows.filter((r) => r.status === "FAIL").length;
+  print(failed ? `${failed} prerequisite(s) missing` : "toolchain ready");
+  return failed ? 1 : 0;
+}
+
+function printResolved({ rows, jar, java, runtime }, { bounds, allowed_modules }) {
+  const missing = rows.filter((r) => r.status === "FAIL").map((r) => r.id);
+  if (missing.length) {
+    console.error(`blocked: toolchain missing: ${missing.join(", ")}`);
+    return 3;
+  }
+  for (const [key, value] of Object.entries({ jar, java, runtime }))
+    if (/['"$`\p{Cc}]/u.test(value ?? ""))
+      throw new Error(
+        `${key} ${JSON.stringify(value)} has a quote, $, backquote or control character, which a shell command cannot take as written.`,
+      );
+  print(JSON.stringify({ jar, java, runtime, bounds, allowed_modules }));
+  return 0;
+}
+
 async function main(argv) {
   const { values: o, positionals } = parseArgs({
     args: argv,
@@ -323,37 +359,7 @@ async function main(argv) {
   }
   if (mode !== "check" && mode !== "resolve") throw new Error(USAGE);
   const found = inspect(opts);
-  if (mode === "check") {
-    for (const { status, id, detail } of found.rows) print(`${status}\t${id}\t${detail}`);
-    const failed = found.rows.filter((r) => r.status === "FAIL").length;
-    print(failed ? `${failed} prerequisite(s) missing` : "toolchain ready");
-    return failed ? 1 : 0;
-  }
-  const missing = found.rows.filter((r) => r.status === "FAIL").map((r) => r.id);
-  if (missing.length) {
-    console.error(`blocked: toolchain missing: ${missing.join(", ")}`);
-    return 3;
-  }
-  for (const [key, value] of Object.entries({
-    jar: found.jar,
-    java: found.java,
-    runtime: found.runtime,
-  }))
-    if (/['"$`\p{Cc}]/u.test(value ?? ""))
-      throw new Error(
-        `${key} ${JSON.stringify(value)} has a quote, $, backquote or control character, which a shell command cannot take as written.`,
-      );
-  const { bounds, allowed_modules } = opts.settings;
-  print(
-    JSON.stringify({
-      jar: found.jar,
-      java: found.java,
-      runtime: found.runtime,
-      bounds,
-      allowed_modules,
-    }),
-  );
-  return 0;
+  return mode === "check" ? printCheck(found.rows) : printResolved(found, opts.settings);
 }
 
 if (isMain(import.meta.url)) {

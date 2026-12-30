@@ -180,19 +180,16 @@ function extractHtmlTables(text) {
   const cleaned = stripHtmlCommentsAndBlocks(text);
   const tables = [];
   const tableRe = /<table\b[^>]*>([\s\S]*?)<\/table>/gi;
-  let tm;
-  while ((tm = tableRe.exec(cleaned)) !== null) {
+  for (const tm of cleaned.matchAll(tableRe)) {
     const body = tm[1];
     const trRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
     const rawRows = [];
-    let trm;
-    while ((trm = trRe.exec(body)) !== null) {
+    for (const trm of body.matchAll(trRe)) {
       const rowHtml = trm[1];
       const cellRe = /<(t[hd])\b[^>]*>([\s\S]*?)<\/\1>/gi;
       const cells = [];
       let hasTh = false;
-      let cm;
-      while ((cm = cellRe.exec(rowHtml)) !== null) {
+      for (const cm of rowHtml.matchAll(cellRe)) {
         if (cm[1].toLowerCase() === "th") hasTh = true;
         const inner = cm[2];
         const hrefMatch = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i.exec(inner);

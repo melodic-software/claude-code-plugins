@@ -29,7 +29,7 @@ const { KINDS, parseBoard, renderBoard, writeAtomic } = await import(pathToFileU
 let failed = 0;
 const check = (name, cond, detail) => {
   if (cond) {
-    console.log(`ok: ${name}`);
+    process.stdout.write(`ok: ${name}\n`);
   } else {
     console.error(`FAIL: ${name}${detail ? ` - ${detail}` : ""}`);
     failed += 1;

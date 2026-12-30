@@ -91,7 +91,7 @@ export const band = (ui: Elements, icon: string, card: Card, cost: string, act: 
   const { Box, Button, Text } = ui;
   const f = card.finding;
   const tier = tierOf(f.category, card.route);
-  const receipt = card.sent !== undefined ? "sent" : card.queued ? "queued" : undefined;
+  const receipt = card.sent === undefined ? (card.queued ? "queued" : undefined) : "sent";
   return (
     <Box flexDirection="column">
       <Text wrap="truncate">

@@ -65,9 +65,9 @@ export function readSany(xml: string): Sany {
   for (const entry of child(modules, "context")?.children ?? [])
     symbols.set(textOf(entry, "UID"), entry.children[1]);
   const root = textOf(modules, "RootModule");
-  let module: XmlNode | undefined;
-  for (const node of symbols.values())
-    if (node.tag === "ModuleNode" && textOf(node, "uniquename") === root) module = node;
+  const module = [...symbols.values()].findLast(
+    (node) => node.tag === "ModuleNode" && textOf(node, "uniquename") === root,
+  );
   const definitions = new Map<string, XmlNode>();
   const variables: { uid: number; name: string }[] = [];
   for (const ref of module?.children ?? []) {
@@ -98,13 +98,19 @@ export function readSpec({
 
 const STATE_LEVEL = 1;
 
-export function initialOnlyProperties({ definitions }: Sany, { written, properties }: Spec) {
+const replacedNames = (written: ConfigSection[]) => {
   const replaced = new Map<string, string>();
-  for (const s of written)
-    if (s.key === "CONSTANT")
-      for (let i = 1; i + 1 < s.tokens.length; i++)
-        if (s.tokens[i] === "<-" && NAME.test(s.tokens[i + 1]))
-          replaced.set(s.tokens[i - 1], s.tokens[i + 1]);
+  for (const { key, tokens } of written) {
+    if (key !== "CONSTANT") continue;
+    for (let i = 1; i + 1 < tokens.length; i++)
+      if (tokens[i] === "<-" && NAME.test(tokens[i + 1]))
+        replaced.set(tokens[i - 1], tokens[i + 1]);
+  }
+  return replaced;
+};
+
+export function initialOnlyProperties({ definitions }: Sany, { written, properties }: Spec) {
+  const replaced = replacedNames(written);
   const names = new Set<string>();
   for (const name of properties) {
     const definition = definitions.get(replaced.get(name) ?? name);

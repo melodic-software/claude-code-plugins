@@ -17,7 +17,7 @@ const { escapeHtml, validateRenderedPage } = await import(
 let failed = 0;
 const check = (name, cond, detail) => {
   if (cond) {
-    console.log(`ok: ${name}`);
+    process.stdout.write(`ok: ${name}\n`);
   } else {
     console.error(`FAIL: ${name}${detail ? ` - ${detail}` : ""}`);
     failed += 1;
@@ -180,7 +180,7 @@ check(
   "branded dashboard emits contrast-floor notice on stderr",
   brandedCli.stderr.includes("notice:") && brandedCli.stderr.includes("fg"),
 );
-const brandedStyle = /<style>([^]*?)<\/style>/i.exec(brandedPage)?.[1] ?? "";
+const brandedStyle = /<style>([\s\S]*?)<\/style>/i.exec(brandedPage)?.[1] ?? "";
 check(
   "branded dashboard strips all leading token header comments",
   !brandedStyle.includes("GENERATED") && !brandedStyle.includes("Provenance:"),

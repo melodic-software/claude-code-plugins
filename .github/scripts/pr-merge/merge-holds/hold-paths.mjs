@@ -94,8 +94,7 @@ export function holds(files, holdPaths, ...rest) {
     lifters = [],
     decision = null,
     pathHolds = true,
-    missing = [],
-  } = unpackOptions(rest, ["lifters", "decision", "pathHolds", "missing"]);
+  } = unpackOptions(rest, ["lifters", "decision", "pathHolds"]);
   const reasons = [];
   const pathReason = pathHold(files, holdPaths, pathHolds);
   const readable = Array.isArray(files) && Array.isArray(holdPaths);
@@ -105,7 +104,7 @@ export function holds(files, holdPaths, ...rest) {
   const cost = costHold(files, decision);
   if (cost) {
     reasons.push(
-      `${cost}; the owner's unedited comment opening '**Decision recorded.** Cost:' on this pull request, or on its linked issue naming this pull request, linked from the body and carrying the owner's words quoted verbatim, lifts it for the head it decided and a later head that only merges the base${missing.length ? `; the linked decision comment lacks ${missing.join(" and ")}` : ""}`,
+      `${cost}; the owner's unedited comment opening '**Decision recorded.** Cost:' on this pull request, or on its linked issue naming this pull request, linked from the body, lifts it for the head it decided and a later head that only merges the base`,
     );
   }
   return reasons;

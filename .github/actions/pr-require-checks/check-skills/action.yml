@@ -34,8 +34,6 @@ runs:
   - name: Set up Node
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
   - name: Restore the pip cache
     id: pip_cache
     if: inputs.run-tests == 'true'

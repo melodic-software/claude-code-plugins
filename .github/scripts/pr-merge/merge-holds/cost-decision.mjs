@@ -10,13 +10,12 @@ import { noticedHead } from "./review-lanes.mjs";
 const DECISION_LINK =
   /https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/(?:issues|pull)\/([0-9]+)#issuecomment-([0-9]+)/g;
 const DECISION_LINE = /^\*\*Decision recorded\.\*\*[ \t]+Cost:/;
-const DECISION_QUOTE = /(?<![A-Za-z0-9_])verbatim:[ \t]*"[^"\n]*[^" \t\r\n][^"\n]*"/;
-const DECISION_QUOTE_GAP = 'the owner\'s words quoted verbatim (`verbatim: "<his words>"`)';
+const DECISION_RECORD = /^\*\*Decision recorded\.\*\*/;
 
-export function decisionGaps(body) {
-  const text = String(body ?? "").replaceAll(HTML_COMMENT, "");
-  return DECISION_QUOTE.test(text) ? [] : [DECISION_QUOTE_GAP];
+export function recordsDecision(body) {
+  return DECISION_RECORD.test(String(body ?? "").trimStart());
 }
+
 export const PULL_OPENED_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) { createdAt baseRefName headRefName closingIssuesReferences(first: 2) { totalCount nodes { number repository { nameWithOwner } } } }
@@ -180,12 +179,7 @@ async function collectDecisions({ github, repo, links, number, pull, body, human
 }
 
 export async function costDecision(github, repo, number, body, ...rest) {
-  const {
-    humans,
-    head,
-    actions = github,
-    missing = null,
-  } = unpackOptions(rest, ["humans", "head", "actions", "missing"]);
+  const { humans, head, actions = github } = unpackOptions(rest, ["humans", "head", "actions"]);
   const links = extractDecisionLinks(body, repo);
   if (!links.length) return null;
   const [owner, name] = repo.split("/");
@@ -203,10 +197,7 @@ export async function costDecision(github, repo, number, body, ...rest) {
   const decisions = await collectDecisions({ github, repo, links, number, pull, body, humans });
   if (decisions === null) return null;
   const decision = pickNewestDecision(decisions);
-  const gaps = decision ? decisionGaps(decision.comment.body) : [];
-  missing?.push(...gaps);
   return decision &&
-    !gaps.length &&
     (await carries({
       github,
       actions,

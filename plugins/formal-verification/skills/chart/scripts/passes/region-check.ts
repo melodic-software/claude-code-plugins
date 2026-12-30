@@ -12,7 +12,68 @@ import {
 } from "../ir.ts";
 
 type Move = { from: string[]; text: string; to: string[] };
+type Moves = Map<string, Move>;
 type Enabled = { i: number; a: Arrow };
+
+const place = (k: string) => escapeText(unkey(k).join(" / "));
+
+const combinations = <T>(lists: Iterable<T[]>) => {
+  let product: T[][] = [[]];
+  for (const items of lists) {
+    const next: T[][] = [];
+    for (const c of product) for (const item of items) next.push([...c, item]);
+    product = next;
+  }
+  return product;
+};
+
+const startCombos = (regions: Region[]) =>
+  combinations(regions.map((r) => r.states.filter((s) => s.start).map((s) => tupleKey(s.path))));
+
+const unsayableArrow = (regions: Region[], names: string[]) => {
+  for (const [i, r] of regions.entries())
+    for (const a of r.arrows)
+      if (a.condition.kind === "tuples")
+        return `In ${escapeText(names[i])}, ${escapeText(a.label)} from ${place(a.from)} depends on the other regions in a way that one "and" or "or" condition cannot say.`;
+  return undefined;
+};
+
+const addMove = (moves: Moves, m: Move) => moves.set(tupleKey([m.from, m.text, m.to]), m);
+
+const enabledAt = (c: string[], regions: Region[]) => {
+  const enabled = new Map<string, Enabled[]>();
+  for (const [i, r] of regions.entries()) {
+    const rest = c.filter((_, k) => k !== i);
+    for (const a of r.arrows)
+      if (a.from === c[i] && holds(a.condition, rest)) append(enabled, a.label, { i, a });
+  }
+  return enabled;
+};
+
+const oneEachRegion = (list: Enabled[]) => {
+  const byRegion = new Map<number, Enabled[]>();
+  for (const m of list) append(byRegion, m.i, m);
+  return combinations(byRegion.values());
+};
+
+const drawnMoves = (combos: Iterable<string[]>, regions: Region[], together: Set<string>) => {
+  const drawn: Moves = new Map();
+  for (const c of combos)
+    for (const [text, list] of enabledAt(c, regions)) {
+      const groups = together.has(text) ? oneEachRegion(list) : list.map((m) => [m]);
+      for (const group of groups) {
+        const to = [...c];
+        for (const { i, a } of group) to[i] = a.to;
+        addMove(drawn, { from: c, text, to });
+      }
+    }
+  return drawn;
+};
+
+const firstMissing = (moves: Moves, others: Moves) => {
+  for (const [k, m] of moves) if (!others.has(k)) return m;
+  return undefined;
+};
 
 export function regionsLie(
   regions: Region[],
@@ -22,31 +83,15 @@ export function regionsLie(
 ) {
   if (names.length < 2) return undefined;
   const combo = (i: number) => keysAt(keys, i);
-  const words = (c: string[]) => {
-    const parts: string[] = [];
-    for (let i = 0; i < names.length; i++)
-      parts.push(`${escapeText(names[i])} ${escapeText(unkey(c[i]).join(" / "))}`);
-    return parts.join(", ");
-  };
-  const addMove = (moves: Map<string, Move>, m: Move) =>
-    moves.set(tupleKey([m.from, m.text, m.to]), m);
-  let product: string[][] = [[]];
-  for (const r of regions) {
-    const next: string[][] = [];
-    for (const c of product)
-      for (const s of r.states) if (s.start) next.push([...c, tupleKey(s.path)]);
-    product = next;
-  }
+  const words = (c: string[]) => names.map((n, i) => `${escapeText(n)} ${place(c[i])}`).join(", ");
   const realStarts = new Set<string>();
   for (const i of starts) realStarts.add(tupleKey(combo(i)));
-  for (const c of product)
-    if (!realStarts.has(tupleKey(c)))
-      return `The regions chart starts at ${words(c)}, where the model never starts.`;
-  for (const [i, r] of regions.entries())
-    for (const a of r.arrows)
-      if (a.condition.kind === "tuples")
-        return `In ${escapeText(names[i])}, ${escapeText(a.label)} from ${escapeText(unkey(a.from).join(" / "))} depends on the other regions in a way that one "and" or "or" condition cannot say.`;
-  const real = new Map<string, Move>();
+  const falseStart = startCombos(regions).find((c) => !realStarts.has(tupleKey(c)));
+  if (falseStart)
+    return `The regions chart starts at ${words(falseStart)}, where the model never starts.`;
+  const unsayable = unsayableArrow(regions, names);
+  if (unsayable) return unsayable;
+  const real: Moves = new Map();
   for (const j of sorted) {
     const before = combo(from[j]);
     const after = combo(to[j]);
@@ -58,39 +103,12 @@ export function regionsLie(
     const c = combo(i);
     combos.set(tupleKey(c), c);
   }
-  const drawn = new Map<string, Move>();
-  for (const c of combos.values()) {
-    const enabled = new Map<string, Enabled[]>();
-    for (const [i, r] of regions.entries()) {
-      const rest: string[] = [];
-      for (let k = 0; k < c.length; k++) if (k !== i) rest.push(c[k]);
-      for (const a of r.arrows)
-        if (a.from === c[i] && holds(a.condition, rest)) append(enabled, a.label, { i, a });
-    }
-    for (const [text, list] of enabled) {
-      let groups: Enabled[][] = [];
-      if (together.has(text)) {
-        const byRegion = new Map<number, Enabled[]>();
-        for (const m of list) append(byRegion, m.i, m);
-        groups = [[]];
-        for (const opts of byRegion.values()) {
-          const next: Enabled[][] = [];
-          for (const g of groups) for (const m of opts) next.push([...g, m]);
-          groups = next;
-        }
-      } else for (const m of list) groups.push([m]);
-      for (const group of groups) {
-        const to = [...c];
-        for (const { i, a } of group) to[i] = a.to;
-        addMove(drawn, { from: c, text, to });
-      }
-    }
-  }
-  for (const [k, extra] of drawn)
-    if (!real.has(k))
-      return `The regions chart lets ${words(extra.from)} go to ${words(extra.to)} by ${escapeText(extra.text)}, which the model never does.`;
-  for (const [k, missing] of real)
-    if (!drawn.has(k))
-      return `The model goes from ${words(missing.from)} to ${words(missing.to)} by ${escapeText(missing.text)}, which the regions chart cannot show.`;
+  const drawn = drawnMoves(combos.values(), regions, together);
+  const extra = firstMissing(drawn, real);
+  if (extra)
+    return `The regions chart lets ${words(extra.from)} go to ${words(extra.to)} by ${escapeText(extra.text)}, which the model never does.`;
+  const missing = firstMissing(real, drawn);
+  if (missing)
+    return `The model goes from ${words(missing.from)} to ${words(missing.to)} by ${escapeText(missing.text)}, which the regions chart cannot show.`;
   return undefined;
 }

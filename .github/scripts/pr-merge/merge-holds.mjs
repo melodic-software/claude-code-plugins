@@ -30,12 +30,7 @@ import {
   wholeCommits,
   wholeCompare,
 } from "./merge-holds/compare.mjs";
-import {
-  costDecision,
-  decisionGaps,
-  namesPull,
-  PULL_OPENED_QUERY,
-} from "./merge-holds/cost-decision.mjs";
+import { costDecision, namesPull, PULL_OPENED_QUERY } from "./merge-holds/cost-decision.mjs";
 import { DIFF, LINK } from "./merge-holds/github-transport.mjs";
 import {
   COST_PATHS,
@@ -136,7 +131,6 @@ export {
   DIFF,
   DO_NOT_MERGE,
   decidedHead,
-  decisionGaps,
   diffCovers,
   diffFiles,
   evidenceHold,

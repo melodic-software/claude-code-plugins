@@ -249,7 +249,10 @@ test(
     const releaseRead = await holdRead($, w);
     w.replies.push(answer(FINDING));
     let answeredPush = false;
-    const pushed = push($).then((r) => ((answeredPush = true), r));
+    const pushed = push($).then((r) => {
+      answeredPush = true;
+      return r;
+    });
     await settle();
     await w.clock.advance(10_000);
     await settle();

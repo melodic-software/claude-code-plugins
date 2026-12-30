@@ -26,8 +26,6 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Node
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
   - name: Resolve this partition's toolchain flags
     id: partition_flags
     shell: bash
@@ -37,7 +35,7 @@ runs:
     uses: actions/cache/restore@v6
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Set up Python
     uses: actions/setup-python@v7

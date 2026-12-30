@@ -302,6 +302,13 @@ const joined = (items: Value[], sep: string) => {
 
 type Compound = Extract<Value, object>;
 
+const showFunction = ({ printedAs, keys, values }: Extract<Value, { kind: "function" }>) => {
+  if (printedAs === "tuple") return `<<${joined(values, ", ")}>>`;
+  if (printedAs === "record")
+    return `[${keys.map((k, i) => `${String(k)} |-> ${show(values[i])}`).join(", ")}]`;
+  return `(${keys.map((k, i) => `${show(k)} :> ${show(values[i])}`).join(" @@ ")})`;
+};
+
 const showCompound = (v: Compound): string => {
   switch (v.kind) {
     case "model":
@@ -310,16 +317,8 @@ const showCompound = (v: Compound): string => {
       return `${v.lo}..${v.hi}`;
     case "set":
       return `{${joined(v.members, ", ")}}`;
-    case "function": {
-      if (v.printedAs === "tuple") return `<<${joined(v.values, ", ")}>>`;
-      const record = v.printedAs === "record";
-      let s = record ? "[" : "(";
-      for (let i = 0; i < v.keys.length; i++)
-        s += record
-          ? `${i ? ", " : ""}${String(v.keys[i])} |-> ${show(v.values[i])}`
-          : `${i ? " @@ " : ""}${show(v.keys[i])} :> ${show(v.values[i])}`;
-      return s + (record ? "]" : ")");
-    }
+    case "function":
+      return showFunction(v);
   }
 };
 
@@ -423,59 +422,47 @@ export const hasRule = (rules: Rule[], rule: Rule) => {
   return false;
 };
 
-const ascending = (keys: string[]) => {
+const ascending = <T extends number | string>(keys: T[]) => {
   for (let i = 1; i < keys.length; i++) if (keys[i - 1] > keys[i]) return false;
   return true;
 };
 
 const span = (lo: number, hi: number) => (hi > lo ? `${lo}..${hi}` : String(lo));
 
-const setKey = (members: Value[]) => {
-  const ints: number[] = [];
-  let others: string[] = [];
-  for (const m of members)
-    if (typeof m === "number") ints.push(m);
-    else others.push(key(m));
-  for (let i = 1; i < ints.length; i++)
-    if (ints[i - 1] >= ints[i]) {
-      ints.sort((a, b) => a - b);
-      break;
-    }
-  if (!ascending(others)) others = others.sort(byText);
-  let s = "{";
+const spans = (ints: number[]) => {
+  const parts: string[] = [];
   for (let i = 0; i < ints.length; ) {
     let j = i;
     while (j + 1 < ints.length && ints[j + 1] - ints[j] <= 1) j++;
-    s += `${s.length > 1 ? "," : ""}${span(ints[i], ints[j])}`;
+    parts.push(span(ints[i], ints[j]));
     i = j + 1;
   }
-  for (let i = 0; i < others.length; i++)
-    if (!i || others[i] !== others[i - 1]) s += (s.length > 1 ? "," : "") + others[i];
-  return s + "}";
+  return parts;
+};
+
+const setKey = (members: Value[]) => {
+  const ints: number[] = [];
+  const others: string[] = [];
+  for (const m of members)
+    if (typeof m === "number") ints.push(m);
+    else others.push(key(m));
+  if (!ascending(ints)) ints.sort((a, b) => a - b);
+  if (!ascending(others)) others.sort(byText);
+  const unique = others.filter((k, i) => !i || k !== others[i - 1]);
+  return `{${[...spans(ints), ...unique].join(",")}}`;
 };
 
 const functionKey = ({ keys, values }: { keys: Value[]; values: Value[] }) => {
-  const order: number[] = [];
-  const keyTexts: string[] = [];
-  let ints = 0;
-  for (let i = 0; i < keys.length; i++) {
-    order.push(i);
-    keyTexts.push(key(keys[i]));
-    if (typeof keys[i] === "number") ints++;
-  }
-  const rank = (i: number) =>
-    typeof keys[i] === "number" ? (keys[i] as number) : Number.POSITIVE_INFINITY;
-  order.sort((a, b) => rank(a) - rank(b) || byText(keyTexts[a], keyTexts[b]) || a - b);
-  let tuple = ints === keys.length;
-  for (let i = 0; tuple && i < order.length; i++) tuple = keys[order[i]] === i + 1;
-  let s = tuple ? "<<" : "(";
-  for (let i = 0, kept = 0; i < order.length; i++) {
-    const k = order[i];
-    if (i && keyTexts[k] === keyTexts[order[i - 1]]) continue;
-    const v = key(values[k]);
-    s += tuple ? `${kept++ ? "," : ""}${v}` : `${kept++ ? "@@" : ""}${keyTexts[k]}:>${v}`;
-  }
-  return s + (tuple ? ">>" : ")");
+  const keyTexts = keys.map(key);
+  const rank = (k: Value) => (typeof k === "number" ? k : Number.POSITIVE_INFINITY);
+  const order = [...keys.keys()].sort(
+    (a, b) => rank(keys[a]) - rank(keys[b]) || byText(keyTexts[a], keyTexts[b]) || a - b,
+  );
+  const tuple = order.every((k, i) => keys[k] === i + 1);
+  const parts = order
+    .filter((k, i) => !i || keyTexts[k] !== keyTexts[order[i - 1]])
+    .map((k) => (tuple ? key(values[k]) : `${keyTexts[k]}:>${key(values[k])}`));
+  return tuple ? `<<${parts.join(",")}>>` : `(${parts.join("@@")})`;
 };
 
 const keys = new WeakMap<object, string>();

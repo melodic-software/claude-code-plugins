@@ -79,7 +79,7 @@ the spec to cite the owner's decision. A loosening the pull request body's secti
 citation: the review's judgment of its reason takes that place.
 
 - **A URL prefix:** it does. Beside the text that names the check, the spec holds both a line link
-  under that prefix (`<prefix>...#L<line>`) and the owner's words after `verbatim:` in double quotes.
+  under that prefix (`<prefix>...#L<line>`) and what the owner decided, in neutral words.
   The record may be private, so a review checks only that both are present. An issue without them
   gives no reason, whoever wrote it.
 - **`unset`:** it does not. No citation is asked for, and a missing one is no finding.

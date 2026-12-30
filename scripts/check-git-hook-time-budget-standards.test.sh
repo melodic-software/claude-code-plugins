@@ -203,6 +203,10 @@ SH
 add_language_hooks sql standards-lint-sql <<SH
 [ "\$1" = src/fifteen.sql ] && [ "\$(tail -n 1 "\$1")" = "INSERT INTO items (id, name) VALUES ($LARGE_FIXTURE_LINES, 'item-$LARGE_FIXTURE_LINES');" ]
 SH
+add_language_hooks service standards-lint-systemd <<SH
+[ "\$1" = src/sixteen.service ] && [ "\$(head -n 1 "\$1")" = '[Unit]' ] &&
+  [ "\$(tail -n 1 "\$1")" = 'Environment=ITEM_$LARGE_FIXTURE_LINES=item-$LARGE_FIXTURE_LINES' ]
+SH
 timed_new_entries() {
   local what=$1 entry
   STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force --sizes "$LARGE_FIXTURE_LINES" --budget-ms $((9000 * x))

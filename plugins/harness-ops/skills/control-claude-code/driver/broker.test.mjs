@@ -194,13 +194,13 @@ test(
   posixOnly,
   () => {
     const b = box();
-    const escape = join(b.root, "escape");
-    symlinkSync(b.outside, escape);
+    const wayOut = join(b.root, "escape");
+    symlinkSync(b.outside, wayOut);
     const launch = (dir) => ({ verb: "launch", args: ["--plugin-dir", dir] });
     refuses(launch("root/plugin"), /absolute, normalized path/, b);
     refuses(launch(`${b.root}/plugin/../../outside`), /absolute, normalized path/, b);
     refuses(launch(b.outside), /inside an allowed root/, b);
-    refuses(launch(escape), /inside an allowed root/, b);
+    refuses(launch(wayOut), /inside an allowed root/, b);
     refuses(launch(join(b.root, "missing")), /does not exist/, b);
   },
 );

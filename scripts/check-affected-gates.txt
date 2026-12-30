@@ -11,7 +11,6 @@
 # shares one runner check.
 markdown run markdown
 typos run typos
-machine-specific-paths run machine-specific-paths
 shellcheck run shellcheck
 shell-portability-lint run shell-portability
 stale-base-overlap run stale-base-overlap
@@ -67,6 +66,7 @@ hadolint ci-only ci-workflows run-checks
 jq ci-only ci-workflows run-checks
 lychee-offline ci-only ci-workflows run-checks
 lychee-online-changed ci-only network check, scripts/check-changed-links-online.sh origin/main
+machine-specific-paths ci-only ci-workflows run-checks, also the pre-commit and pre-push content scan through the standards lefthook remote
 marketplace-schema ci-only ci-workflows composite: check-jsonschema
 osv-scanner ci-only ci-workflows run-checks
 plugin-schema ci-only ci-workflows composite: check-jsonschema

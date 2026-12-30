@@ -265,7 +265,10 @@ function violations(s, value, at = "row") {
   if ("const" in s && value !== s.const) fail(`must be ${s.const}`);
   if (s.enum && !s.enum.includes(value)) fail(`must be one of ${s.enum.join(", ")}`);
   if (s.type === "string" && typeof value !== "string") return [`${at} must be a string`];
-  if (s.type === "integer" && (!Number.isInteger(value) || value < (s.minimum ?? -Infinity)))
+  if (
+    s.type === "integer" &&
+    (!Number.isInteger(value) || value < (s.minimum ?? Number.NEGATIVE_INFINITY))
+  )
     fail(`must be an integer >= ${s.minimum}`);
   if (typeof value === "string") {
     if (value.length < (s.minLength ?? 0)) fail("is too short");
@@ -302,28 +305,38 @@ function knownKeys(entry, allowed, label, warn) {
   return kept;
 }
 
+function mergedRow(entry, label, bundled, warn) {
+  if (!isMapping(entry)) {
+    warn(`${label} is not a mapping; dropped`);
+    return null;
+  }
+  const row = knownKeys(entry, Object.keys(ROW_SCHEMA.properties), label, warn);
+  const merged = { ...bundled.find((b) => b.job === row.job && b.id === row.id), ...row };
+  const errors = violations(ROW_SCHEMA, merged);
+  if (
+    ["skill", "plugin"].includes(merged.kind) &&
+    typeof merged.detect === "string" &&
+    !DETECT_NAME.test(merged.detect)
+  ) {
+    errors.push("detect must be a plugin or skill name (name or name@marketplace), not a path");
+  }
+  if (errors.length) {
+    warn(`${label} ${quote(row.id ?? null)} dropped: ${errors.join("; ")}`);
+    return null;
+  }
+  return merged;
+}
+
 function mergeRoutes(bundled, teamRouting, path, warn, options) {
   const key = (r) => `${r.job}\u0000${r.id}`;
   const routingProps = TEAM_SCHEMA.properties.routing.properties;
   const routing = knownKeys(teamRouting, Object.keys(routingProps), "routing", warn);
   const candidates = [];
-  listAt(routing.rows, "routing.rows", warn).forEach((entry, i) => {
+  for (const [i, entry] of listAt(routing.rows, "routing.rows", warn).entries()) {
     const label = `routing.rows[${i}]`;
-    if (!isMapping(entry)) return warn(`${label} is not a mapping; dropped`);
-    const row = knownKeys(entry, Object.keys(ROW_SCHEMA.properties), label, warn);
-    const merged = { ...bundled.find((b) => b.job === row.job && b.id === row.id), ...row };
-    const errors = violations(ROW_SCHEMA, merged);
-    if (
-      ["skill", "plugin"].includes(merged.kind) &&
-      typeof merged.detect === "string" &&
-      !DETECT_NAME.test(merged.detect)
-    ) {
-      errors.push("detect must be a plugin or skill name (name or name@marketplace), not a path");
-    }
-    if (errors.length)
-      return warn(`${label} ${quote(row.id ?? null)} dropped: ${errors.join("; ")}`);
-    candidates.push({ label, merged });
-  });
+    const merged = mergedRow(entry, label, bundled, warn);
+    if (merged) candidates.push({ label, merged });
+  }
 
   const byKey = new Map(bundled.map((r) => [key(r), r]));
   const touched = new Set();
@@ -468,4 +481,4 @@ const jobOrder = (r) => (jobs.includes(r.job) ? jobs.indexOf(r.job) : jobs.lengt
 const routes = [...rows]
   .sort((a, b) => jobOrder(a) - jobOrder(b) || a.rank - b.rank || touched.has(b) - touched.has(a))
   .map((r) => ({ ...r, present: own.get(r) }));
-console.log(JSON.stringify({ project, ...found, routes, team }));
+process.stdout.write(`${JSON.stringify({ project, ...found, routes, team })}\n`);

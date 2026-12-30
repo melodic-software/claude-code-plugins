@@ -542,7 +542,10 @@ export const register: Register = (on, options) => {
     await run($, { kind: 'tool-called', main, name: e.tool })
     const command = (e as { command?: unknown }).command
     let settle = () => {}
-    const own: Call = { name: e.tool, input: e, status: 'pending', settled: new Promise<void>(resolve => ((settle = resolve), void batchEnded.then(resolve))) }
+    const own: Call = { name: e.tool, input: e, status: 'pending', settled: new Promise<void>(resolve => {
+      settle = resolve
+      void batchEnded.then(resolve)
+    }) }
     const end = (status: Call['status']) => {
       own.status = status
       settle()

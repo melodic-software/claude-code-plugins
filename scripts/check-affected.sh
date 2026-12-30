@@ -153,7 +153,7 @@ fi
 gates_file="$tools/scripts/check-affected-gates.txt"
 declare -a passed=() skipped=() failed=() ci_only=()
 out="$(mktemp)" || exit 2
-trap 'rm -rf "$out" "$out.failures" "$out.patterns.base" "$out.patterns" "$out.not-run" "$out.left" "$out.node" "$out.md" "$out.cl" "$out.voc"' EXIT
+trap 'rm -rf "$out" "$out.failures" "$out.not-run" "$out.left" "$out.node" "$out.md" "$out.cl" "$out.voc"' EXIT
 
 skip() { skipped+=("$1 ($2)"); }
 leave_to_ci() { ci_only+=("$1 ($2)"); }
@@ -529,120 +529,6 @@ else
     skip "vocabulary: $f" "a symlink, which CI scans through to its target"
   done
   run_check vocabulary "python3 -I scripts/check-vocabulary.py ${vocabulary_files[*]}" vocabulary_staged
-fi
-
-machine_paths_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
-machine_paths_default_types='*.cs *.csproj *.json *.jsonc *.js *.jsx *.md *.props *.ps1 *.psm1 *.py *.sh *.slnx *.targets *.tmpl *.toml *.ts *.tsx *.yaml *.yml'
-declare -a machine_paths_types=() machine_paths_excludes=() machine_paths_files=()
-read -ra machine_paths_types <<<"$machine_paths_default_types"
-for f in ${changed[@]+"${changed[@]}"}; do
-  for g in "${machine_paths_types[@]}"; do
-    # shellcheck disable=SC2053 # false-positive: $g is a glob on purpose.
-    if [[ "$f" == $g ]]; then
-      machine_paths_files+=(":(literal)$f")
-      break
-    fi
-  done
-done
-
-machine_paths_load() {
-  if ! git show "$merge_base:$machine_paths_lib" >"$out.patterns" 2>/dev/null; then
-    local bundle=scripts/plugin-bundles.d/standards.txt src
-    src="$(git show "$merge_base:$bundle" 2>/dev/null | awk -v dest="$machine_paths_lib" '$2 == dest { print $1 }')" || return 1
-    [[ "$src" == .shared-files/* && "$src" != *..* ]] || return 1
-    if git show "$merge_base:shared-files.json" | cmp -s - "$tools/shared-files.json"; then
-      cp "$tools/$src" "$out.patterns" || return 1
-    else
-      local prior="$out.patterns.base" file
-      git init -q "$prior" || return 1
-      for file in .gitignore shared-files.json shared-files.mjs; do
-        git show "$merge_base:$file" >"$prior/$file" || return 1
-      done
-      node "$prior/shared-files.mjs" >/dev/null && cp "$prior/$src" "$out.patterns" || return 1
-    fi
-  fi
-  # shellcheck source=../.shared-files/standards/components/path-detection/machine-path-patterns.sh
-  . "$out.patterns" || return 1
-  [[ -n "${HPP_WIN_USER_BODY-}" && -n "${HPP_MACOS_USER_BODY-}" && -n "${HPP_LINUX_USER_BODY-}" &&
-    -n "${HPP_WIN_REPO_BODY-}" && -n "${HPP_ESCAPED_WIN_REPO_BODY-}" ]]
-}
-
-machine_paths_exempt() {
-  local span child rest trimmed n=0
-  while IFS= read -r span; do
-    [[ -n "$span" ]] || continue
-    n=$((n + 1))
-    child="${span##*[/\\]}"
-    rest="$(printf '%s' "$child" | LC_ALL=C tr -d '[:punct:]')" || return 1
-    rest="${rest//$'\342\200\246'/}"
-    [[ -n "$child" && -z "$rest" ]] && continue
-    if [[ "$2" == 1 ]]; then
-      trimmed="$(printf '%s\n' "$child" | LC_ALL=C sed 's/[^A-Za-z0-9._-]*$//')" || return 1
-      [[ "${trimmed%.}" == Shared ]] && continue
-    fi
-    return 1
-  done < <(printf '%s\n' "$3" | grep -oE -- "$1")
-  ((n))
-}
-
-machine_paths_scan() {
-  local matches line content rc=0 found=0
-  matches="$(git grep -nIE -e "$3" -- "${machine_paths_files[@]}" ${machine_paths_excludes[@]+"${machine_paths_excludes[@]}"})" || rc=$?
-  ((rc <= 1)) || return 2
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    content="${line#*:*:}"
-    if [[ "$content" != "$line" ]]; then
-      [[ "$content" == *machine-path:allow* ]] && continue
-      machine_paths_exempt "$3" "$2" "$content" && continue
-    fi
-    echo "$1: $line"
-    found=1
-  done <<<"$matches"
-  return "$found"
-}
-
-machine_paths_check() {
-  local boundary i g rc found=0 errored=0 listed
-  listed="$(run_checks_excludes::list machineSpecificPaths "$merge_base")" || return 1
-  while IFS= read -r g; do
-    [[ -n "$g" ]] || continue
-    if [[ "$g" != ':(exclude)'* && "$g" != ':!'* && "$g" != ':^'* ]]; then
-      echo "machine-specific-paths: automation.json checks.runChecks.machineSpecificPathsExclude holds '$g', which does not exclude anything. Fix: write it as ':(exclude)<path>', or remove it. Not a fix: excluding more paths."
-      return 1
-    fi
-    machine_paths_excludes+=("$g")
-  done <<<"$listed"
-  boundary=$'(^|[[:space:]"\'`(=]|file://)'
-  local -a labels=("Windows user path" "macOS user path" "Linux user path" "Windows repo path" "Escaped Windows repo path")
-  local -a patterns=("$HPP_WIN_USER_BODY" "$boundary$HPP_MACOS_USER_BODY" "$boundary$HPP_LINUX_USER_BODY"
-    "$HPP_WIN_REPO_BODY" "$HPP_ESCAPED_WIN_REPO_BODY")
-  for i in "${!labels[@]}"; do
-    rc=0
-    machine_paths_scan "${labels[i]}" "$((i == 1))" "${patterns[i]}" || rc=$?
-    case "$rc" in
-      0) ;;
-      1) found=1 ;;
-      *)
-        echo "${labels[i]}: git grep failed"
-        errored=1
-        ;;
-    esac
-  done
-  if ((found)); then
-    echo "Use portable placeholders (<repo-root>, <user>) or relative paths, or mark the line machine-path:allow."
-    return 1
-  fi
-  ((errored)) && return 2
-  return 0
-}
-
-if ((${#machine_paths_files[@]} == 0)); then
-  skip machine-specific-paths "no changed file of a type it scans"
-elif ! machine_paths_load; then
-  skip machine-specific-paths "no loadable $machine_paths_lib at the merge-base"
-else
-  run_check machine-specific-paths "scripts/check-affected.sh --base $base" machine_paths_check
 fi
 
 run_check spoke-plugin-root "scripts/check-spoke-plugin-root.sh --check" \

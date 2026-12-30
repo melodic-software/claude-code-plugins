@@ -11,7 +11,14 @@ import { readConfig } from "./frontends/config.ts";
 import { parseDot, splitLines } from "./frontends/dot.ts";
 import { readCounterexample, readMarks } from "./frontends/marks.ts";
 import { readMessages } from "./frontends/messages.ts";
-import { initialOnlyProperties, readChecks, readSany, readSpec } from "./frontends/spec.ts";
+import {
+  type Checks,
+  initialOnlyProperties,
+  readChecks,
+  readSany,
+  readSpec,
+  type Sany,
+} from "./frontends/spec.ts";
 import { readTrace } from "./frontends/trace.ts";
 import { type Break, readVerdict } from "./frontends/verdict.ts";
 import {
@@ -34,6 +41,7 @@ import {
   type Property,
   type Rule,
   ruleKey,
+  type Spec,
   type Stop,
   stateRules,
   type Trace,
@@ -267,32 +275,39 @@ function* only(marks: Iterable<Mark>, rules: Set<string>) {
   }
 }
 
-export async function check(
+type Session = {
+  specFile: string;
+  staged: string;
+  library: string;
+  dir: string;
+  config: (name: string, sections: ConfigSection[], extra: string[]) => string[];
+  runJava: (name: string, main: string, args: string[], jvm?: string[]) => Promise<FileResult>;
+};
+
+const openSession = (
   specFile: string,
-  configFile: string,
+  dir: string,
   tlc: Tlc,
-  bounds: Bounds = DEFAULT_BOUNDS,
-  limits: Limits = DEFAULT_LIMITS,
-): Promise<CheckResult> {
-  const { chartStates: CHART_STATES, rerunStates: RERUN_STATES } = bounds;
-  const cfg = readConfig({ file: configFile, text: fs.readFileSync(configFile, "utf8") });
-  const checks = readChecks({ configFile, config: cfg });
-  const folder = path.dirname(path.resolve(specFile));
+  limits: Limits,
+  opened: Held[],
+): Session => {
   const jar = path.resolve(tlc.jar);
   const java = /[\\/]/.test(tlc.java) ? path.resolve(tlc.java) : tlc.java;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
-  const opened: Held[] = [];
-  try {
-    const library = path.join(dir, "spec");
-    const staged = stageSpec(specFile, library, limits.modules);
-    const home = path.join(dir, "home");
-    fs.mkdirSync(home);
-    const env = childEnv(home, process.platform === "darwin" ? {} : { LC_ALL: "C.UTF-8" });
-    const config = (name: string, sections: ConfigSection[], extra: string[]) => {
+  const library = path.join(dir, "spec");
+  const staged = stageSpec(specFile, library, limits.modules);
+  const home = path.join(dir, "home");
+  fs.mkdirSync(home);
+  const env = childEnv(home, process.platform === "darwin" ? {} : { LC_ALL: "C.UTF-8" });
+  return {
+    specFile,
+    staged,
+    library,
+    dir,
+    config: (name, sections, extra) => {
       fs.writeFileSync(path.join(dir, `${name}.cfg`), configText(sections, extra));
       return [`-metadir`, path.join(dir, `meta-${name}`), "-config", path.join(dir, `${name}.cfg`)];
-    };
-    const runJava = (name: string, main: string, args: string[], jvm: string[] = []) => {
+    },
+    runJava: (name, main, args, jvm = []) => {
       const tmp = path.join(dir, `tmp-${name}`);
       fs.mkdirSync(tmp);
       return runToFiles(
@@ -312,203 +327,268 @@ export async function check(
         ],
         { cwd: dir, out: path.join(dir, name), env, limits, opened },
       );
-    };
-    const xml = await runJava(
-      "sany",
-      "tla2sany.xml.XMLExporter",
-      ["-o", "-I", library, staged],
-      ["-XX:TieredStopAtLevel=1"],
-    );
-    if (xml.status !== 0) {
-      const errors = xml.error
-        ? undefined
-        : sanyErrors(
-            await runJava("sany-errors", "tla2sany.SANY", [staged], ["-XX:TieredStopAtLevel=1"]),
-          );
+    },
+  };
+};
+
+const runSany = async ({ specFile, staged, library, runJava }: Session) => {
+  const quick = ["-XX:TieredStopAtLevel=1"];
+  const xml = await runJava(
+    "sany",
+    "tla2sany.xml.XMLExporter",
+    ["-o", "-I", library, staged],
+    quick,
+  );
+  if (xml.status === 0) return readSany(fs.readFileSync(xml.stdout, "utf8"));
+  const errors = xml.error
+    ? undefined
+    : sanyErrors(await runJava("sany-errors", "tla2sany.SANY", [staged], quick));
+  throw new Error(`SANY could not read ${specFile} (exit ${xml.status}):\n${errors ?? tail(xml)}`);
+};
+
+type States = CheckResult["states"];
+
+type Judged = {
+  first: FileResult;
+  stop: Stop | undefined;
+  states: States;
+  verdictOf: (rule: Rule) => Verdict;
+  symmetric: Set<string>;
+};
+
+const runGroup = (
+  { runJava, config }: Session,
+  spec: Spec,
+  name: string,
+  group: Rule[],
+  bounded: boolean,
+) => {
+  const extra: string[] = [];
+  const invariants = names(group, "invariant");
+  const properties = names(group, "property");
+  if (invariants.length) extra.push(`INVARIANT ${invariants.join(" ")}`);
+  if (properties.length) extra.push(`PROPERTY ${properties.join(" ")}`);
+  if (bounded) extra.push("CONSTRAINT ChartBound");
+  return runJava(name, "tlc2.TLC", [
+    "-tool",
+    ...PINNED_FLAGS,
+    ...(names(group, "deadlock").length ? [] : ["-deadlock"]),
+    ...config(name, spec.written, extra),
+    bounded ? "ChartBound" : spec.module,
+  ]);
+};
+
+const decisions = (specFile: string, states: States) => {
+  const verdicts = new Map<string, Verdict>();
+  const decide = (rule: Rule, outcome: Outcome, r?: FileResult) =>
+    verdicts.set(ruleKey(rule), { rule, outcome, messages: r && messagesOf(r.output) });
+  const decideAll = (rules: Rule[], outcome: Outcome) => {
+    for (const rule of rules) decide(rule, outcome);
+  };
+  const undecided = (rules: Rule[]) => rules.filter((rule) => !verdicts.has(ruleKey(rule)));
+  const splitProperties = (group: Rule[], broke: Break, r: FileResult) => {
+    const properties = group.filter((rule) => rule.kind === "property");
+    const others = group.filter((rule) => rule.kind !== "property");
+    if (broke.kind === "temporal") {
+      states.complete = true;
+      decideAll(others, "holds");
+    }
+    if (properties.length > 1) return [undecided(others), ...properties.map((rule) => [rule])];
+    decide(properties[0], "broken", r);
+    return [group];
+  };
+  const settle = (group: Rule[], r: FileResult, broke: Break | undefined, cut: boolean) => {
+    const rule = broke && brokenRule(group, broke);
+    if (rule) decide(rule, "broken", r);
+    else if (cut && (r.status === 0 || broke?.kind === "temporal")) {
+      states.cut = true;
+      decideAll(group, "not checked");
+    } else if (r.status === 0) {
+      states.complete = true;
+      decideAll(group, "holds");
+    } else if (broke && names(group, "property").length) return splitProperties(group, broke, r);
+    else
       throw new Error(
-        `SANY could not read ${specFile} (exit ${xml.status}):\n${errors ?? tail(xml)}`,
+        `TLC exited ${r.status} on ${specFile}, but its output names no rule that broke:\n${tail(r)}`,
       );
+    return [group];
+  };
+  return {
+    settle,
+    undecided,
+    decideAll,
+    verdictOf: (rule: Rule) => must(verdicts, ruleKey(rule)),
+  };
+};
+
+const judge = async (
+  session: Session,
+  spec: Spec,
+  all: Rule[],
+  rerunStates: number,
+): Promise<Judged> => {
+  const states: States = { distinct: 0, initial: 0, complete: false, cut: false };
+  const { settle, undecided, decideAll, verdictOf } = decisions(session.specFile, states);
+  const symmetric = new Set<string>();
+  const groups = [all];
+  let first: FileResult | undefined;
+  let stop: Stop | undefined;
+  for (let k = 1; groups.length && !stop; ) {
+    const group = undecided(groups[0]);
+    if (first && !group.length) {
+      groups.shift();
+      continue;
     }
-    const sany = readSany(fs.readFileSync(xml.stdout, "utf8"));
-    const module = path.basename(specFile, ".tla");
-    const spec = { ...readSpec({ module, sany, checks }), folder };
-    const rules = stateRules(spec);
-    const all = [...rules];
-    for (const name of spec.properties) all.push({ kind: "property", name });
-    const verdicts = new Map<string, Verdict>();
-    const symmetric = new Set<string>();
-    const decide = (rule: Rule, outcome: Outcome, r?: FileResult) =>
-      verdicts.set(ruleKey(rule), { rule, outcome, messages: r && messagesOf(r.output) });
-    const judge = async () => {
-      const groups = [all];
-      let first: FileResult | undefined;
-      let stop: Stop | undefined;
-      const states = { distinct: 0, initial: 0, complete: false, cut: false };
-      for (let k = 1; groups.length; ) {
-        const group: Rule[] = [];
-        for (const rule of groups[0]) if (!verdicts.has(ruleKey(rule))) group.push(rule);
-        if (first && !group.length) {
-          groups.shift();
-          continue;
-        }
-        const name = `verdict-${k++}`;
-        const extra: string[] = [];
-        const invariants = names(group, "invariant");
-        const properties = names(group, "property");
-        if (invariants.length) extra.push(`INVARIANT ${invariants.join(" ")}`);
-        if (properties.length) extra.push(`PROPERTY ${properties.join(" ")}`);
-        const bounded = first !== undefined && !states.complete;
-        if (bounded) extra.push("CONSTRAINT ChartBound");
-        const r = await runJava(name, "tlc2.TLC", [
-          "-tool",
-          ...PINNED_FLAGS,
-          ...(names(group, "deadlock").length ? [] : ["-deadlock"]),
-          ...config(name, spec.written, extra),
-          bounded ? "ChartBound" : spec.module,
-        ]);
-        first ??= r;
-        const { broke, distinct, initial, symmetry } = readVerdict(messagesOf(r.output));
-        if (symmetry) for (const rule of properties) symmetric.add(rule);
-        states.distinct = Math.max(states.distinct, distinct);
-        states.initial = Math.max(states.initial, initial);
-        const rule = broke && brokenRule(group, broke);
-        const cut = bounded && distinct >= RERUN_STATES;
-        if (exitClass(r.status) === 2) {
-          stop = stopOf(r);
-          break;
-        }
-        if (rule) decide(rule, "broken", r);
-        else if (cut && (r.status === 0 || broke?.kind === "temporal")) {
-          states.cut = true;
-          for (const rule of group) decide(rule, "not checked");
-        } else if (r.status === 0) {
-          states.complete = true;
-          for (const rule of group) decide(rule, "holds");
-        } else if (broke && properties.length) {
-          if (broke.kind === "temporal") {
-            states.complete = true;
-            for (const rule of group) if (rule.kind !== "property") decide(rule, "holds");
-          }
-          const pending: Rule[][] = [];
-          const rest: Rule[] = [];
-          for (const rule of group)
-            if (rule.kind === "property") pending.push([rule]);
-            else if (!verdicts.has(ruleKey(rule))) rest.push(rule);
-          if (pending.length === 1) decide(pending[0][0], "broken", r);
-          else groups.splice(0, 1, rest, ...pending);
-        } else
-          throw new Error(
-            `TLC exited ${r.status} on ${specFile}, but its output names no rule that broke:\n${tail(r)}`,
-          );
-      }
-      for (const rule of all) if (!verdicts.has(ruleKey(rule))) decide(rule, "not checked");
-      return { first: first!, stop, states };
-    };
-    fs.writeFileSync(path.join(dir, "ChartBound.tla"), boundRun(spec.module, RERUN_STATES));
-    const judged = await judge();
-    const exit = exitClass(judged.first.status);
-    const failed = (r: FileResult) =>
-      new Error(`TLC could not check ${specFile} (exit ${r.status}):\n${stopOf(r).message}`);
-    const initialOnly = initialOnlyProperties(sany, spec);
-    const propertiesWith = (bugOf: (trace: Trace) => Lasso | undefined) => {
-      const properties: Property[] = [];
-      for (const rule of all) {
-        if (rule.kind !== "property") continue;
-        const v = must(verdicts, ruleKey(rule));
-        properties.push({
-          ...v,
-          bug: v.outcome === "broken" && v.messages ? bugOf(readTrace(v.messages)) : undefined,
-          initialOnly: initialOnly.has(rule.name),
-          symmetry: symmetric.has(rule.name),
-        });
-      }
-      return properties;
-    };
-    if (exit === 2) throw failed(judged.first);
-    const checked: Verdict[] = [];
-    for (const rule of rules) checked.push(must(verdicts, ruleKey(rule)));
-    const common = {
-      spec,
-      exit,
-      stop: judged.stop,
-      states: judged.states,
-      messages: messagesOf(judged.first.output),
-      rules: checked,
-      bounds,
-    };
-    if (judged.states.distinct <= CHART_STATES) {
-      const tag = `chart-${randomBytes(16).toString("hex")}`;
-      fs.writeFileSync(path.join(dir, "ChartRun.tla"), chartRun(spec, tag, CHART_STATES));
-      const drawn = await runJava("ChartRun", "tlc2.TLC", [
-        "-tool",
-        ...PINNED_FLAGS,
-        "-deadlock",
-        ...config("ChartRun", spec.written, ["INVARIANT ChartMark", "CONSTRAINT ChartBudget"]),
-        "-dump",
-        "dot,actionlabels",
-        path.join(dir, "graph"),
-        "ChartRun",
-      ]);
-      const file = path.join(dir, "graph.dot");
-      if (!fs.existsSync(file)) throw failed(drawn);
-      if (readVerdict(messagesOf(drawn.output)).distinct <= CHART_STATES) {
-        const graph = parseDot(fileLines(file));
-        const find = finder(graph, spec.variables);
-        const drawing = drawn.status === 0 ? undefined : { status: drawn.status };
-        const broken = new Set<string>();
-        for (const { rule, outcome } of verdicts.values())
-          if (rule.kind === "invariant" && outcome === "broken") broken.add(rule.name);
-        const marks = only(readMarks(readMessages(fileLines(drawn.stdout)), tag), broken);
-        const past = mark(graph, marks, spec.variables, rules, find);
-        const excludes = hasSection(spec, "ACTION_CONSTRAINT");
-        for (const rule of rules) {
-          const { outcome, messages } = must(verdicts, ruleKey(rule));
-          if (
-            rule.kind === "deadlock" &&
-            outcome === "broken" &&
-            !drawing &&
-            !hasSection(spec, "CONSTRAINT", "ACTION_CONSTRAINT")
-          )
-            deadEnds(graph, rule);
-          if (outcome !== "broken" || !messages) continue;
-          const counterexample = readCounterexample(messages);
-          if (
-            !drawing ||
-            lasso(graph, { seq: counterexample, loop: undefined }, spec.variables, find)
-          )
-            addPast(graph, {
-              counterexample,
-              names: spec.variables,
-              rule,
-              past,
-              excludes,
-              find,
-            });
-        }
-        const properties = propertiesWith((trace) => lasso(graph, trace, spec.variables, find));
-        return {
-          ...common,
-          graph,
-          paths: undefined,
-          properties,
-          drawing,
-        };
-      }
-    }
-    const drawn = pathGraph(spec.variables);
-    const paths: Bug[] = [];
-    for (const rule of rules) {
-      const { outcome, messages } = must(verdicts, ruleKey(rule));
-      if (outcome === "broken" && messages)
-        paths.push(drawn.bug(rule, readCounterexample(messages)));
-    }
+    const bounded = first !== undefined && !states.complete;
+    const r = await runGroup(session, spec, `verdict-${k++}`, group, bounded);
+    first ??= r;
+    const { broke, distinct, initial, symmetry } = readVerdict(messagesOf(r.output));
+    if (symmetry) for (const name of names(group, "property")) symmetric.add(name);
+    states.distinct = Math.max(states.distinct, distinct);
+    states.initial = Math.max(states.initial, initial);
+    if (exitClass(r.status) === 2) stop = stopOf(r);
+    else groups.splice(0, 1, ...settle(group, r, broke, bounded && distinct >= rerunStates));
+  }
+  decideAll(undecided(all), "not checked");
+  return { first: first!, stop, states, verdictOf, symmetric };
+};
+
+const failed = (specFile: string, r: FileResult) =>
+  new Error(`TLC could not check ${specFile} (exit ${r.status}):\n${stopOf(r).message}`);
+
+const propertiesWith = (
+  spec: Spec,
+  sany: Sany,
+  { verdictOf, symmetric }: Judged,
+  bugOf: (trace: Trace) => Lasso | undefined,
+): Property[] => {
+  const initialOnly = initialOnlyProperties(sany, spec);
+  return spec.properties.map((name) => {
+    const v = verdictOf({ kind: "property", name });
     return {
-      ...common,
-      graph: drawn.graph,
-      paths,
-      properties: propertiesWith(drawn.lasso),
-      drawing: undefined,
+      ...v,
+      bug: v.outcome === "broken" && v.messages ? bugOf(readTrace(v.messages)) : undefined,
+      initialOnly: initialOnly.has(name),
+      symmetry: symmetric.has(name),
     };
+  });
+};
+
+const runDrawing = async (
+  { dir, specFile, config, runJava }: Session,
+  spec: Spec,
+  limit: number,
+) => {
+  const tag = `chart-${randomBytes(16).toString("hex")}`;
+  fs.writeFileSync(path.join(dir, "ChartRun.tla"), chartRun(spec, tag, limit));
+  const run = await runJava("ChartRun", "tlc2.TLC", [
+    "-tool",
+    ...PINNED_FLAGS,
+    "-deadlock",
+    ...config("ChartRun", spec.written, ["INVARIANT ChartMark", "CONSTRAINT ChartBudget"]),
+    "-dump",
+    "dot,actionlabels",
+    path.join(dir, "graph"),
+    "ChartRun",
+  ]);
+  const file = path.join(dir, "graph.dot");
+  if (!fs.existsSync(file)) throw failed(specFile, run);
+  return { tag, run, file };
+};
+
+const drawGraph = async (
+  session: Session,
+  spec: Spec,
+  rules: Rule[],
+  { verdictOf }: Judged,
+  chartStates: number,
+) => {
+  const { tag, run, file } = await runDrawing(session, spec, chartStates);
+  if (readVerdict(messagesOf(run.output)).distinct > chartStates) return undefined;
+  const graph = parseDot(fileLines(file));
+  const find = finder(graph, spec.variables);
+  const drawing = run.status === 0 ? undefined : { status: run.status };
+  const brokenRules = rules.filter((rule) => verdictOf(rule).outcome === "broken");
+  const marks = only(
+    readMarks(readMessages(fileLines(run.stdout)), tag),
+    new Set(names(brokenRules, "invariant")),
+  );
+  const past = mark(graph, marks, spec.variables, rules, find);
+  const excludes = hasSection(spec, "ACTION_CONSTRAINT");
+  const complete = !drawing && !hasSection(spec, "CONSTRAINT", "ACTION_CONSTRAINT");
+  const bugOf = (trace: Trace) => lasso(graph, trace, spec.variables, find);
+  for (const rule of brokenRules) {
+    if (rule.kind === "deadlock" && complete) deadEnds(graph, rule);
+    const { messages } = verdictOf(rule);
+    if (!messages) continue;
+    const counterexample = readCounterexample(messages);
+    if (drawing && !bugOf({ seq: counterexample, loop: undefined })) continue;
+    addPast(graph, { counterexample, names: spec.variables, rule, past, excludes, find });
+  }
+  return { graph, drawing, bugOf };
+};
+
+const drawPaths = (spec: Spec, rules: Rule[], { verdictOf }: Judged) => {
+  const drawn = pathGraph(spec.variables);
+  const paths: Bug[] = [];
+  for (const rule of rules) {
+    const { outcome, messages } = verdictOf(rule);
+    if (outcome === "broken" && messages) paths.push(drawn.bug(rule, readCounterexample(messages)));
+  }
+  return { graph: drawn.graph, paths, bugOf: drawn.lasso };
+};
+
+const checkIn = async (session: Session, checks: Checks, bounds: Bounds): Promise<CheckResult> => {
+  const { specFile, dir } = session;
+  const sany = await runSany(session);
+  const module = path.basename(specFile, ".tla");
+  const folder = path.dirname(path.resolve(specFile));
+  const spec = { ...readSpec({ module, sany, checks }), folder };
+  const rules = stateRules(spec);
+  const all: Rule[] = [
+    ...rules,
+    ...spec.properties.map((name) => ({ kind: "property" as const, name })),
+  ];
+  fs.writeFileSync(path.join(dir, "ChartBound.tla"), boundRun(spec.module, bounds.rerunStates));
+  const judged = await judge(session, spec, all, bounds.rerunStates);
+  const exit = exitClass(judged.first.status);
+  if (exit === 2) throw failed(specFile, judged.first);
+  const common = {
+    spec,
+    exit,
+    stop: judged.stop,
+    states: judged.states,
+    messages: messagesOf(judged.first.output),
+    rules: rules.map(judged.verdictOf),
+    bounds,
+  };
+  const drawn =
+    judged.states.distinct <= bounds.chartStates
+      ? await drawGraph(session, spec, rules, judged, bounds.chartStates)
+      : undefined;
+  if (drawn) {
+    const { graph, drawing, bugOf } = drawn;
+    const properties = propertiesWith(spec, sany, judged, bugOf);
+    return { ...common, graph, paths: undefined, properties, drawing };
+  }
+  const { graph, paths, bugOf } = drawPaths(spec, rules, judged);
+  const properties = propertiesWith(spec, sany, judged, bugOf);
+  return { ...common, graph, paths, properties, drawing: undefined };
+};
+
+export async function check(
+  specFile: string,
+  configFile: string,
+  tlc: Tlc,
+  bounds: Bounds = DEFAULT_BOUNDS,
+  limits: Limits = DEFAULT_LIMITS,
+): Promise<CheckResult> {
+  const cfg = readConfig({ file: configFile, text: fs.readFileSync(configFile, "utf8") });
+  const checks = readChecks({ configFile, config: cfg });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
+  const opened: Held[] = [];
+  try {
+    return await checkIn(openSession(specFile, dir, tlc, limits, opened), checks, bounds);
   } finally {
     try {
       for (const output of opened) output.settle();

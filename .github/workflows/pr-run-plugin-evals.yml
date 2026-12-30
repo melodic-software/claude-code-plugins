@@ -183,8 +183,6 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
         uses: $/.github/actions/check-kill-switch
@@ -401,8 +399,6 @@ jobs:
           persist-credentials: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
       - name: Stop on an arm that uploaded no result
         env:
           BEFORE_ID: ${{ needs.compare-before.outputs.artifact-id }}
@@ -459,8 +455,6 @@ jobs:
           persist-credentials: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
         uses: $/.github/actions/check-kill-switch
