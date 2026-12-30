@@ -47,16 +47,12 @@ read_static_pin() {
 }
 
 install_sqruff() {
-  local version pin="$analysis/install-sqruff.sh" expression='s/^version="\([0-9.]*\)"$/\1/p'
+  local version installer="$analysis/install-sqruff.sh"
   if [[ "${RUNNER_OS:?RUNNER_OS is required}" != Windows ]]; then
-    bash "$pin"
+    bash "$installer"
     return
   fi
-  # Why: ci-workflows moves this pin into its installer; until then its action holds it.
-  if [[ -z "$(sed -n "$expression" "$pin")" ]]; then
-    pin="$actions/check-estate-extras/action.yml" expression='/^  sqruff-version:/,/^  [a-z]/s/^    default: //p'
-  fi
-  version="$(read_pin sqruff "$pin" "$expression")"
+  version="$(read_pin sqruff "$installer" 's/^version="\([0-9.]*\)"$/\1/p')"
   require_windows_pin sqruff "$version" "$SQRUFF_WINDOWS_VERSION"
   install_windows_release sqruff "$version" "https://github.com/quarylabs/sqruff/releases/download/v$version" \
     sqruff-windows-x86_64.zip "sha256:$SQRUFF_WINDOWS_AMD64_SHA256"

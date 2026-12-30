@@ -24,13 +24,12 @@ gdtoolkit_pin() {
 }
 
 actions="$TMP/ci workflows/.github/actions"
-ESTATE_ACTION="$actions/check-estate-extras/action.yml"
 TOMBI_PIN=5.6.7
 GDTOOLKIT_PIN="$(gdtoolkit_pin)"
 SQRUFF_PIN="$(sed -n 's/^SQRUFF_WINDOWS_VERSION="\(.*\)"$/\1/p' "$SCRIPT")"
 WRONG_VERSION=0.0.1
 SQRUFF_INSTALLER="$actions/check-static-analysis/install-sqruff.sh"
-mkdir -p "$TMP/bin" "$TMP/rt" "$actions/setup-api-budget" "$actions/check-static-analysis/tools" "${ESTATE_ACTION%/*}" "$actions/_shared"
+mkdir -p "$TMP/bin" "$TMP/rt" "$actions/setup-api-budget" "$actions/check-static-analysis/tools" "$actions/_shared"
 for pin in 'zizmor 1.2.3' 'actionlint 1.17.1'; do
   mkdir -p "$actions/${pin% *}"
   cat >"$actions/${pin% *}/action.yml" <<EOF_ACTION
@@ -47,11 +46,6 @@ done
 echo 'const PINNED_YAMLLINT_VERSION = "2.3.4";' >"$actions/check-static-analysis/tools/yamllint.mjs"
 echo 'const PINNED_AST_GREP_VERSION = "3.4.5";' >"$actions/check-static-analysis/tools/ast-grep.mjs"
 printf 'const PINNED_TOMBI_VERSION = "%s";\n' "$TOMBI_PIN" >"$actions/check-static-analysis/tools/tombi.mjs"
-cat >"$ESTATE_ACTION" <<EOF_ACTION
-inputs:
-  sqruff-version:
-    default: $SQRUFF_PIN
-EOF_ACTION
 write_sqruff_installer() {
   cat >"$SQRUFF_INSTALLER" <<EOF_SQRUFF
 #!/usr/bin/env bash
@@ -173,18 +167,14 @@ else
 fi
 
 SQRUFF_WINDOWS_SHA256="$(sed -n 's/^SQRUFF_WINDOWS_AMD64_SHA256="\(.*\)"$/\1/p' "$SCRIPT")"
-for home in installer action; do
-  if [[ "$home" == action ]]; then write_sqruff_installer 'no pin here'; fi
-  STUB_SHA256="$SQRUFF_WINDOWS_SHA256" install_linters Windows sqruff
-  if [[ "$rc" -eq 0 && "$calls" == *"/v$SQRUFF_PIN/sqruff-windows-x86_64.zip"* && -x "$TMP/rt/sqruff-bin/sqruff.exe" ]] &&
-    grep -q 'sqruff-bin$' "$TMP/path"; then
-    ok "Windows installs sqruff at the version that the $home holds, verified against its pinned SHA-256"
-  else
-    bad "Windows should install sqruff at the version that the $home holds" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
-  fi
-  rm -rf "$TMP/rt/sqruff-bin"
-done
-write_sqruff_installer "$SQRUFF_PIN"
+STUB_SHA256="$SQRUFF_WINDOWS_SHA256" install_linters Windows sqruff
+if [[ "$rc" -eq 0 && "$calls" == *"/v$SQRUFF_PIN/sqruff-windows-x86_64.zip"* && -x "$TMP/rt/sqruff-bin/sqruff.exe" ]] &&
+  grep -q 'sqruff-bin$' "$TMP/path"; then
+  ok "Windows installs sqruff at the version that the shared installer holds, verified against its pinned SHA-256"
+else
+  bad "Windows should install sqruff at the version that the shared installer holds" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
+fi
+rm -rf "$TMP/rt/sqruff-bin"
 
 preflight_pin() { sed -n "s/^GH_PREFLIGHT_$1=\"\(.*\)\"$/\1/p" "$SCRIPT"; }
 release="https://github.com/melodic-software/gh-preflight/releases/download/v$(preflight_pin VERSION)"
