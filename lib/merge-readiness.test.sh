@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json .github/scripts/pr-merge/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json plugins/guardrails/hooks/fixtures/pull-open.json scripts/plugin-bundles.d/contracts.txt
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json .github/scripts/pr-merge/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json plugins/guardrails/hooks/fixtures/pull-open.json scripts/plugin-bundles.d/contracts.txt
 
 set -uo pipefail
 
@@ -547,65 +547,6 @@ held_notes "$REAL_NOT_PASSED"
 check "$REAL_REPO" "$REAL_PR"
 assert_verdict "CI Status held on a pr-verify FAIL a trusted approval lifted, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass"
 assert_contains "a lifted FAIL awaiting CI Status's re-run -> names who approved" "$OUT" "amy approved this head from the trusted-actor list, which lifts the FAIL; that re-runs CI Status"
-
-EARLY_RUN="$(jq -r --arg at "$FAIL_AT" '[.workflow_runs[] | select(.created_at < $at) | .id] | first' "$CAP/pr-require-checks-runs.json")"
-LATE_RUN="$(jq -r --arg at "$FAIL_AT" '[.workflow_runs[] | select(.created_at > $at) | .id] | first' "$CAP/pr-require-checks-runs.json")"
-assert_eq "the captured checks run before the FAIL's run judged a ready pull request" success \
-  "$(jq -r '.jobs[] | select(.name == "CI Status") | .conclusion' "$CAP/pr-require-checks-jobs.json")"
-pv_checks() {
-  cp "$CAP/pr-require-checks-runs.json" "$FIX/checks_runs.json"
-  jq --arg c "$2" 'if $c == "skipped" then .jobs[].conclusion = $c else . end' \
-    "$CAP/pr-require-checks-jobs.json" >"$FIX/run_jobs_$1.json"
-}
-pv_real 2026-01-01T00:00:00Z
-pv_fail
-pv_checks "$EARLY_RUN" success
-check "$REAL_REPO" "$REAL_PR"
-assert_verdict "the captured FAIL judged a ready PR's checks run -> BLOCKED verify-fail" "BLOCKED verify-fail"
-pv_real 2026-01-01T00:00:00Z
-pv_fail
-pv_checks "$EARLY_RUN" skipped
-check "$REAL_REPO" "$REAL_PR"
-assert_exit "a FAIL that judged only a draft's checks run -> no FAIL, READY past the wait" 0 "$RC"
-assert_contains "draft-judged FAIL -> the no-verdict notice" "$OUT" "NOTICE: pr-verify has no verdict at $REAL_SHA"
-assert_absent "draft-judged FAIL -> the run after the verifier run is not read" "$(cat "$FIX/calls")" "actions/runs/$LATE_RUN/jobs"
-pv_real 2099-01-01T00:00:00Z
-pv_fail
-pv_checks "$EARLY_RUN" skipped
-check "$REAL_REPO" "$REAL_PR"
-assert_verdict "a draft-judged FAIL inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass"
-pv_real 2026-01-01T00:00:00Z
-pv_fail
-pv_checks "$EARLY_RUN" skipped
-jq_in_place "$FIX/checks_runs.json" '.total_count += 1'
-check "$REAL_REPO" "$REAL_PR"
-assert_verdict "a checks-run list cut short -> the FAIL counts" "BLOCKED verify-fail"
-pv_real 2026-01-01T00:00:00Z
-pv_fail
-pv_checks "$EARLY_RUN" skipped
-jq_in_place "$FIX/checks_runs.json" --arg at "$(shifted 3600)" '.workflow_runs[].created_at = $at'
-check "$REAL_REPO" "$REAL_PR"
-assert_verdict "no checks run created before the verifier run -> the FAIL counts" "BLOCKED verify-fail"
-pv_real 2026-01-01T00:00:00Z
-pv_fail
-pv_checks "$EARLY_RUN" skipped
-pv_checks "$LATE_RUN" success
-jq --arg id "$LATE_RUN" --arg at "$(shifted -60)" '(.workflow_runs[] | select(.id == ($id | tonumber)) | .created_at) = $at' \
-  "$CAP/pr-require-checks-runs.json" >"$FIX/checks_runs.json"
-check "$REAL_REPO" "$REAL_PR"
-assert_verdict "one draft and one ready checks run before the verifier run -> the FAIL counts" "BLOCKED verify-fail"
-pv_real 2026-01-01T00:00:00Z
-pv_fail
-pv_checks "$EARLY_RUN" success
-jq_in_place "$FIX/run_jobs_$EARLY_RUN.json" '(.jobs[] | select(.name == "CI Status") | .conclusion) = "skipped"'
-check "$REAL_REPO" "$REAL_PR"
-assert_verdict "a cancelled checks run that skipped only CI Status -> the FAIL counts" "BLOCKED verify-fail"
-pv_real 2026-01-01T00:00:00Z
-pv_fail
-pv_checks "$EARLY_RUN" skipped
-rm "$FIX/run_jobs_$EARLY_RUN.json"
-check "$REAL_REPO" "$REAL_PR"
-assert_verdict "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED verify-fail"
 
 PAGED="$TEST_TMPDIR/per-page-4"
 mkdir -p "$PAGED"

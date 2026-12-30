@@ -216,7 +216,6 @@ class _ReaderJudgeMixin:
             return
         scan.failed_by_pr.setdefault(pr_n, set()).add(sha)
         scan.fail_times.setdefault((pr_n, sha), []).append(item.get("created_at"))
-        self._fail_runs.setdefault((pr_n, sha), []).append(run_id)
         for issue in named_issues(match):
             scan.failed_by_issue.setdefault(issue, set()).add((pr_n, sha))
         if not tied and not self._fail_matches_head_ref(
@@ -225,14 +224,10 @@ class _ReaderJudgeMixin:
             return
         if not tied and self._finished(pr_n):
             return
-        if self._draft_judged(sha, run_id):
-            scan.ignored += 1
-            return
         scan.verdicts.append(Verdict(sha, verdict, run_id))
         scan.fail_artifacts.setdefault(sha, []).append((run_id, name, item.get("id")))
 
     def _scan_artifacts(self, scan: _ScanState) -> None:
-        self._fail_runs = {}
         artifacts = self._verdict_artifacts(
             scan.number, scan.head, scan.head_ref, scan.commits
         )

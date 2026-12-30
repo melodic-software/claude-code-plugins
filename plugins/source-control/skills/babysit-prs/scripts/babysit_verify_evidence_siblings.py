@@ -48,10 +48,6 @@ class _ReaderSiblingsMixin:
             for stamp in stamps
         )
 
-    def _is_drafted_fail(self, pr_n: int, sha: str) -> bool:
-        run_ids = self._fail_runs.get((pr_n, sha), [])
-        return bool(run_ids) and all(self._draft_judged(sha, r) for r in run_ids)
-
     def _collect_issue_siblings(
         self,
         scan: _ScanState,
@@ -69,7 +65,7 @@ class _ReaderSiblingsMixin:
             for pr_n, sha in pairs:
                 if self._stamp_after_floor(
                     scan.fail_times.get((pr_n, sha), [None]), floors[n]
-                ) and not self._is_drafted_fail(pr_n, sha):
+                ):
                     heads.setdefault(pr_n, set()).add(sha)
             for pr_n in {
                 *closers[n],

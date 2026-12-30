@@ -97,9 +97,6 @@ class _ReaderCore:
     _created: dict[int, Any] = field(default_factory=dict)
     _updated: dict[int, Any] = field(default_factory=dict)
     _digests: dict[str, str | None] = field(default_factory=dict)
-    _draft_judgments: dict[tuple[str, int], bool] = field(default_factory=dict)
-    _draft_runs: dict[int, bool] = field(default_factory=dict)
-    _fail_runs: dict[tuple[int, str], list[int]] = field(default_factory=dict)
     _counted: dict[int, bool] = field(default_factory=dict)
     _pulls: dict[int, dict[str, Any] | merge_policy.PolicyReadError] = field(
         default_factory=dict

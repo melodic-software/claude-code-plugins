@@ -39,7 +39,6 @@ CARRIED_RUN_SECTION = "carried-run-record"
 CARRIED_RECORD_SECTION = "carried-fail-head-ref"
 CARRIED_ON_BRANCH = "carried-on-branch"
 UNREAD_RECORD_SECTION = "unreadable-fail-head-ref"
-DRAFT_JUDGMENT_SECTION = "draft-judgment"
 RUN_ARTIFACTS_SECTION = "run-artifacts"
 RUN_FIELDS = (
     "id",
@@ -380,7 +379,6 @@ __all__ = [
     "CARRIED_RUN_SECTION",
     "COUNTED",
     "DIFF_HEADER",
-    "DRAFT_JUDGMENT_SECTION",
     "FOREIGN",
     "MODE_LINES",
     "ORIGIN",

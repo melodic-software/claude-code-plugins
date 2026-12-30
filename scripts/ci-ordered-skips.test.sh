@@ -24,7 +24,7 @@ report_step="$(awk '/^      - name: Aggregate lane results$/ { on = 1; print; ne
 for needle in \
   "uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main" \
   "id: report" \
-  'if: ${{ !cancelled() }}' \
+  'if: ${{ always() }}' \
   '"needs-status":' \
   '"scope-outputs":' \
   '"scope-map":' \

@@ -2,6 +2,6 @@
 bump: patch
 ---
 
-### Changed
+### Removed
 
-- The merge verdict gate recognizes a checks run that judged a draft by its skipped `CI Status` job, because drafts no longer start any checks. Before, it looked for a step of that job.
+- The merge gate and `babysit-prs` no longer ignore a pr-verify FAIL that was judged on a draft. Drafts start no checks any more, so no such FAIL arises, and every FAIL at the head now counts.

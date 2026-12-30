@@ -351,7 +351,6 @@ class _ReaderIndexMixin:
                 or match[3] in PASSES
                 or not _is_artifact_id(run_id)
                 or self._run_state(run_id, shared=True) == FOREIGN
-                or self._draft_judged(match[2], run_id)
             ):
                 continue
             own.setdefault(match[2], []).append(

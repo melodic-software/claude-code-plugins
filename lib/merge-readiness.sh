@@ -287,41 +287,6 @@ _mg_pv_conf() {
     --jq '.data.repository | if . == null then error("no repository in the response") else . end
       | {w: (.w != null), c: (.c.text // .cl.text // ""), t: (.t.text // ""), s: (.s.text // .sl.text // ""), sp: (if .s != null then "config/source-control.yaml" else "docs/conventions/source-control.yaml" end)}'
 }
-_mg_draft_job_state() {
-  _mg_api "repos/$MG_REPO/actions/runs/$1/jobs?filter=latest&per_page=100" || return 1
-  MG_OUT="$(jq -r '
-    if (.jobs | type) != "array" or .total_count != (.jobs | length) or .jobs == [] then "x"
-    elif all(.jobs[]; .conclusion == "skipped") then "skipped"
-    else "x" end' <<<"$MG_OUT")" || return 1
-  [[ "$MG_OUT" == skipped ]]
-}
-_mg_draft_judged() {
-  local at id
-  local -a ids=()
-  at="$(jq -rn --arg t "$1" 'try ($t | fromdateiso8601) catch "x"')" || return 1
-  [[ "$at" =~ ^[0-9]+$ ]] || return 1
-  _mg_api "repos/$MG_REPO/actions/workflows/pr-require-checks.yml/runs?head_sha=$_mg_sha&event=pull_request&per_page=100" ||
-    return 1
-  MG_OUT="$(jq -r --argjson at "$at" '
-    if (.workflow_runs | type) != "array" or .total_count != (.workflow_runs | length) then "x"
-    elif any(.workflow_runs[]; (try (.created_at | fromdateiso8601) catch null) == null) then "x"
-    else [.workflow_runs[] | select((.created_at | fromdateiso8601) < $at) | .id]
-      | if length > 0 and all(.[]; type == "number" and . == floor and . > 0) then .[] else "x" end
-    end' <<<"$MG_OUT")" || return 1
-  [[ -n "$MG_OUT" && "$MG_OUT" != x ]] || return 1
-  for id in $MG_OUT; do
-    [[ "$id" =~ ^[0-9]+$ ]] || return 1
-    ids+=("$id")
-  done
-  if ((${#ids[@]} > 1)); then
-    for id in "${ids[@]}"; do
-      _mg_spawn "dj_$id" _mg_draft_job_state "$id"
-    done
-  fi
-  for id in "${ids[@]}"; do
-    _mg_join "dj_$id" _mg_draft_job_state "$id" || return 1
-  done
-}
 _mg_pv_rest_file() {
   if _mg_api -H 'Accept: application/vnd.github.raw' "repos/$MG_REPO/contents/$1?ref=$2"; then
     return 0
@@ -343,7 +308,7 @@ _mg_pv_standards() {
     return 1
 }
 _mg_pv_check_fail_run() {
-  local default="$1" run="$2" found created created_at
+  local default="$1" run="$2" found
   _mg_api_pages "repos/$MG_REPO/actions/runs/$run/artifacts" .artifacts || return 1
   found="$(jq -r --arg sha "$_mg_sha" 'any(.[]; .expired == false
     and (.name | test("^pr-verify-[1-9][0-9]{0,9}-" + $sha + "-fail(-[0-9a-f]{16})?(-i[1-9][0-9]{0,9}(\\.[1-9][0-9]{0,9}){0,9})?$")))' \
@@ -359,20 +324,11 @@ _mg_pv_check_fail_run() {
   MG_OUT="$(jq -r --arg def "$default" --arg repo "$MG_REPO" '
     if .path == ".github/workflows/pr-verify.yml" and .event == "workflow_run" and .head_branch == $def
       and .repository.full_name == $repo and .head_repository.full_name == $repo
-    then "\(((.created_at // "") | fromdateiso8601? // (10000000000 - 1)))\u001f\(.created_at // "")" else "-\u001f" end' <<<"$MG_OUT")" || {
+    then ((.created_at // "") | fromdateiso8601? // (10000000000 - 1)) else "-" end' <<<"$MG_OUT")" || {
     MG_ERR="the pr-verify run $run could not be judged"
     return 1
   }
-  IFS=$'\x1f' read -r created created_at <<<"$MG_OUT"
-  if [[ ! "$created" =~ ^[0-9]+$ ]]; then
-    MG_OUT=""
-    return 0
-  fi
-  if _mg_draft_judged "$created_at"; then
-    MG_OUT=""
-    return 0
-  fi
-  MG_OUT="$created"
+  [[ "$MG_OUT" =~ ^[0-9]+$ ]] || MG_OUT=""
 }
 _mg_pv_artifact_runs() {
   local default="$1" run runs=""
