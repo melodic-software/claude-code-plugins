@@ -130,9 +130,9 @@ printf '%s\n' "<PR title>" | bash "<plugin-root>/scripts/write-changelog-fragmen
 
 It writes a fragment, with the bump and section the title's Conventional Commits type maps to, only for a listed plugin the branch changes and that has no fragment from this branch yet; a plugin the list does not name keeps the per-PR bump. When it prints paths, stage them and commit through `/source-control:commit` (a `chore` subject naming the fragments). On exit 2 for a title it cannot map, rerun with `--level major|minor|patch|none`.
 
-### 2.3.4 Quick changed-files check, once per head
+### 2.3.4 Changed-files check, once per head
 
-After the last commit (2.3.3's fragments included), the 2.2 update and any update 2.4.1 makes before its push, run the pre-PR check of [prep.md](prep.md) §1.5 on the head that push sends. When `push-branch.sh` reports it merged the base, run it again on the merged head before opening the PR. Skip it when the prep report names the same head (`git rev-parse HEAD`) as the one its check passed on. It runs no test suite. A failure stops create: fix it, commit through `/source-control:commit`, and run the check again on the new head.
+After the last commit (2.3.3's fragments included), the 2.2 update and any update 2.4.1 makes before its push, run the pre-PR check of [prep.md](prep.md) §1.5 on the head that push sends. When `push-branch.sh` reports it merged the base, run it again on the merged head before opening the PR. Skip it when the prep report names the same head (`git rev-parse HEAD`) as the one its check passed on. A failure stops create: fix it, commit through `/source-control:commit`, and run the check again on the new head.
 
 ### 2.3.5 Open pull requests changing the same files, once per branch
 
