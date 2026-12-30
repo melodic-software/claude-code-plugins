@@ -89,7 +89,7 @@ to add them.
 | Path | Holds |
 |---|---|
 | [`docs/plugin-philosophy.md`](docs/plugin-philosophy.md) | Design policy, naming, component stances, extensibility, setup contract, and convention registry. A new plugin passes the [security review](lib/references/plugin-security-review.md). Iterate locally with `claude --plugin-dir ./plugins/<name>` (or `./plugins`), `/reload-plugins`, and `claude plugin validate` |
-| [`scripts/README.md`](scripts/README.md) | Validating a change before you push: affected tests, local forms of CI gates, the check-script contract |
+| [`scripts/README.md`](scripts/README.md) | Validating a change before you push: clone setup, affected tests, hygiene gate map, and the check-script contract |
 | [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) (the organization's), [`REVIEW.md`](REVIEW.md) (what this repository adds, read by CI reviews) and [`docs/review/`](docs/review/README.md) | Review criteria |
 | [`docs/official-docs.md`](docs/official-docs.md) | Where to find the official Claude Code docs, and how to cite them |
 | [`shared-files.json`](shared-files.json) | The standards commit and paths used by [the fetcher](https://github.com/melodic-software/standards/tree/main/components/shared-files). Run `sh scripts/prepare-shared-files.sh` for a local checkout. |

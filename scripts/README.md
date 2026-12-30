@@ -54,8 +54,11 @@ Threshold basis from [`suite-seconds.txt`](suite-seconds.txt) (`ubuntu-24.04` ru
 
 ## Local pre-flight for hygiene gates
 
-[`scripts/check-affected-gates.txt`](check-affected-gates.txt) maps every CI hygiene gate to its
-local `scripts/check-affected.sh` runner check or CI-only command.
+[`scripts/check-affected-gates.txt`](check-affected-gates.txt) names each CI hygiene gate's local
+`scripts/check-affected.sh` runner check, or for CI-only gates its source and, where one exists,
+its command. Local linter commands live under `conventions.ecosystems` in
+[`automation.json`](../automation.json). Regenerate synced documentation blocks through their
+`scripts/sync-*.py` scripts rather than hand-editing them.
 
 ### Running `machine-specific-paths` locally
 
@@ -100,3 +103,13 @@ Intentional divergences:
 
 Keep retention as short as readers require: an upload omitting `retention-days` defaults to 90 days,
 and every retained artifact slows the pr-verify evidence reader's listing pagination.
+
+A step's family comes from its `with.name`, first rule that applies:
+
+1. A name with no `${{` is static and matches the family whose key equals it. A `*` family never
+   takes a static name.
+2. A name with `${{` after literal text matches the family whose key is that text followed by `*`,
+   exactly: `patch-${{ inputs.lane }}-...` matches `patch-*`, so `verdict-*` never takes
+   `dependency-verdict-...`.
+3. A name starting with `${{` matches the family whose `uploads` list holds `<file>#<job id>` for
+   the step's job; in a composite action the job id is `runs`.
