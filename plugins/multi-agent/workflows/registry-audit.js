@@ -35,7 +35,7 @@ const ID_RE = /^[a-z0-9][a-z0-9-]*$/
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const SAFE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,80}$/
 
-const PRIVATE_NAME = /(^|\.)(localhost|local|internal|localdomain|home|lan)$/
+const PRIVATE_NAME = /(^|\.)(localhost|local|internal|localdomain|home|lan|corp|svc|home\.arpa)$/
 const WILDCARD_DNS = /(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/
 const isNumeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
 const isPublicName = (host, labels) =>
@@ -43,11 +43,11 @@ const isPublicName = (host, labels) =>
   !/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host) &&
   !labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))
 // Invariant: each row is the first number of the address, then the lowest and highest second number.
-const PRIVATE_NETS = [[0, 0, 255], [10, 0, 255], [127, 0, 255], [169, 254, 254], [172, 16, 31], [192, 168, 168], [100, 64, 127]]
+const PRIVATE_NETS = [[0, 0, 255], [10, 0, 255], [127, 0, 255], [169, 254, 254], [172, 16, 31], [192, 168, 168], [100, 64, 127], [198, 18, 19]]
 function isPublicAddress(labels) {
   if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
-  const [a, b] = labels.map(Number)
-  return a < 224 && !PRIVATE_NETS.some(([first, low, high]) => a === first && b >= low && b <= high)
+  const [a, b, c] = labels.map(Number)
+  return a < 224 && !PRIVATE_NETS.some(([first, low, high]) => a === first && b >= low && b <= high) && !(a === 192 && b === 0 && c === 0)
 }
 function isPublicUrl(u) {
   const m = typeof u === 'string' && /^https?:\/\/([A-Za-z0-9.-]+)(:\d{1,5})?([/?#][^\s\\]*)?$/.exec(u)
