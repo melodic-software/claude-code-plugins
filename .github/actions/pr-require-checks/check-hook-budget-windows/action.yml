@@ -22,10 +22,7 @@ runs:
     with: { python-version-file: .python-version }
   - name: Set up Node
     uses: actions/setup-node@v7
-    with:
-      # Why: this job compares measured times, so its Node moves only in a pull request that shows the new times.
-      node-version: 24.24.0
-      package-manager-cache: false
+    with: { node-version: 24.24.0, package-manager-cache: false }
   - name: Restore the pinned tool downloads
     id: tools_cache
     uses: actions/cache/restore@v6
