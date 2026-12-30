@@ -4,9 +4,9 @@
 }
 .button {
   outline: none;
-  transition-timing-function: ease-in;
-  color: #ff0000;
   transition: all 200ms;
+  color: #ff0000;
+  transition-timing-function: ease-in;
 }
 .panel {
   transform: scale(1);

@@ -3,39 +3,66 @@ const show = (value) => {
   return text.length > 60 ? `${text.slice(0, 60)}...` : text;
 };
 
-export function validate(s, value, at = "$") {
-  const errors = [];
-  const fail = (msg) => errors.push(`${at}: ${msg}`);
-  const isObject = typeof value === "object" && value !== null && !Array.isArray(value);
-  if ("const" in s && value !== s.const) fail(`must be ${s.const}`);
-  if (s.enum && !s.enum.includes(value))
-    fail(`must be one of ${s.enum.join(", ")}, got ${show(value)}`);
-  if (s.type === "object" && !isObject) return [`${at}: must be an object`];
-  if (s.type === "array" && !Array.isArray(value)) return [`${at}: must be an array`];
-  if (s.type === "string" && typeof value !== "string") return [`${at}: must be a string`];
-  if (isObject) {
-    for (const k of s.required ?? []) if (!(k in value)) fail(`missing ${k}`);
-    for (const [k, v] of Object.entries(value)) {
-      if (s.properties?.[k]) errors.push(...validate(s.properties[k], v, `${at}.${k}`));
-      else if (Object.is(s.additionalProperties, false)) fail(`unknown key ${k}`);
-    }
-  }
-  if (Array.isArray(value)) {
-    if (value.length < (s.minItems ?? 0)) fail(`needs at least ${s.minItems} items`);
-    if (s.uniqueItems && new Set(value).size !== value.length) fail("items must be unique");
-    if (s.items) value.forEach((v, i) => errors.push(...validate(s.items, v, `${at}[${i}]`)));
-  }
-  if (typeof value === "string") {
-    if (value.length < (s.minLength ?? 0)) fail("too short");
-    if (s.pattern && !new RegExp(s.pattern).test(value)) fail(`must match ${s.pattern}`);
-  }
-  if (s.type === "integer" && (!Number.isInteger(value) || value < (s.minimum ?? -Infinity)))
-    fail(`must be an integer >= ${s.minimum}`);
-  for (const sub of s.allOf ?? []) errors.push(...validate(sub, value, at));
-  if (s.if) {
-    const branch = validate(s.if, value, at).length === 0 ? s.then : s.else;
-    if (branch) errors.push(...validate(branch, value, at));
-  }
-  if (s.not && validate(s.not, value, at).length === 0) fail("must not match a forbidden shape");
+const objectErrors = (s, value, at) => [
+  ...(s.required ?? []).filter((k) => !(k in value)).map((k) => `${at}: missing ${k}`),
+  ...Object.entries(value).flatMap(([k, v]) => {
+    if (s.properties?.[k]) return validate(s.properties[k], v, `${at}.${k}`);
+    return Object.is(s.additionalProperties, false) ? [`${at}: unknown key ${k}`] : [];
+  }),
+];
+
+const arrayErrors = (s, value, at) => [
+  ...(value.length < (s.minItems ?? 0) ? [`${at}: needs at least ${s.minItems} items`] : []),
+  ...(s.uniqueItems && new Set(value).size !== value.length ? [`${at}: items must be unique`] : []),
+  ...(s.items ? value.flatMap((v, i) => validate(s.items, v, `${at}[${i}]`)) : []),
+];
+
+const stringErrors = (s, value, at) => [
+  ...(value.length < (s.minLength ?? 0) ? [`${at}: too short`] : []),
+  ...(s.pattern && !new RegExp(s.pattern).test(value) ? [`${at}: must match ${s.pattern}`] : []),
+];
+
+const typeErrors = (s, value, at) => {
+  if (Array.isArray(value)) return arrayErrors(s, value, at);
+  if (typeof value === "string") return stringErrors(s, value, at);
+  if (typeof value === "object" && value !== null) return objectErrors(s, value, at);
+  return [];
+};
+
+const isWholeNumber = (value, minimum = Number.NEGATIVE_INFINITY) =>
+  Number.isInteger(value) && value >= minimum;
+
+const valueErrors = (s, value, at) => [
+  ...("const" in s && value !== s.const ? [`${at}: must be ${s.const}`] : []),
+  ...(s.enum && !s.enum.includes(value)
+    ? [`${at}: must be one of ${s.enum.join(", ")}, got ${show(value)}`]
+    : []),
+];
+
+const combinedErrors = (s, value, at) => {
+  const errors = (s.allOf ?? []).flatMap((sub) => validate(sub, value, at));
+  const branch = s.if && (validate(s.if, value, at).length === 0 ? s.then : s.else);
+  if (branch) errors.push(...validate(branch, value, at));
+  if (s.not && validate(s.not, value, at).length === 0)
+    errors.push(`${at}: must not match a forbidden shape`);
   return errors;
+};
+
+const HAS_TYPE = {
+  object: (value) => typeof value === "object" && value !== null && !Array.isArray(value),
+  array: Array.isArray,
+  string: (value) => typeof value === "string",
+};
+const TYPE_NAME = { object: "an object", array: "an array", string: "a string" };
+
+export function validate(s, value, at = "$") {
+  if (HAS_TYPE[s.type]?.(value) === false) return [`${at}: must be ${TYPE_NAME[s.type]}`];
+  return [
+    ...valueErrors(s, value, at),
+    ...typeErrors(s, value, at),
+    ...(s.type === "integer" && !isWholeNumber(value, s.minimum)
+      ? [`${at}: must be an integer >= ${s.minimum}`]
+      : []),
+    ...combinedErrors(s, value, at),
+  ];
 }

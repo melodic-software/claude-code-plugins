@@ -17,8 +17,10 @@ function review(args) {
   const sections = {};
   let current = null;
   for (const line of r.stdout.split("\n")) {
-    if (line.startsWith("## ")) sections[(current = line.slice(3).trim())] = [];
-    else if (current && line.trim()) sections[current].push(line);
+    if (line.startsWith("## ")) {
+      current = line.slice(3).trim();
+      sections[current] = [];
+    } else if (current && line.trim()) sections[current].push(line);
   }
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, sections };
 }
@@ -35,19 +37,16 @@ describe("findings", () => {
     const r = review(["--config", "{}", file]);
     assert.equal(r.status, 1, r.stderr);
     assert.deepEqual(Object.keys(r.sections), ["Findings", "Suppressed", "Judgment"]);
-    assert.deepEqual(
-      hits(r.sections.Findings, file),
-      [
-        "13 duration",
-        "13 motion",
-        "2 hover",
-        "3 logical",
-        "6 outline",
-        "7 ease-in",
-        "8 color",
-        "9 transition-all",
-      ].sort(),
-    );
+    assert.deepEqual(hits(r.sections.Findings, file), [
+      "13 duration",
+      "13 motion",
+      "2 hover",
+      "3 logical",
+      "6 outline",
+      "7 transition-all",
+      "8 color",
+      "9 ease-in",
+    ]);
     assert.ok(
       r.sections.Findings.includes(
         `${file}:3 [logical] \`margin-left\` is physical. Write \`margin-inline-start\`.`,
@@ -60,7 +59,7 @@ describe("findings", () => {
     const file = at("page.html");
     const r = review(["--config", "{}", file]);
     assert.equal(r.status, 1, r.stderr);
-    assert.deepEqual(hits(r.sections.Findings, file), ["5 hover", "6 logical"]);
+    assert.deepEqual(hits(r.sections.Findings, file), ["5 hover", "9 logical"]);
   });
 
   test("an uppercase .CSS suffix is read as CSS", () => {

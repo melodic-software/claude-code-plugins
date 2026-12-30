@@ -57,7 +57,7 @@ function main() {
     paddingPx: number(values.padding),
     maxGapPx: maxGap,
   });
-  console.log(JSON.stringify(result));
+  process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 
 if (

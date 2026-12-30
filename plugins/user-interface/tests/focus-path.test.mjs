@@ -161,7 +161,8 @@ test("malformed stops are refused", () => {
     /domIndex must be a whole number of at least 0/,
   );
   assert.throws(
-    () => focusPath([{ ...ok, rect: { x: Infinity, y: 0, width: 10, height: 10 } }]),
+    () =>
+      focusPath([{ ...ok, rect: { x: Number.POSITIVE_INFINITY, y: 0, width: 10, height: 10 } }]),
     /rect/,
   );
   assert.throws(
@@ -169,7 +170,7 @@ test("malformed stops are refused", () => {
     /rect/,
   );
   assert.throws(
-    () => focusPath([{ ...ok, rect: { x: 0, y: 0, width: 10, height: Infinity } }]),
+    () => focusPath([{ ...ok, rect: { x: 0, y: 0, width: 10, height: Number.POSITIVE_INFINITY } }]),
     /rect/,
   );
   assert.throws(() => focusPath([{ ...ok, rect: undefined }]), /rect/);

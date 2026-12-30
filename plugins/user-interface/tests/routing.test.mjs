@@ -29,17 +29,17 @@ function rowErrors(fields) {
 }
 
 test("the validator handles allOf, if/then/else and not", () => {
-  const s = {
-    type: "object",
-    allOf: [
+  const s = JSON.parse(`{
+    "type": "object",
+    "allOf": [
       {
-        if: { required: ["k"], properties: { k: { const: "a" } } },
-        then: { required: ["x"] },
-        else: { not: { required: ["x"] } },
+        "if": { "required": ["k"], "properties": { "k": { "const": "a" } } },
+        "then": { "required": ["x"] },
+        "else": { "not": { "required": ["x"] } }
       },
-      { properties: { y: { pattern: "^z", minLength: 2 } } },
-    ],
-  };
+      { "properties": { "y": { "pattern": "^z", "minLength": 2 } } }
+    ]
+  }`);
   assert.deepEqual(validate(s, { k: "a", x: 1 }), []);
   assert.deepEqual(validate(s, { k: "a" }), ["$: missing x"]);
   assert.deepEqual(validate(s, { k: "b" }), []);

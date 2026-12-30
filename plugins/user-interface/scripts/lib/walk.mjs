@@ -5,26 +5,29 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "out", "
 const PROJECT_FILE = /\.(?:cs|fs|vb)proj$/i;
 const MAX_ENTRIES = 20_000;
 
+const entriesOf = (dir) => {
+  try {
+    return readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+};
+
+const isSkipped = (name, inDotnetProject) =>
+  name.startsWith(".") || SKIP_DIRS.has(name) || (inDotnetProject && name === "bin");
+
 export function* walkFiles(root, { limit = MAX_ENTRIES, onLimit = () => {} } = {}) {
   const stack = [root];
   let seen = 0;
   while (stack.length) {
-    let entries;
     const dir = stack.pop();
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
+    const entries = entriesOf(dir);
     const dotnet = entries.some((e) => PROJECT_FILE.test(e.name));
     for (const e of entries) {
       if (++seen > limit) return onLimit();
       const path = join(dir, e.name);
-      if (e.isDirectory()) {
-        const lower = e.name.toLowerCase();
-        if (!lower.startsWith(".") && !SKIP_DIRS.has(lower) && !(dotnet && lower === "bin"))
-          stack.push(path);
-      } else if (e.isFile()) yield path;
+      if (e.isFile()) yield path;
+      else if (e.isDirectory() && !isSkipped(e.name.toLowerCase(), dotnet)) stack.push(path);
     }
   }
 }
