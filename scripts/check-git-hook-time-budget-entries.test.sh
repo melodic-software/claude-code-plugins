@@ -6,7 +6,7 @@ unset GITHUB_ACTIONS GIT_DIR GIT_WORK_TREE GIT_CONFIG
 # shellcheck source=git-hook-time-budget-test-fixtures.sh
 . "$(dirname "${BASH_SOURCE[0]}")/git-hook-time-budget-test-fixtures.sh" || exit 2
 
-FIXTURE_FILE_COUNT=17
+FIXTURE_FILE_COUNT=18
 RECORD_COMMIT="git diff --cached --name-only | wc -l | tr -d ' ' >'$TMP/REC/staged'"
 RECORD_PUSH="printf '%s %s\n' \"\$1\" \"\$2\" >'$TMP/REC/args'; cat >'$TMP/REC/stdin'; git rev-parse HEAD HEAD~1 >'$TMP/REC/heads'; git remote get-url origin >'$TMP/REC/fetch-url'"
 
