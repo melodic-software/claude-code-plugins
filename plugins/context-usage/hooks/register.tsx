@@ -143,12 +143,12 @@ const asRule = (value: unknown): Rule | undefined => {
   if (value.action === 'block') return { action: 'none' }
   if (!ACTIONS.includes(value.action as Action)) return undefined
   const text = typeof value.text === 'string' ? oneLine(value.text) : ''
-  return { action: value.action as Action, ...(text !== '' ? { text } : {}) }
+  return { action: value.action as Action, ...(text === '' ? {} : { text }) }
 }
 
 export const parseSettings = (zones: string | null): Settings => {
   const { bands, notices, root: z } = readBands(zones)
-  const margin = typeof z.approach_margin === 'number' ? z.approach_margin : NaN
+  const margin = typeof z.approach_margin === 'number' ? z.approach_margin : Number.NaN
   const s = z.staleness_seconds
   const staleness = typeof s === 'number' && s >= FLOOR_MS / 1000 && s <= ZONE_DEFAULTS.staleness_max_seconds ? s : ZONE_DEFAULTS.staleness_seconds
   const actionsRaw = isObject(z.actions) ? z.actions : {}
@@ -849,7 +849,7 @@ export const register: Register = (on, options) => {
             {bandText(st.reading)}
           </Text>
         ) : null}
-        {crossing !== undefined ? desktopNotice($, ui, crossing, dismiss) : notice !== undefined ? <Text wrap="wrap">{notice}</Text> : null}
+        {crossing === undefined ? notice === undefined ? null : <Text wrap="wrap">{notice}</Text> : desktopNotice($, ui, crossing, dismiss)}
         {theirs}
       </Box>
     )

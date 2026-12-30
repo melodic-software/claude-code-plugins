@@ -146,7 +146,7 @@ export const effectiveEdges = (
   const full = isNumber(size) && size > 0 ? size : basis;
   const row = bands.tokens.filter(([cls]) => cls <= full).at(-1);
   const edge = (pct: number, cap: number | undefined) =>
-    Math.min(cap ?? Infinity, Math.floor((pct * basis) / 100));
+    Math.min(cap ?? Number.POSITIVE_INFINITY, Math.floor((pct * basis) / 100));
   const light = edge(bands.light, row?.[1]);
   const moderate = edge(bands.moderate, row?.[2]);
   const t = usableThreshold(threshold, full);
