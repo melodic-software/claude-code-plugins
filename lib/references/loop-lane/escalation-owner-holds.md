@@ -16,13 +16,13 @@ changing the field and removing any hold label.
 On a pull request, a recorded owner decision lifts a lane's escalation. When a lane put the
 human-gated label on with a trusted escalation marker
 ([`escalation-marker.md`](../../../plugins/work-items/reference/escalation-marker.md)) and each
-reason the escalation names is an intent, vision or primary-design question (a disputed finding
+reason the escalation names is Intent or a design choice under Hard to undo (a disputed finding
 that turns on what the change is meant to do included), a session removes the label once the
 owner's words quoted verbatim cover every one of those reasons. In the same pass it comments on the
 pull request with the quote and the escalation it answers, then takes the
 resume step the escalation comment names. Where no recorded decision covers a reason, the label
 stays the owner's to remove. The rule reaches no hold the owner keeps: an operator-parked item,
-which carries no marker; a stop for planned acceptance or for standards and public voice, which the
+which carries no marker; an action outside the repository that cannot be undone; a stop for planned acceptance or for standards and public voice, which the
 owner answers on the exact result; a review-lane hold
 ([Review-lane holds](../pr-pipeline.md#review-lane-holds)), whose
 `critical-security` lift stays a listed human's and whose `cost` hold clears only on the owner
