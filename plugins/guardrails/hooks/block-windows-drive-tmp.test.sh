@@ -257,7 +257,7 @@ run_win "python open(/tmp,'r',encoding=) read (allowed)" \
 run_win "python open(sys.argv[1]) read beside open(/tmp) read (allowed)" \
   "python3 -c \"import sys; print(open(sys.argv[1]).read(), open('/tmp/x').read())\"" 0
 run_win "python open(/tmp) read beside a spaced path read (allowed)" \
-  "python3 -c \"print(open('/tmp/x').read(), open('/c/Users/a b/y.txt').read())\"" 0
+  "python3 -c \"print(open('/tmp/x').read(), open('/c/Program Files/y.txt').read())\"" 0
 run_win "ruby open('|echo hi > /c/tmp/x').read() runs a subprocess (blocked)" \
   "ruby -e \"open('|echo hi > /c/tmp/x').read()\"" 2
 run_win "ruby JSON.load(open('|echo hi > /c/tmp/x')) (blocked)" \
