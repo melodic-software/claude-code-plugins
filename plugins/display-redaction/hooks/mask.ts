@@ -61,16 +61,18 @@ type Scan = { groups: Group[]; cost: number };
 const topOf = ({ groups }: Scan): Group => groups[groups.length - 1] as Group;
 
 const closeGroup = (scan: Scan, q: Quantifier | undefined): boolean => {
-  const inner = scan.groups.pop() ?? { quantified: false, alternates: false };
-  if (q?.repeats && (inner.quantified || inner.alternates)) return false;
-  const parent = topOf(scan) ?? inner;
+  const inner = topOf(scan);
+  if (scan.groups.length === 1 || (q?.repeats && (inner.quantified || inner.alternates)))
+    return false;
+  scan.groups.pop();
+  const parent = topOf(scan);
   parent.quantified ||= inner.quantified || q !== undefined;
   parent.alternates ||= inner.alternates;
   scan.cost *= q?.range ?? 1;
   return true;
 };
 
-// Invariant: gives the last position it has read, or undefined where the pattern can backtrack without a bound.
+// Invariant: gives the last position it has read, or undefined where the pattern is refused.
 const readAt = (scan: Scan, source: string, i: number): number | undefined => {
   const c = source[i];
   if (c === "\\") return /[1-9k]/.test(source[i + 1] ?? "") ? undefined : i + 1;

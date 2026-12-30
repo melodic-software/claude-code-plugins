@@ -107,6 +107,8 @@ test("returns invalid, over-long, empty-matching and nested-quantifier patterns 
   const tooLong = "a".repeat(201);
   const bad = [
     "(unclosed",
+    ")unopened|",
+    "a)b)c|d",
     tooLong,
     "(a+)+$",
     "((x*)y)*",
