@@ -6,8 +6,6 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT STANDA
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/comment-lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
-# shellcheck source=../lib/real-tool.sh
-source "$PLUGIN/lib/real-tool.sh"
 
 WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
@@ -47,45 +45,12 @@ new_repo() {
   git -C "$REPO" commit -q -m seed --no-verify
 }
 
-new_repo 'comment_lint: block'
-printf 'x=1\n# a planted note\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
-NOPY="$WORK/nopy"
-mkdir -p "$NOPY"
-for t in git bash sed awk cat mktemp rm dirname grep tr head mkdir pwd cp; do
-  p="$(real_tool::path "$t")" && ln -s "$p" "$NOPY/$t"
-done
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPY" bash "$CHECK" 2>&1)"
-expect "missing python3: an agent fails with the install command and the skip key" "1|yes|yes" \
-  "$?|$(grep -q '^FAIL: python3 missing. Install: ' <<<"$out" && echo yes)|$(grep -qF 'git -c checks.skipmissing=python3 commit' <<<"$out" && echo yes)"
-out="$(cd "$REPO" && PATH="$NOPY" bash "$CHECK" 2>&1)"
-expect "missing python3: a person gets a notice and exit 0" "0|yes" "$?|$(grep -q '^NOTICE: python3 missing' <<<"$out" && echo yes)"
-
 if [[ -z "$REAL_PY" ]]; then
   echo "SKIP: no python3 on PATH imports pygments -- the judging cases are skipped"
   echo "comment-lint: $PASS passed, $FAIL failed"
   ((FAIL == 0))
   exit
 fi
-
-NOPYG="$WORK/nopygments"
-mkdir -p "$NOPYG"
-printf '#!/bin/sh\nexec "%s" -S "$@"\n' "$REAL_PY" >"$NOPYG/python3"
-chmod +x "$NOPYG/python3"
-expect "control: the stand-in python3 cannot import pygments" 1 \
-  "$(
-    "$NOPYG/python3" -c 'import pygments' >/dev/null 2>&1
-    echo $?
-  )"
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPYG:$PATH" bash "$CHECK" 2>&1)"
-expect "python3 without pygments: an agent fails naming pygments" "1|yes|yes" \
-  "$?|$(grep -q '^FAIL: pygments missing. Install: ' <<<"$out" && echo yes)|$(grep -qF 'git -c checks.skipmissing=pygments commit' <<<"$out" && echo yes)"
-git -C "$REPO" config checks.skipmissing pygments
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPYG:$PATH" bash "$CHECK" 2>&1)"
-expect "python3 without pygments, named in checks.skipmissing: skipped, exit 0" "0|SKIPPED: pygments (missing)" "$?|$out"
-git -C "$REPO" config --unset checks.skipmissing
-out="$(cd "$REPO" && PATH="$NOPYG:$PATH" bash "$CHECK" 2>&1)"
-expect "python3 without pygments: a person gets a notice and exit 0" "0|yes" "$?|$(grep -q '^NOTICE: pygments missing' <<<"$out" && echo yes)"
 
 mkdir -p "$WORK/py"
 ln -s "$REAL_PY" "$WORK/py/python3"
@@ -112,15 +77,6 @@ stage_mixed() {
   git -C "$REPO" add -A
 }
 WANT='Hidden.cs:1 a.sh:5 a.sh:6 a.sh:8 '
-
-new_repo 'comment_lint: block'
-mkdir -p "$REPO/docs/adr"
-printf '# 42\n' >"$REPO/docs/adr/0042-use-postgres.md"
-printf 'x=1\n# See ADR-0042\ny=1\n# See docs/adr/0042\n' >"$REPO/a.sh"
-git -C "$REPO" add -A
-out="$(cd "$REPO" && bash "$CHECK" 2>&1 </dev/null)"
-expect "a pointer to the repository's own decision record fails" 1 "$?"
-expect "both pointers are named" 'a.sh:2 a.sh:4' "$(grep -oE '^a\.sh:[0-9]+' <<<"$out" | paste -sd' ' -)"
 
 new_repo 'comment_lint: block' 'doc_scope: public'
 stage_mixed

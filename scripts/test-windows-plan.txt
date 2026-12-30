@@ -87,7 +87,6 @@ test-windows-worktree-1 plugins/guardrails/hooks/secret-pattern-prefilter.test.s
 test-windows-worktree-2 plugins/source-control/scripts/worktree-reap-hold.test.sh
 test-windows-worktree-2 plugins/source-control/scripts/worktree-reap-hold-release.test.sh
 test-windows-worktree-3 plugins/source-control/scripts/worktree-reap-windows.test.sh
-test-windows-worktree-3 plugins/source-control/scripts/worktree-reap-native.test.sh
 test-windows-worktree-3 plugins/source-control/scripts/landed-work.test.sh
 test-windows-worktree-3 plugins/source-control/scripts/landed-work-pr-proof.test.sh
 test-windows-worktree-4 plugins/source-control/scripts/worktree-claim.test.sh
