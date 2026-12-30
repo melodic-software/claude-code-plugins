@@ -23,7 +23,8 @@ export function pathGraph(names: string[]) {
     const k = stateKey(valuesOf(vars, names));
     let id = ids.get(k);
     if (id === undefined) {
-      ids.set(k, (id = String(ids.size)));
+      id = String(ids.size);
+      ids.set(k, id);
       graph.states.set(id, { vars, start, breaks: [] });
     } else if (start) must(graph.states, id).start = true;
     return id;
@@ -38,7 +39,8 @@ export function pathGraph(names: string[]) {
       const k = `${from} ${to} ${action}`;
       let step = taken.get(k);
       if (!step) {
-        taken.set(k, (step = { from, to, action }));
+        step = { from, to, action };
+        taken.set(k, step);
         graph.steps.push(step);
       }
       path.push({ action, state: to, step });

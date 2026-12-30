@@ -13,6 +13,7 @@ import { readChecks, readSany, readSpec } from "../frontends/spec.ts";
 import { checkView, json } from "../frontends/view.ts";
 import {
   type Bug,
+  byText,
   EC,
   type Graph,
   hasSection,
@@ -115,7 +116,7 @@ function draw(graph: Graph, view: View, loops: Bug[] = []) {
 const marked = (chart: string) => {
   const out: { [label: string]: string } = {};
   for (const [, id, cls] of chart.matchAll(/^ {2}class (s\d+) (breaks|mayBreak)$/gm)) {
-    const label = chart.match(new RegExp(`^\\s*${id}: (.*)$`, "m"))?.[1];
+    const label = new RegExp(`^\\s*${id}: (.*)$`, "m").exec(chart)?.[1];
     assert.ok(label !== undefined, `${id} has no label`);
     out[label] = cls;
   }
@@ -379,7 +380,7 @@ test("TLC's marks place on their states even when TLC wraps them over lines", ()
   const bad: Value[][] = [];
   for (const s of graph.states.values())
     if (s.breaks.length)
-      bad.push([field(s.vars.rmState, "r1"), field(s.vars.rmState, "r2")].sort());
+      bad.push([field(s.vars.rmState, "r1"), field(s.vars.rmState, "r2")].map(String).sort(byText));
   assert.deepEqual(bad, [
     ["aborted", "committed"],
     ["aborted", "committed"],
@@ -690,10 +691,9 @@ test("a step that leaves every child of a parent the same way is one arrow from 
     ],
   );
   const { chart } = draw(graph, { state: (v) => String(v.at).split(".") });
-  const open = chart.match(/^ {2}state "Open" as (s\d+) \{$/m)?.[1];
-  const closed = chart.match(/^ {2}(s\d+): Closed$/m)?.[1];
-  const quits = [];
-  for (const m of chart.matchAll(/^ {2}(s\d+) --> (s\d+): Quit$/gm)) quits.push([m[1], m[2]]);
+  const open = /^ {2}state "Open" as (s\d+) \{$/m.exec(chart)?.[1];
+  const closed = /^ {2}(s\d+): Closed$/m.exec(chart)?.[1];
+  const quits = Array.from(chart.matchAll(/^ {2}(s\d+) --> (s\d+): Quit$/gm), (m) => [m[1], m[2]]);
   assert.deepEqual(quits, [[open, closed]]);
 });
 
@@ -712,7 +712,7 @@ test("a parent's only way in ends at the parent, and its start marker goes on to
     ],
   );
   const { chart } = draw(graph, { state: (v) => String(v.at).split(".") });
-  assert.deepEqual(drawn(chart).arrows.sort(), [
+  assert.deepEqual(drawn(chart).arrows.sort(byText), [
     "Asking --> Layout",
     "Done start --> Drawn",
     "Flat --> Done: Draw",
@@ -736,7 +736,7 @@ test("a parent that two states lead into keeps an arrow from each, since one sta
     ],
   );
   const { chart } = draw(graph, { state: (v) => String(v.at).split(".") });
-  assert.deepEqual(drawn(chart).arrows.sort(), ["A --> B: Go", "A --> p: Left", "B --> q: Right"]);
+  assert.deepEqual(drawn(chart).arrows.sort(byText), ["A --> B: Go", "A --> p: Left", "B --> q: Right"]);
 });
 
 test("a label codes only the characters that Mermaid reads as syntax, so TLA+ values stay as TLC prints them", () => {
@@ -877,7 +877,7 @@ test("the title writes each character outside the allow list in the form Mermaid
   const graph = pairGraph();
   const state = (v: Vars) => `S${v.n}`;
   const title = (t: string) =>
-    draw(graph, { title: t, state }).chart.match(/^---\ntitle: (.*)\n---\n/)?.[1];
+    /^---\ntitle: (.*)\n---\n/.exec(draw(graph, { title: t, state }).chart)?.[1];
   assert.equal(title("Queue<T> for AT&T"), '"Queueﬂ°°60¶ßT> for ATﬂ°°38¶ßT"');
   assert.equal(title("ﬂ°°65¶ß"), '"ﬂﬂ°°8288¶ßﬂ°°176¶ßﬂ°°176¶ß65ﬂ°°182¶ßﬂ°°8288¶ßß"');
   assert.equal(title('a\0b\x80\n"c"'), '"ab \\"c\\""');
@@ -1039,7 +1039,7 @@ test("a chart that draws a way out of a loop that the loop cannot take stops the
     /draws the step Open out of wait, but the Opens loop cannot take it there/,
   );
   const { chart } = draw(graph, { state: posAndKey }, [loop]);
-  const wait = chart.match(/^ {2}(s\d+): wait, key off$/m)?.[1];
+  const wait = /^ {2}(s\d+): wait, key off$/m.exec(chart)?.[1];
   assert.match(chart, new RegExp(`^ {2}class ${wait} repeats$`, "m"));
 });
 
@@ -1102,14 +1102,14 @@ test("a message writes each value the way JavaScript shows it", () => {
   assert.throws(
     () =>
       checkView(
-        { colors: { Lost: NaN, Far: Infinity, Big: 7n, Boxed: new String("blue"), Loop: loop } },
+        { colors: { Lost: Number.NaN, Far: Number.POSITIVE_INFINITY, Big: 7n, Boxed: new String("blue"), Loop: loop } },
         inspect,
       ),
     /"Lost" the color NaN, "Far" the color Infinity, "Big" the color 7n, "Boxed" the color \[String: 'blue'\] and "Loop" the color <ref \*1> \{ self: \[Circular \*1\] \}\./,
   );
   const graph = graphOf([["s0", { x: 0 }, true]], []);
   assert.throws(
-    () => draw(graph, checkView({ group: () => NaN, colors: {} }, inspect)),
+    () => draw(graph, checkView({ group: () => Number.NaN, colors: {} }, inspect)),
     /group\(\) returned NaN,/,
   );
 });

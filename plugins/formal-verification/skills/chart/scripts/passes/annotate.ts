@@ -93,7 +93,8 @@ export function addPast(graph: Graph, options: AddPastOptions) {
     if (!excluded) find.add(to, trace[end].values);
   }
   if (!hasRule(last.breaks, rule)) last.breaks.push(rule);
-  (last.ends ??= []).push(rule);
+  last.ends ??= [];
+  last.ends.push(rule);
   if (from !== undefined && last.past && !taken(to)) graph.steps.push({ from, to, action });
 }
 

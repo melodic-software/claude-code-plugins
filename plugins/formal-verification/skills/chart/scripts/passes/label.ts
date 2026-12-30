@@ -146,7 +146,8 @@ export function labelGraph(
       const k = top ? path[0] : tupleKey(path);
       let c = seen.get(k);
       if (c === undefined) {
-        seen.set(k, (c = keyOf.length));
+        c = keyOf.length;
+        seen.set(k, c);
         keyOf.push(top ? tupleKey(path) : k);
       }
       key[i] = keyOf[c];
@@ -195,8 +196,10 @@ export function labelGraph(
   if (R > 1)
     for (const j of sorted) {
       let entry = byLabel.get(drawnLabels[j]);
-      if (!entry)
-        byLabel.set(drawnLabels[j], (entry = { changed: new Uint8Array(R), sets: new Set() }));
+      if (!entry) {
+        entry = { changed: new Uint8Array(R), sets: new Set() };
+        byLabel.set(drawnLabels[j], entry);
+      }
       const changed: string[] = [];
       for (let r = 0; r < R; r++)
         if (kinds[r][from[j]] !== kinds[r][to[j]]) {

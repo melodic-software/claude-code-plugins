@@ -47,7 +47,10 @@ export function walk(graph: Graph): Walk {
     from[j] = must(index, t.from);
     to[j] = must(index, t.to);
     let a = actions.get(t.action);
-    if (a === undefined) actions.set(t.action, (a = actions.size));
+    if (a === undefined) {
+      a = actions.size;
+      actions.set(t.action, a);
+    }
     action[j] = a;
   }
   const actionRank = new Int32Array(actions.size);
@@ -125,9 +128,10 @@ export function bugs(graph: Graph, { ids, from, via, reached }: Walk = walk(grap
   for (const { rule, i } of first.values()) {
     const path: PathStep[] = [];
     let start = i;
-    for (let j: number; (j = via[start]) >= 0; start = from[j]) {
+    for (let j = via[start]; j >= 0; j = via[start]) {
       const step = graph.steps[j];
       path.unshift({ action: step.action, state: step.to, step });
+      start = from[j];
     }
     found.push({ rule, start: ids[start], path });
   }

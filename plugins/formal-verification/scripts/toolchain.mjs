@@ -172,13 +172,17 @@ function inspectRenderer({ dataDir, settings: s, releases }) {
   );
 }
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 export function inspect({ dataDir, jar, java, runtime, settings: s, releases = RELEASES }) {
   const rows = [];
   const add = (status, id, detail) => rows.push({ status, id, detail });
 
   let rt;
-  for (const candidate of runtime ? [runtime] : ["node", "bun", "deno"])
-    if ((rt = probeRuntime(candidate)).found) break;
+  for (const candidate of runtime ? [runtime] : ["node", "bun", "deno"]) {
+    rt = probeRuntime(candidate);
+    if (rt.found) break;
+  }
   const none = runtime ? rt.detail : "no Node, Bun or Deno on PATH runs it";
   add(
     rt.found ? "PASS" : "FAIL",
@@ -309,20 +313,20 @@ async function main(argv) {
     settings: settings(given(o["project-dir"]) ?? process.cwd()),
   };
   if (mode === "install") {
-    console.log(await install(what, opts));
+    print(await install(what, opts));
     return 0;
   }
   if (mode === "check-jar") {
     const row = inspectModelChecker(opts);
-    console.log(`${row.status}\t${row.id}\t${row.detail}`);
+    print(`${row.status}\t${row.id}\t${row.detail}`);
     return row.status === "PASS" ? 0 : 1;
   }
   if (mode !== "check" && mode !== "resolve") throw new Error(USAGE);
   const found = inspect(opts);
   if (mode === "check") {
-    for (const { status, id, detail } of found.rows) console.log(`${status}\t${id}\t${detail}`);
+    for (const { status, id, detail } of found.rows) print(`${status}\t${id}\t${detail}`);
     const failed = found.rows.filter((r) => r.status === "FAIL").length;
-    console.log(failed ? `${failed} prerequisite(s) missing` : "toolchain ready");
+    print(failed ? `${failed} prerequisite(s) missing` : "toolchain ready");
     return failed ? 1 : 0;
   }
   const missing = found.rows.filter((r) => r.status === "FAIL").map((r) => r.id);
@@ -340,7 +344,7 @@ async function main(argv) {
         `${key} ${JSON.stringify(value)} has a quote, $, backquote or control character, which a shell command cannot take as written.`,
       );
   const { bounds, allowed_modules } = opts.settings;
-  console.log(
+  print(
     JSON.stringify({
       jar: found.jar,
       java: found.java,

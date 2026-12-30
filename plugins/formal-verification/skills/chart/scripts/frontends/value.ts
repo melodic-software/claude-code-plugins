@@ -59,7 +59,10 @@ const UNESCAPED: { [c: string]: string } = {
 const models = new Map<string, Value>();
 const model = (name: string) => {
   let v = models.get(name);
-  if (v === undefined) models.set(name, (v = { kind: "model", name }));
+  if (v === undefined) {
+    v = { kind: "model", name };
+    models.set(name, v);
+  }
   return v;
 };
 
@@ -107,6 +110,18 @@ export function parseValue(text: string): Value {
       j = from = k + 2;
     }
   };
+  const atom = (t: string): Value => {
+    if (t.charCodeAt(0) === 34) return string(t);
+    if (INT.test(t)) {
+      if (tokens[i] !== "..") return Number(t);
+      i++;
+      const hi = next();
+      if (!INT.test(hi)) fail();
+      return { kind: "interval", lo: Number(t), hi: Number(hi) };
+    }
+    if (NAME.test(t)) return model(t);
+    return fail();
+  };
   const value = (): Value => {
     const t = next();
     switch (t) {
@@ -145,17 +160,9 @@ export function parseValue(text: string): Value {
         if (tokens[i - 1] !== ")") fail();
         return { kind: "function", printedAs: "pairs", keys, values };
       }
+      default:
+        return atom(t);
     }
-    if (t.charCodeAt(0) === 34) return string(t);
-    if (INT.test(t)) {
-      if (tokens[i] !== "..") return Number(t);
-      i++;
-      const hi = next();
-      if (!INT.test(hi)) fail();
-      return { kind: "interval", lo: Number(t), hi: Number(hi) };
-    }
-    if (NAME.test(t)) return model(t);
-    return fail();
   };
   const out = value();
   if (i < tokens.length) {

@@ -36,7 +36,7 @@ for (const name of names.length ? names : fs.readdirSync(corpus)) {
     for (const f of fs.readdirSync(tlc)) fs.copyFileSync(path.join(tlc, f), path.join(dir, f));
     for (const f of ["chart.mmd", "report.md"])
       fs.copyFileSync(path.join(out, f), path.join(dir, f));
-    console.log(`updated ${name}`);
+    process.stdout.write(`updated ${name}\n`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

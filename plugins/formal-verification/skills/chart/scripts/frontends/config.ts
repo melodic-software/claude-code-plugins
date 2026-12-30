@@ -176,7 +176,7 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
       t = next();
       if (t.image === "}") return;
       value(t);
-      while ((t = next()).image === ",") value(next());
+      for (t = next(); t.image === ","; t = next()) value(next());
       if (t.image !== "}") throw refuse(t.line, "It was expecting }, but did not find it.");
     } else if (SECTIONS.has(t.image))
       defer(cannot(t.line, `TLC would read the keyword ${t.image} as a value.`));
@@ -198,7 +198,7 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
   };
   const constant = (t: Token, loc: number) => {
     name(t, "a constant name");
-    for (t = next(); t.image === "!"; t = next()) name((t = next()), "a constant name");
+    for (t = next(); t.image === "!"; t = next()) name(next(), "a constant name");
     if (t.image === "<-") {
       t = next();
       if (t.image === "[") {
@@ -210,7 +210,7 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
     }
     if (t.image === "(") {
       value(next());
-      while ((t = next()).image === ",") value(next());
+      for (t = next(); t.image === ","; t = next()) value(next());
       if (t.image !== ")")
         throw refuse(
           loc,

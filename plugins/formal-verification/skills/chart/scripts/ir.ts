@@ -300,15 +300,9 @@ const joined = (items: Value[], sep: string) => {
   return s;
 };
 
-export const show = (v: Value): string => {
-  switch (typeof v) {
-    case "boolean":
-      return v ? "TRUE" : "FALSE";
-    case "number":
-      return String(v);
-    case "string":
-      return quote(v);
-  }
+type Compound = Extract<Value, object>;
+
+const showCompound = (v: Compound): string => {
   switch (v.kind) {
     case "model":
       return v.name;
@@ -326,6 +320,19 @@ export const show = (v: Value): string => {
           : `${i ? " @@ " : ""}${show(v.keys[i])} :> ${show(v.values[i])}`;
       return s + (record ? "]" : ")");
     }
+  }
+};
+
+export const show = (v: Value): string => {
+  switch (typeof v) {
+    case "boolean":
+      return v ? "TRUE" : "FALSE";
+    case "number":
+      return String(v);
+    case "string":
+      return quote(v);
+    default:
+      return showCompound(v);
   }
 };
 
@@ -456,7 +463,8 @@ const functionKey = ({ keys, values }: { keys: Value[]; values: Value[] }) => {
     keyTexts.push(key(keys[i]));
     if (typeof keys[i] === "number") ints++;
   }
-  const rank = (i: number) => (typeof keys[i] === "number" ? (keys[i] as number) : Infinity);
+  const rank = (i: number) =>
+    typeof keys[i] === "number" ? (keys[i] as number) : Number.POSITIVE_INFINITY;
   order.sort((a, b) => rank(a) - rank(b) || byText(keyTexts[a], keyTexts[b]) || a - b);
   let tuple = ints === keys.length;
   for (let i = 0; tuple && i < order.length; i++) tuple = keys[order[i]] === i + 1;
@@ -472,15 +480,7 @@ const functionKey = ({ keys, values }: { keys: Value[]; values: Value[] }) => {
 
 const keys = new WeakMap<object, string>();
 
-export const key = (v: Value): string => {
-  switch (typeof v) {
-    case "boolean":
-      return v ? "TRUE" : "FALSE";
-    case "number":
-      return String(v);
-    case "string":
-      return JSON.stringify(v);
-  }
+const compoundKey = (v: Compound): string => {
   if (v.kind === "model") return v.name;
   let k = keys.get(v);
   if (k === undefined) {
@@ -495,6 +495,19 @@ export const key = (v: Value): string => {
   return k;
 };
 
+export const key = (v: Value): string => {
+  switch (typeof v) {
+    case "boolean":
+      return v ? "TRUE" : "FALSE";
+    case "number":
+      return String(v);
+    case "string":
+      return JSON.stringify(v);
+    default:
+      return compoundKey(v);
+  }
+};
+
 export const stateKey = (values: Value[]) => {
   let k = "";
   for (let i = 0; i < values.length; i++) k += (i ? "," : "") + key(values[i]);
@@ -507,7 +520,8 @@ export const memo = <K, V>(make: (k: K) => V, limit = 1 << 16) => {
     let v = cache.get(k);
     if (v === undefined) {
       if (cache.size >= limit) cache.clear();
-      cache.set(k, (v = make(k)));
+      v = make(k);
+      cache.set(k, v);
     }
     return v;
   };

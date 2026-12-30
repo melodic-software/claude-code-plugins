@@ -39,7 +39,10 @@ const wide = new Map<number, number>();
 const kindAt = (n: number) => {
   if (n < 128) return ASCII[n];
   let kind = wide.get(n);
-  if (kind === undefined) wide.set(n, (kind = kindOf(n)));
+  if (kind === undefined) {
+    kind = kindOf(n);
+    wide.set(n, kind);
+  }
   return kind;
 };
 const encode = (s: string, ref: (n: number) => string) => {
@@ -173,13 +176,19 @@ export function mermaidLines(chart: Chart) {
       const named = top ? topIds : nestedIds;
       const k = top ? path[0] : tupleKey(path);
       let s = named.get(k);
-      if (s === undefined) named.set(k, (s = `s${next++}`));
+      if (s === undefined) {
+        s = `s${next++}`;
+        named.set(k, s);
+      }
       return s;
     };
     const known = new Map<string[], string>();
     const idOf = (path: string[]) => {
       let s = known.get(path);
-      if (s === undefined) known.set(path, (s = id(path)));
+      if (s === undefined) {
+        s = id(path);
+        known.set(path, s);
+      }
       return s;
     };
     const drawn = drawnEdges(r);

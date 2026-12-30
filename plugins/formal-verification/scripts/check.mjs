@@ -160,25 +160,29 @@ const repoRelative = (p) =>
   !/^[A-Za-z]:/.test(p) &&
   !p.split(/[\\/]/).includes("..");
 
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 const syncProblems = (data) => {
   const problems = [];
   if (!isMapping(data)) return ["sync.yaml: expected a mapping with a checks: list"];
   if (!Array.isArray(data.checks) || data.checks.length === 0)
     return ["sync.yaml: checks: must be a list of at least one check"];
   if (data.outside_model !== undefined) {
-    if (!Array.isArray(data.outside_model))
-      problems.push("sync.yaml: outside_model: must be a list of paths");
-    else
+    if (Array.isArray(data.outside_model)) {
       for (const p of data.outside_model)
         if (!repoRelative(p))
           problems.push(
             `sync.yaml: outside_model: ${q(p)} must be a repository-relative path with no .. segment`,
           );
+    } else problems.push("sync.yaml: outside_model: must be a list of paths");
   }
   const ids = new Set();
-  data.checks.forEach((entry, i) => {
+  for (const [i, entry] of data.checks.entries()) {
     const at = `sync.yaml: checks[${i}]`;
-    if (!isMapping(entry)) return problems.push(`${at}: expected a mapping`);
+    if (!isMapping(entry)) {
+      problems.push(`${at}: expected a mapping`);
+      continue;
+    }
     const given = (key) => entry[key] !== undefined && entry[key] !== null;
     for (const key of CHECK_KEYS) if (!given(key)) problems.push(`${at}: ${key}: missing`);
     if (given("id") && !text(entry.id)) problems.push(`${at}: id: must be a non-empty string`);
@@ -199,17 +203,16 @@ const syncProblems = (data) => {
       problems.push(`${at}: on_stale: must be warn or fail`);
     const sb = entry.seeded_break;
     if (given("seeded_break")) {
-      if (!isMapping(sb)) problems.push(`${at}: seeded_break: expected a mapping`);
-      else {
+      if (isMapping(sb)) {
         if (!text(sb.change))
           problems.push(`${at}: seeded_break.change: must be a non-empty string`);
         if (typeof sb.caught !== "boolean")
           problems.push(`${at}: seeded_break.caught: must be true or false`);
         if (!(typeof sb.commit === "string" && SHA.test(sb.commit)))
           problems.push(`${at}: seeded_break.commit: must be a full commit id`);
-      }
+      } else problems.push(`${at}: seeded_break: expected a mapping`);
     }
-  });
+  }
   return problems;
 };
 
@@ -232,11 +235,10 @@ const checkSkill = (projectDir, dir, ctx, report) => {
   if (body === null) fail("SKILL.md: missing");
   else if (body !== undefined) {
     const fm = frontmatter(body);
-    if (!fm) fail("frontmatter: missing; SKILL.md must open with a --- block");
-    else {
+    if (fm) {
       if (fm.name !== name) fail(`frontmatter: name must be ${q(name)}, the folder's name`);
       if (!text(fm.description)) fail("frontmatter: description: missing");
-    }
+    } else fail("frontmatter: missing; SKILL.md must open with a --- block");
     if (!name.startsWith("formal-"))
       fail("folder: a formal-area skill's folder is named formal-<area>");
   }
@@ -389,7 +391,7 @@ export const check = (
       ctx.headFiles = lines(
         git(projectDir, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).out,
       );
-    for (const d of [...dirs].sort()) checkSkill(projectDir, d, ctx, report);
+    for (const d of [...dirs].sort(byText)) checkSkill(projectDir, d, ctx, report);
   }
   for (const layer of settings.layers)
     for (const error of layer.errors ?? []) out.push(`WARN settings: ${q(error)}`);
