@@ -62,7 +62,7 @@ test("each job sets up Node before a script that prepares the shared plugin file
   assert.deepEqual(
     jobsWithoutNode(ROOT),
     [],
-    "set up the Node of .node-version before the step: a runner image can have an older one",
+    "set up Node before the step: a runner image can have an older one",
   );
 });
 

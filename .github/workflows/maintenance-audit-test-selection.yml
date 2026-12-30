@@ -52,7 +52,7 @@ jobs:
         if: ${{ matrix.subshard == 0 || (inputs.shard == '' && inputs.suites == '') }}
         uses: actions/setup-node@v7
         with:
-          node-version-file: .node-version
+          node-version-file: package.json
           cache: npm
           cache-dependency-path: package-lock.json
       - parallel:
@@ -193,7 +193,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version-file: .node-version
+          node-version-file: package.json
       - name: Replay the selection for each failing suite
         env:
           GH_TOKEN: ${{ github.token }}
