@@ -132,12 +132,27 @@ function validateSetupSkill(ctx, filePath, trackedConfigOwners, fail) {
   }
 }
 
+const PACKAGE_NAME = /@[\w-]+\/[\w-]+(?:\.[\w-]+)*/g;
+
+function readWithoutShippedPackages(ctx) {
+  const shipped = new Set(
+    ctx.pluginFiles
+      .filter(
+        (filePath) => /[\\/]package\.json$/.test(filePath) && !/[\\/]evals[\\/]/.test(filePath),
+      )
+      .map((filePath) => JSON.parse(ctx.read(filePath)).name),
+  );
+  return (filePath) =>
+    ctx.read(filePath).replace(PACKAGE_NAME, (name) => (shipped.has(name) ? "" : name));
+}
+
 function checkSetupAndOrgTokens(ctx, fail) {
+  const readContent = readWithoutShippedPackages(ctx);
   const setupContractFiles = ctx.pluginFiles.filter(
     (filePath) => /[\\/]skills[\\/]setup[\\/]/.test(filePath) && /\.(?:md|json)$/.test(filePath),
   );
   for (const filePath of setupContractFiles) {
-    const content = ctx.read(filePath);
+    const content = readContent(filePath);
     if (/pluginConfigs\s*\[\s*["'][^"']+@/i.test(content)) {
       fail(filePath, "must not write marketplace-qualified pluginConfigs keys");
     }
@@ -155,7 +170,7 @@ function checkSetupAndOrgTokens(ctx, fail) {
     ...ctx.libReferenceFiles,
   ];
   for (const filePath of orgAgnosticMarkdownFiles) {
-    const content = ctx.read(filePath);
+    const content = readContent(filePath);
     if (ctx.orgTokens.fleetId?.test(content)) {
       fail(
         filePath,
