@@ -539,6 +539,6 @@ per-hook fan-out reduction. The leak does not relax the budget (Rule 2).
 
 ## Named readers
 
-- `.performance/ratchets.json`, `scripts/check-git-hook-time-budget.sh`, `scripts/run-plugin-tests-serial.txt`
+- `.performance/ratchets.json`, `scripts/run-plugin-tests-serial.txt`
 - `plugins/guardrails/hooks/onfailure-rows.test.sh`, `plugins/harness-ops/skills/observability/scripts/hook-latency.{sh,test.sh}`, `plugins/plugin-quality/skills/audit/scripts/collect-standards.sh`
 - Hook-shipping plugin READMEs (`actionlint`, `bash-format`, `context-usage`, `discovery`, `disk-hygiene`, `eol-normalizer`, `go-format`, `guardrails`, `javascript-format`, `markdown-format`, `multi-agent`, `plugin-diagnostics`, `powershell-format`, `python-format`, `session-flow`, `source-control`, `toolchain`)

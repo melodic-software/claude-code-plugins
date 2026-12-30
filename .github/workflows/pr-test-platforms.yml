@@ -12,7 +12,7 @@ on:
       - '.github/actions/run-platform-lane/**'
       - '.github/actions/pr-require-checks/check-hook-budget-windows/**'
       - '.github/scripts/pr-require-checks/fetch-diff-base.sh'
-      - '.github/scripts/pr-require-checks/run-hook-time-budget.sh'
+      - '.github/scripts/pr-require-checks/resolve-hook-times-scope.sh'
       - '.github/requirements-ci.txt'
       - '.python-version'
       - 'lefthook.yml'
@@ -81,7 +81,7 @@ jobs:
         continue-on-error: true
         env:
           DIFF_BASE: ${{ steps.base.outputs.ref }}
-        run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only
+        run: bash .github/scripts/pr-require-checks/resolve-hook-times-scope.sh
       - name: Plan the platform lanes the change selects
         id: plan
         uses: $/.github/actions/run-platform-lane

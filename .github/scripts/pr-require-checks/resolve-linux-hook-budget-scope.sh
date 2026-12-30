@@ -11,7 +11,7 @@ budget_out="$(mktemp)"
 jobs_out="$(mktemp)"
 trap 'rm -f "$budget_out" "$jobs_out"' EXIT
 
-GITHUB_OUTPUT="$budget_out" bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only
+GITHUB_OUTPUT="$budget_out" bash .github/scripts/pr-require-checks/resolve-hook-times-scope.sh
 scripts/check-excluded-hook-jobs.sh --scope-only HEAD "$base" >"$jobs_out" || echo "plugin_hooks=true" >"$jobs_out"
 
 applies="$(awk -F= '$1 == "applies" { v = $2 } END { print v == "" ? "true" : v }' "$budget_out")"

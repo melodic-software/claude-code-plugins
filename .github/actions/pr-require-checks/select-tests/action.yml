@@ -159,10 +159,8 @@ runs:
     id: hook_budget_scope
     if: steps.detect.outputs.docs_only != 'true'
     continue-on-error: true
-    env:
-      DIFF_BASE: ${{ steps.base.outputs.ref }}
     shell: bash
-    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only --schedule-only
+    run: echo "applies=${{ github.event_name != 'merge_group' && github.event_name != 'pull_request' }}" >>"$GITHUB_OUTPUT"
   - name: Match the changed files against the filter groups
     id: match
     continue-on-error: true

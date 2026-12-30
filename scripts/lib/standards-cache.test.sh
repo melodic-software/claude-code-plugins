@@ -106,18 +106,8 @@ pre-commit:
   jobs:
     - run: echo git_url
 YAML
-same "other_remotes prints each remote that is not standards, once" \
-  "$(standards_cache::other_remotes "$TMP/other-remotes.yml")" https://example.invalid/hooks
 same "remote_configs reads configs listed before git_url" \
   "$(standards_cache::remote_configs "$TMP/other-remotes.yml")" components/lefthook/first.yaml
-same "unread_remotes prints each standards remote whose configs it cannot read" \
-  "$(standards_cache::unread_remotes "$TMP/other-remotes.yml")" \
-  $'https://github.com/melodic-software/standards\na remote with no readable git_url'
-printf '%s\n' 'remotes: [{git_url: https://github.com/melodic-software/standards}]' 'pre-commit:' >"$TMP/flow.yml"
-same "unread_remotes reports a remotes section written on one line" \
-  "$(standards_cache::unread_remotes "$TMP/flow.yml")" "a remote with no readable git_url"
-same "unread_remotes prints nothing for a file it reads in full" \
-  "$(standards_cache::unread_remotes "$TMP/lefthook.yml")" ""
 
 slices="$TMP/slices"
 mkdir -p "$slices/nested"

@@ -515,10 +515,9 @@ Caveats:
 ## Duration budgets
 
 Each row is measured on the host named in its row. Other hosts re-measure. When a change touches
-a git-hook config or a script a hook entry calls, CI times every shipped `pre-commit` and
-`pre-push` entry on a fixed fixture and fails a hook over its budget, or a plugin entry this
-repository does not load that is over it alone
-(`scripts/check-git-hook-time-budget.sh`); Claude Code hooks keep
+a git-hook config or a script a hook entry calls, CI times a whole commit and a whole push before
+and after the change, and fails when the change makes one slower
+([command timing](https://github.com/melodic-software/standards/blob/main/components/command-timing/README.md)). It only reports a hook over its budget; Claude Code hooks keep
 count budgets ([hook-budget](hook-budget.md)). Placement shipped by this marketplace
 comes from these rows. When a hook is over its budget or within 10% of it, measure it on the
 gate's fixture and follow the order in [the rubric](#the-rubric), rule 3.

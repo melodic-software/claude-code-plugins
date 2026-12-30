@@ -44,10 +44,8 @@
 # unlisted shell suites 20 s or more over the mean they counted, 2026-11-28
 # from the TIME lines of whole-tree main runs 46188045729, 46190709434 and
 # 46194314561, and the parts split out of
-# check-git-hook-time-budget, landed-work, secret-pattern-detection and
-# worktree-reap 2026-12-23, shared out from their old rows and local runs, and
-# check-git-hook-time-budget-entries and its two standards parts 2026-12-23 from
-# run 51445079143, and the shell rows that had drifted 20 s or more, plus the
+# landed-work, secret-pattern-detection and
+# worktree-reap 2026-12-23, shared out from their old rows and local runs, and the shell rows that had drifted 20 s or more, plus the
 # unlisted shell suites 20 s or more over the mean they counted, 2026-12-28 from
 # the TIME lines of whole-tree run 52196971039, and test_demo_video.py 2026-12-28 from
 # run 52207456332, its first over several workers. A shell suite
@@ -798,14 +796,6 @@ scripts/check-exec-form-windows-probe.test.sh 10
 scripts/check-fixture-git-isolation.test.sh 2
 scripts/check-fleet-audit-doc-grammar.test.sh 1
 scripts/check-fleet-finding-test-coverage.test.sh 1
-scripts/check-git-hook-time-budget.test.sh 4
-scripts/check-git-hook-time-budget-entries.test.sh 6
-scripts/check-git-hook-time-budget-excluded.test.sh 40
-scripts/check-git-hook-time-budget-over-budget.test.sh 48
-scripts/check-git-hook-time-budget-sizing.test.sh 27
-scripts/check-git-hook-time-budget-standards-dir.test.sh 5
-scripts/check-git-hook-time-budget-standards.test.sh 11
-scripts/check-git-hook-time-budget-tree-growth.test.sh 8
 scripts/check-guardrails-ps-differential.test.sh 28
 scripts/check-hook-exec-form.test.sh 9
 scripts/check-hook-slow-shapes.test.sh 5

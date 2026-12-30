@@ -53,14 +53,6 @@ standards_cache::remote_configs() {
   standards_cache::remotes "$1" | awk -F $'\037' -v std="$_standards_cache_repo" 'index($1, std) && $2 != "" { print $2 }'
 }
 
-standards_cache::other_remotes() {
-  standards_cache::remotes "$1" | awk -F $'\037' -v std="$_standards_cache_repo" '$1 != "" && !index($1, std) && !seen[$1]++ { print $1 }'
-}
-
-standards_cache::unread_remotes() {
-  standards_cache::remotes "$1" | awk -F $'\037' -v std="$_standards_cache_repo" '$2 == "" && ($1 == "" || index($1, std)) { print ($1 == "" ? "a remote with no readable git_url" : $1) }'
-}
-
 standards_cache::exclude_tags() {
   awk '
     function emit(v, a, n, i) {

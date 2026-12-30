@@ -370,9 +370,9 @@ JSON
   : >"$summary"
   local rc=0
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS='' \
-    aggregate_results $'docs-naming=failure\ngit-hook-time-budget=skipped\n' 2>/dev/null) || rc=$?
-  if [[ "$rc" -ne 1 || "$out" != *'title=docs-naming failed'* || "$out" == *'git-hook-time-budget'* ]] ||
-    grep -q 'git-hook-time-budget' "$summary"; then
+    aggregate_results $'docs-naming=failure\ngit-hook-times=skipped\n' 2>/dev/null) || rc=$?
+  if [[ "$rc" -ne 1 || "$out" != *'title=docs-naming failed'* || "$out" == *'git-hook-times'* ]] ||
+    grep -q 'git-hook-times' "$summary"; then
     fail "a skipped check alongside a real failure must not emit a secondary error, got rc=$rc out=$out"
   fi
 
@@ -384,7 +384,7 @@ JSON
   : >"$summary"
   rc=0
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS=failure \
-    aggregate_results $'plugins-hygiene=success\ngit-hook-time-budget=skipped\n' 2>/dev/null) || rc=$?
+    aggregate_results $'plugins-hygiene=success\ngit-hook-times=skipped\n' 2>/dev/null) || rc=$?
   if [[ "$rc" -ne 0 || -n "$out" || -s "$summary" ]]; then
     fail "a skipped check after an earlier job failure must not emit a misleading error, got rc=$rc out=$out"
   fi
@@ -392,7 +392,7 @@ JSON
   : >"$summary"
   rc=0
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS=cancelled \
-    aggregate_results $'plugins-hygiene=skipped\ngit-hook-time-budget=skipped\n' 2>/dev/null) || rc=$?
+    aggregate_results $'plugins-hygiene=skipped\ngit-hook-times=skipped\n' 2>/dev/null) || rc=$?
   if [[ "$rc" -ne 0 || -n "$out" || -s "$summary" ]]; then
     fail "skipped checks on a cancelled job must not emit secondary errors, got rc=$rc out=$out"
   fi
@@ -400,16 +400,16 @@ JSON
   : >"$summary"
   rc=0
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS='' \
-    aggregate_results $'plugins-hygiene=skipped\ngit-hook-time-budget=skipped\n') || rc=$?
-  if [[ "$rc" -ne 1 || "$out" != *'title=plugins-hygiene failed'* || "$out" != *'title=git-hook-time-budget failed'* ]]; then
+    aggregate_results $'plugins-hygiene=skipped\ngit-hook-times=skipped\n') || rc=$?
+  if [[ "$rc" -ne 1 || "$out" != *'title=plugins-hygiene failed'* || "$out" != *'title=git-hook-times failed'* ]]; then
     fail "all checks unexpectedly skipped must fail closed, got rc=$rc out=$out"
   fi
 
   : >"$summary"
   rc=0
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS=success \
-    aggregate_results $'plugins-hygiene=success\ngit-hook-time-budget=skipped\n') || rc=$?
-  if [[ "$rc" -ne 1 || "$out" != *'title=git-hook-time-budget failed'* ]]; then
+    aggregate_results $'plugins-hygiene=success\ngit-hook-times=skipped\n') || rc=$?
+  if [[ "$rc" -ne 1 || "$out" != *'title=git-hook-times failed'* ]]; then
     fail "a check unexpectedly skipped on a green job must fail closed, got rc=$rc out=$out"
   fi
 

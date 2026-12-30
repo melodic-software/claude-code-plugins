@@ -65,7 +65,7 @@ left_to_ci="$(standards_cache::exclude_tags "$CONFIG" | grep -vx $'pre-commit\ts
 if [[ -z "$left_to_ci" ]]; then
   ok "lefthook.yml leaves no job but the comment lint to CI"
 else
-  fail "lefthook.yml: exclude_tags also leaves these to CI: $left_to_ci Fix: take them out of exclude_tags; if a hook is then over its budget, make its slowest entry faster (scripts/check-git-hook-time-budget.sh names it). Not a fix: allowing another name in this test, unless the owner moved that check to CI."
+  fail "lefthook.yml: exclude_tags also leaves these to CI: $left_to_ci Fix: take them out of exclude_tags; if a hook is then over its budget, make its slowest entry faster. Not a fix: allowing another name in this test, unless the owner moved that check to CI."
 fi
 
 if ! grep -q 'claude-code-plugins' "$CONFIG"; then

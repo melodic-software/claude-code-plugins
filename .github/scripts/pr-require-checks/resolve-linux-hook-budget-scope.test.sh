@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/repo/.github/scripts/pr-require-checks" "$TMP/repo/scripts/lib"
 cp "$ROOT/scripts/lib/standards-cache.sh" "$ROOT"/scripts/lib/standards-cache-*.awk "$TMP/repo/scripts/lib/" || exit 2
-cat >"$TMP/repo/.github/scripts/pr-require-checks/run-hook-time-budget.sh" <<'EOF'
+cat >"$TMP/repo/.github/scripts/pr-require-checks/resolve-hook-times-scope.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'applies=%s\n' "${STUB_APPLIES:-false}" >>"$GITHUB_OUTPUT"
 EOF
@@ -21,7 +21,7 @@ cat >"$TMP/repo/scripts/check-excluded-hook-jobs.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'plugin_hooks=%s\n' "${STUB_PLUGIN_HOOKS:-false}"
 EOF
-chmod +x "$TMP/repo/.github/scripts/pr-require-checks/run-hook-time-budget.sh" "$TMP/repo/scripts/check-excluded-hook-jobs.sh"
+chmod +x "$TMP/repo/.github/scripts/pr-require-checks/resolve-hook-times-scope.sh" "$TMP/repo/scripts/check-excluded-hook-jobs.sh"
 
 run_case() {
   : >"$TMP/out"
