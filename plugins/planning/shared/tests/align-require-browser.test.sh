@@ -34,10 +34,12 @@ skip_line() {
 }
 node=$(command -v node)
 skips=("$(skip_line no-playwright)" "$(skip_line no-browser)")
-[[ ${skips[0]} == "SKIP: align.js needs playwright-core"* ]]
-check "without playwright-core, the harness prints a SKIP line" 0 $?
-[[ ${skips[1]} == "SKIP: no Chromium to launch (stub)" ]]
-check "without a browser, the harness prints a SKIP line" 0 $?
+rc=0
+[[ ${skips[0]} == "SKIP: align.js needs playwright-core"* ]] || rc=1
+check "without playwright-core, the harness prints a SKIP line" 0 "$rc"
+rc=0
+[[ ${skips[1]} == "SKIP: no Chromium to launch (stub)" ]] || rc=1
+check "without a browser, the harness prints a SKIP line" 0 "$rc"
 
 for line in "${skips[@]}"; do
   echo "console.log(\"$line\");" >"$tmp/align.js"

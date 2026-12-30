@@ -213,7 +213,7 @@ const dock = document.getElementById("answer").getBoundingClientRect();
       const check = when => {
         const s = document.getElementById("decideRow").getBoundingClientRect();
         document.querySelectorAll("#choices .choice").forEach((el, i) => {
-          let r = el.getBoundingClientRect();
+          const r = el.getBoundingClientRect();
           let top = r.top;
           let bot = r.bottom;
           for (const p of [c, a]) { const b = p.getBoundingClientRect(); top = Math.max(top, b.top); bot = Math.min(bot, b.bottom); }

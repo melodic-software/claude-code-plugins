@@ -82,7 +82,7 @@ async page => {
     await pick("Q1");
     ok("AC22: Accept leaves every commitment row unchecked", (await page.$$eval("#dscroll [data-confirm]", els => els.filter(e => e.checked).length)) === 0);
     let s = await state();
-    let want = openAssumptions(s);
+    const want = openAssumptions(s);
     await counted(open(want));
     ok("AC22: header counter equals the unconfirmed commitments on answered questions", want >= 2 && (await counter()) === open(want), (await counter()) + " vs " + want);
     ok("displayName labels the user's lines", /Dana accepted/.test(await page.textContent("#thread")), (await page.textContent("#thread")).slice(0, 120));

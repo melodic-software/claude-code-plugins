@@ -140,7 +140,7 @@ async function main() {
     const bo = await rec.open(A.localUrl, { context: PHONE });
     await joinAs(bo, "Bo");
 
-    let h = await head(ann);
+    const h = await head(ann);
     ok(
       "the Discussion starts folded, reading No comments yet",
       h.open === "false" && h.body && h.count === "No comments yet" && !h.fresh,
@@ -183,7 +183,7 @@ async function main() {
     ok("  and stays folded", (await head(owner)).body);
     ok("Ann's own comments are not new to her", (await head(ann)).fresh === "");
     await openDisc(owner);
-    let rows = await shown(owner);
+    const rows = await shown(owner);
     ok(
       "opening shows both, each marked new",
       rows.length === 2 && rows.every((r) => r.isNew),
