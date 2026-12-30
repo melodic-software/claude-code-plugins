@@ -48,7 +48,7 @@ async function run(args, { reply, skipClose } = {}) {
   const logs = []
   const agent = async (prompt, opts = {}) => {
     calls.push({ prompt, opts })
-    await null
+    await Promise.resolve()
     return (reply || defaultReply)(prompt, opts, defaultReply)
   }
   const parallel = async thunks => Promise.all(thunks.map(t => t().catch(() => null)))
@@ -904,7 +904,10 @@ const POOLS = {
 const poolOf = label => (label.endsWith(':setup') ? 'setup' : label.includes(':digest:') ? 'digest' : label.endsWith(':pin') ? 'pin' : label.includes(':verifier-') ? 'verifier' : 'close')
 function lcg(seed) {
   let s = seed >>> 0
-  return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    return s / 2 ** 32
+  }
 }
 
 test('property: claimed exactly when every stage this run used passed, and no agent path reaches a prompt', async () => {

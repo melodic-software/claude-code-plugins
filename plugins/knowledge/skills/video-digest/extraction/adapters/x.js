@@ -160,7 +160,7 @@ export function parseXStatusUrl(url) {
  */
 export function canonicalXStatusUrl(parts) {
   const owner = parts.handle ?? "i/web";
-  const indexSuffix = parts.mediaIndex !== null ? `/video/${parts.mediaIndex}` : "";
+  const indexSuffix = parts.mediaIndex === null ? "" : `/video/${parts.mediaIndex}`;
   return `https://x.com/${owner}/status/${parts.statusId}${indexSuffix}`;
 }
 
@@ -740,7 +740,7 @@ export async function acquireXMedia(url, context) {
     acquireMetrics: {
       stagedAcquire: true,
       probeFirst: true,
-      ...(mediaPassMs !== null ? { mediaPassMs } : {}),
+      ...(mediaPassMs === null ? {} : { mediaPassMs }),
       captionCleanup,
     },
   });

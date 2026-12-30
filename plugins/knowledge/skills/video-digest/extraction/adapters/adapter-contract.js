@@ -154,7 +154,7 @@ export function createAcquisitionEnvelope({ entries, metadata, workDir, acquireM
     entries: Object.freeze(entries.map((entry) => Object.freeze({ ...entry }))),
     metadata,
     workDir,
-    ...(acquireMetrics !== undefined ? { acquireMetrics } : {}),
+    ...(acquireMetrics === undefined ? {} : { acquireMetrics }),
   };
   return Object.freeze(envelope);
 }
