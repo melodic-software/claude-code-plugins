@@ -1,19 +1,5 @@
 #!/usr/bin/env bash
 set -uo pipefail
-USER_SSH_COMMAND="$(git config --global --includes --get core.sshCommand 2>/dev/null || git config --system --includes --get core.sshCommand 2>/dev/null || printf ssh)"
-export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
-export GIT_CONFIG_COUNT=10 \
-  GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
-  GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
-  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2="$USER_SSH_COMMAND" \
-  GIT_CONFIG_KEY_3=protocol.allow GIT_CONFIG_VALUE_3=never \
-  GIT_CONFIG_KEY_4=protocol.file.allow GIT_CONFIG_VALUE_4=always \
-  GIT_CONFIG_KEY_5=protocol.https.allow GIT_CONFIG_VALUE_5=always \
-  GIT_CONFIG_KEY_6=protocol.ssh.allow GIT_CONFIG_VALUE_6=always \
-  GIT_CONFIG_KEY_7=protocol.ext.allow GIT_CONFIG_VALUE_7=never \
-  GIT_CONFIG_KEY_8=core.gitProxy GIT_CONFIG_VALUE_8="" \
-  GIT_CONFIG_KEY_9=remote.origin.uploadpack GIT_CONFIG_VALUE_9=git-upload-pack
-
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -55,6 +41,9 @@ lib_missing() {
   exit 2
 }
 
+# shellcheck source=lib/worktree-run.sh
+. "$SCRIPT_DIR/lib/worktree-run.sh" 2>/dev/null || lib_missing worktree-run.sh
+worktree_harden_git core.packedGitLimit=128m core.packedGitWindowSize=32m
 # shellcheck source=lib/run-capped.sh
 . "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || lib_missing run-capped.sh
 # shellcheck source=lib/worktree-plugin.sh
@@ -214,10 +203,7 @@ max_archive_mib="$(resolve_option worktree_recovery_max_archive_mib 1024)"
 min_free_percent="$(resolve_option worktree_recovery_min_free_percent 10)"
 
 on_windows=false
-case "$(uname -s 2>/dev/null || true)" in
-  MINGW* | MSYS* | CYGWIN*) on_windows=true ;;
-  *) ;;
-esac
+! worktree_on_windows || on_windows=true
 
 proc_root="${WORKTREE_REAP_PROC_ROOT:-/proc}"
 now="${WORKTREE_REAP_NOW:-$(date +%s)}"
@@ -228,40 +214,25 @@ now="${WORKTREE_REAP_NOW:-$(date +%s)}"
 fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
 validate_timeout_seconds "$fetch_timeout" WORKTREE_REAP_FETCH_TIMEOUT "$PROG" || exit 2
 
-if ! $on_windows && realpath -e / >/dev/null 2>&1; then
-  canon_dir() { realpath -e -- "$1" 2>/dev/null; }
-else
-  canon_dir() { [[ -d "$1" ]] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
-fi
-if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
-  find_printf=true
-else
-  find_printf=false
-fi
+find_printf=true
+worktree_has_find_printf || find_printf=false
 
 win_processes=""
 read_win_processes() {
   $on_windows || return 0
-  win_processes="$(holders_win_listing with_timeout 120)" && [[ -n "$win_processes" ]]
+  win_processes="$(holders_win_required "$PROG")"
 }
-if ! read_win_processes; then
-  printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
-    "$PROG" "$(uname -s)" >&2
-  exit 3
-fi
+read_win_processes || exit 3
 
 state_dir="$(dirname -- "$log")"
 runs_dir="$state_dir/cleanup"
 
 if $use_lock; then
-  if command -v flock >/dev/null 2>&1; then
-    lock_fd9() { flock -n 9; }
-  elif command -v perl >/dev/null 2>&1; then
-    lock_fd9() { perl -MFcntl=:flock -e 'open(my $fh, ">&=", 9) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1'; }
-  else
+  if ! command -v flock >/dev/null 2>&1 && ! command -v perl >/dev/null 2>&1; then
     printf '%s: host lock needs flock or perl\n' "$PROG" >&2
     exit 2
   fi
+  lock_fd9() { worktree_lock_fd 9; }
   if $use_log; then
     reap_log_open "$state_dir" "$log" "$default_log" "$dry_run" "$PROG"
   else
@@ -328,18 +299,7 @@ elif ! $explicit_scope; then
 fi
 
 roots=()
-declare -A seen_roots=()
-for r in "${raw_roots[@]}"; do
-  resolved=""
-  if resolved="$(canon_dir "$r")" && [[ -d "$resolved" ]]; then
-    if [[ -z "${seen_roots[$resolved]+x}" ]]; then
-      seen_roots["$resolved"]=1
-      roots+=("$resolved")
-    fi
-  else
-    printf '%s: worktree root %s does not resolve; skipping\n' "$PROG" "$r"
-  fi
-done
+worktree_canon_roots roots "${raw_roots[@]}"
 
 if ! $explicit_scope; then
   agy_wt_dir="${WORKTREE_IN_USE_ANTIGRAVITY_DIR:-${ANTIGRAVITY_HOME:-$HOME/.gemini/antigravity}}/worktrees"
@@ -353,16 +313,7 @@ if [[ -n "${WORKTREE_CLEANUP_EXTRA_SCAN_ROOTS:-}" ]]; then
 fi
 
 extra_scan_roots_canon=()
-declare -A seen_extra_roots=()
-for er in "${extra_scan_roots[@]}"; do
-  resolved=""
-  if resolved="$(canon_dir "$er")" && [[ -d "$resolved" ]]; then
-    if [[ -z "${seen_extra_roots[$resolved]+x}" ]]; then
-      seen_extra_roots["$resolved"]=1
-      extra_scan_roots_canon+=("$resolved")
-    fi
-  fi
-done
+worktree_canon_roots extra_scan_roots_canon "${extra_scan_roots[@]}" >/dev/null
 
 declare -A repos=() explicit_repos=() nested_work_parent=()
 add_repo_path() {
@@ -404,15 +355,6 @@ for r in "${initial_repos[@]}"; do
     fi
   done < <(discover_registrations_under "$r/.work")
 done
-
-path_under_any() {
-  local p="$1" r
-  shift
-  for r; do
-    [[ "$p" == "$r"/* ]] && return 0
-  done
-  return 1
-}
 
 path_under_any_root() { path_under_any "$1" "${roots[@]}"; }
 
@@ -596,7 +538,7 @@ for repo in "${repo_list[@]}"; do
   if ((${#repo_wt_paths[@]} > 0)); then
     iu_match_out=""
     iu_match_rc=0
-    iu_match_out="$(printf '%s\0' "${repo_wt_paths[@]}" | in_use_match_batch "$in_use_report" 2>/dev/null)" || iu_match_rc=$?
+    iu_match_out="$(in_use_match_paths "$in_use_report" "${repo_wt_paths[@]}")" || iu_match_rc=$?
     if ((iu_match_rc != 0)); then
       in_use_batch_ok=false
     else
