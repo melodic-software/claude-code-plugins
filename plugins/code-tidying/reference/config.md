@@ -29,7 +29,7 @@ it, or it changes what the `necessary` posture keeps. A key that only tunes how
 | `comment_posture` | `comment-policy.yaml` | `comment-policy.local.yaml` | comment lint, `/code-tidying:remove-comments`, `/code-tidying:tidy` |
 | `comment_keep_list` | `comment-policy.yaml` | `comment-policy.local.yaml` | `/code-tidying:remove-comments` |
 | `class_c_max_lines` | `comment-policy.yaml` | `comment-policy.local.yaml` | comment lint, `/code-tidying:remove-comments` |
-| `doc_scope`, `doc_max_lines` | `comment-policy.yaml` | none: team file only | comment lint, `/code-tidying:remove-comments` |
+| `doc_scope` | `comment-policy.yaml` | none: team file only | comment lint, `/code-tidying:remove-comments` |
 | `comment_lint`, `comment_lint_allow`, `comment_lint_exclude`, `comment_lint_keep_opening` | `comment-policy.yaml` | none: team file only | comment lint |
 | `comment_edit_scope`, `encode_constraints_unattended`, `apply_local_renames` | `code-tidying.yaml` | `code-tidying.local.yaml` | `/code-tidying:remove-comments` |
 | `tidy_max_open`, `verification`, `verification_skills` | `code-tidying.yaml` | none | the readers in the table above |
@@ -63,8 +63,8 @@ resolves from its own files. Against the baseline:
   `scripts/comment-settings.sh` holds the names there, for example `lint` for `comment_lint`.
 - The team file may tighten `comment_lint` (`off` < `report` < `block`), `comment_posture`
   (`explanatory` < `necessary` < `none`; a deprecated value ranks as the posture it reads as),
-  `doc_scope` (`all` < `public` < `none`) and `doc_max_lines` (a lower number), never
-  loosen them: a looser team value is named on stderr and the org value stands.
+  and `doc_scope` (`all` < `public` < `none`), never loosen them:
+  a looser team value is named on stderr and the org value stands.
 - For `comment_keep_list` and `class_c_max_lines` the team value wins.
 - The personal override keeps its rules above: it may set `comment_posture`, `comment_keep_list`
   and `class_c_max_lines`, and never a team-only key.
@@ -75,7 +75,7 @@ so an invalid value there is dropped and never falls through to the code-tidying
 `comment_lint` in the org or team layer is not dropped: no setting is read, and the reader exits 4
 and names the fix. A personal value beats the team value whichever file supplies each. Every run names on stderr each
 code-tidying file that still sets a policy key, with the keys to move, and names a team-only key
-(`comment_lint`, `doc_scope`, `doc_max_lines` or a lint list) in `code-tidying.local.yaml` as one to delete,
+(`comment_lint`, `doc_scope` or a lint list) in `code-tidying.local.yaml` as one to delete,
 since no personal file supplies it; retirement records
 `code-tidying-r001` and `code-tidying-r002` report the same keys in `/code-tidying:setup check`, and
 `apply` moves them.

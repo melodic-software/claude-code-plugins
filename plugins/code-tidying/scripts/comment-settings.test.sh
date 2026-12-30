@@ -24,12 +24,12 @@ repo="$TMP/repo"
 git init -q "$repo"
 mkdir -p "$repo/team"
 printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in %s.\n<!-- END GENERATED: convention-home -->\n' "\`team\`" >"$repo/AGENTS.md"
-printf 'comment_posture: none\ncomment_lint: report\ndoc_scope: public\ndoc_max_lines: 5\n' >"$repo/team/comment-policy.yaml"
+printf 'comment_posture: none\ncomment_lint: report\ndoc_scope: public\n' >"$repo/team/comment-policy.yaml"
 
-want=$'comment_posture\tnone\tteam/comment-policy.yaml\ncomment_lint\treport\tteam/comment-policy.yaml\ndoc_scope\tpublic\tteam/comment-policy.yaml\ndoc_max_lines\t5\tteam/comment-policy.yaml'
+want=$'comment_posture\tnone\tteam/comment-policy.yaml\ncomment_lint\treport\tteam/comment-policy.yaml\ndoc_scope\tpublic\tteam/comment-policy.yaml'
 for entry in "$HERE/comment-settings.sh" "$SKILLS/remove-comments/scripts/settings.sh" "$SKILLS/tidy/scripts/comment-settings.sh"; do
   check "${entry#"$HERE/"} reads the team file in the bound convention home" "$want" \
-    "$(bash "$entry" "$repo" 2>&1 | grep -E '^(comment_posture|comment_lint|doc_scope|doc_max_lines)[[:space:]]')"
+    "$(bash "$entry" "$repo" 2>&1 | grep -E '^(comment_posture|comment_lint|doc_scope)[[:space:]]')"
 done
 
 printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"block"}}}\n' >"$repo/automation.json"

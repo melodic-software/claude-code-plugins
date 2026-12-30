@@ -74,7 +74,7 @@ settings line checks the file layers; check a `userConfig` path with
 `default`, else the repository root joined with the value. Under `necessary`, read it before
 triage, and when it is not the shipped one, name its path in the report's first lines.
 
-`doc_scope` and `doc_max_lines` [limit doc comments](reference/safety.md#doc-comment-limits).
+`doc_scope` [limits doc comments](reference/safety.md#doc-comment-scope).
 
 `--pipeline` marks a run the pull-request pipeline starts. It changes no setting, and
 whether a run may ask is still decided by the `AskUserQuestion` tool, in the workflow's step 1.
