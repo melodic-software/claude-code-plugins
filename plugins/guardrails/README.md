@@ -1499,6 +1499,7 @@ guards behave exactly as before.
   block irreversible operations deny every Bash and PowerShell call, with one
   line naming jq per call, and the other guards skip their work after one
   notice per session, never a silent disable.
+- **gitleaks** on `PATH` ([install](https://github.com/gitleaks/gitleaks#installing)), only where the git hooks `pre-commit-content` or `pre-push-content` are installed. Without it they stop a commit or push that adds text.
 - **Node.js** on `PATH`. Node starts the MCP, `Monitor`, `Artifact` and
   `SubagentStart` rows; the dispatcher rows among them go through `hooks/exec-bash.mjs`, which finds bash
   and runs the guards. That script declares no minimum Node version. An exec-form row needs `node`
@@ -1510,8 +1511,7 @@ guards behave exactly as before.
   `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports a missing `node` or `jq`. With `jq` missing the guards deny
   that Bash call too, and the denial names `jq`; `/guardrails:setup check` still reports it from its
   load-time rows. With harness-ops enabled, its shell-form
-  `SessionStart` row warns the user once per session that `node` is missing, whichever guards are
-  on; without harness-ops nothing does
+  `SessionStart` row warns the user once per session that `node` is missing, whichever guards are on; without harness-ops nothing does
   ([prerequisites convention](../../lib/references/prerequisites.md#hook-notices)). Pointer: for how an exec-form `command`
   resolves, see <https://code.claude.com/docs/en/hooks#exec-form-and-shell-form>; for a hook that
   cannot start, see <https://code.claude.com/docs/en/hooks#other-exit-codes>; for where
