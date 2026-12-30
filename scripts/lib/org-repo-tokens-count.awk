@@ -49,6 +49,8 @@ BEGIN {
   own_link = "github\\.com/" org "/" own "/(blob|tree|issues|pull|discussions|releases|commit|compare)/"
   install = "marketplace add " org "/" own
   token = org "(/|\\.github\\.io/)[A-Za-z0-9._-]+"
+  n = split(shipped, names, " ")
+  for (idx = 1; idx <= n; idx++) is_shipped["@" names[idx]] = 1
 }
 $0 == "" { next }
 {
@@ -59,6 +61,11 @@ $0 == "" { next }
   gsub(install, "", text)
   while (match(text, token)) {
     t = substr(text, RSTART, RLENGTH)
+    package = RSTART > 1 ? substr(text, RSTART - 1, RLENGTH + 1) : ""
+    if (package in is_shipped) {
+      text = substr(text, RSTART + RLENGTH)
+      continue
+    }
     sub(/\.git$/, "", t)
     k = path SUBSEP t
     count[k]++
