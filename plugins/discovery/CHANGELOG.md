@@ -1,5 +1,17 @@
 # Changelog: discovery plugin
 
+## [4.6.1] - 2026-12-30
+
+### Changed
+
+- The retirement record check also refuses a path with a control character from U+0080 to U+009F.
+
+- The docs-fetcher gate also denies a command with a control character from U+0080 to U+009F.
+
+### Removed
+
+- `scripts/index-regen.sh`. No skill, agent or hook called it.
+
 ## [4.6.0] - 2026-12-28
 
 ### Added

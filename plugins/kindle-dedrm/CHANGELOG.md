@@ -3,6 +3,12 @@
 All notable changes to the `kindle-dedrm` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.59] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/prerequisites.mjs`.
+
 ## [0.8.58] - 2026-12-27
 
 ### Changed

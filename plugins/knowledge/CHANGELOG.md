@@ -4,6 +4,14 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [4.1.2] - 2026-12-30
+
+### Changed
+
+- The shared extraction code is simpler inside. Its results are the same.
+
+- The bundled npm packages are now named `@melodic-software/*` instead of `@melodic/*`, a scope that belongs to somebody else on npm. The next run of the setup installs them again under the new name.
+
 ## [4.1.1] - 2026-12-28
 
 ### Changed

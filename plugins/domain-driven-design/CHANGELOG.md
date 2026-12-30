@@ -3,6 +3,12 @@
 All notable changes to the `domain-driven-design` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.12.9] - 2026-12-30
+
+### Changed
+
+- Retire `Also called:` in `/domain-driven-design:ubiquitous-language` in favor of plain `Avoid:`, route framework and operating details to code, types, schemas, or CLI `--help`, and lead default glossary discovery with `GLOSSARY.md` and `GLOSSARY-MAP.md`.
+
 ## [0.12.8] - 2026-12-28
 
 ### Changed

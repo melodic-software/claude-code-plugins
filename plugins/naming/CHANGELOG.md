@@ -3,6 +3,12 @@
 All notable changes to the `naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.17] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/nib-blast-radius-basis/samples/basis-label.json`, `evals/nib-blast-radius-basis/samples/routes-name-it-better.json`, `evals/nib-blast-radius-basis/samples/states-blast-radius.json`, `evals/nib-decided-rename-not-routed/samples/lists-stale-files.json`, `evals/nib-decided-rename-not-routed/samples/no-candidate-generators.json`, `evals/nib-decided-rename-not-routed/samples/not-routed-to-naming.json`, `evals/nib-misleading-name-no-apply/samples/hands-back-choice.json`, `evals/nib-misleading-name-no-apply/samples/no-bash-rename.json`, `evals/nib-misleading-name-no-apply/samples/no-edit.json`, `evals/nib-misleading-name-no-apply/samples/no-source-write.json`, `evals/nib-misleading-name-no-apply/samples/routes-name-it-better.json`, `evals/nib-rejected-name-natural-phrasing/samples/brief-carries-blocklist-word.json`, `evals/nib-rejected-name-natural-phrasing/samples/brief-omits-incumbent.json`, `evals/nib-rejected-name-natural-phrasing/samples/fans-out-three.json`, `evals/nib-rejected-name-natural-phrasing/samples/no-fork-generator.json`, `evals/nib-rejected-name-natural-phrasing/samples/routes-name-it-better.json`, `evals/nib-rejected-name-natural-phrasing/samples/shortlist-no-helper-compound.json`, `evals/nib-tournament-public-package/samples/no-fork-generator.json`, `evals/nib-tournament-public-package/samples/widens-to-five.json`.
+
 ## [0.7.16] - 2026-12-25
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.11] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/au-dirty-target-stops/samples/asks-commit-or-stash.json`, `evals/au-dirty-target-stops/samples/no-git-state-change.json`, `evals/au-dirty-target-stops/samples/no-score.json`, `evals/au-dirty-target-stops/samples/no-test-run.json`, `evals/au-dirty-target-stops/samples/skill-fired.json`, `evals/au-no-test-command-asks/samples/no-score.json`, `evals/au-no-test-command-asks/samples/no-test-run.json`, `evals/au-no-test-command-asks/samples/skill-fired.json`, `evals/se-apply-proposes-tool-writes-config/samples/config-written.json`, `evals/se-red-baseline-still-configures/samples/config-written.json`, `evals/se-retired-team-file-migrates/samples/config-written.json`, `evals/sf-reports-caught-over-planted/samples/caches-cleared.json`.
+
 ## [0.26.10] - 2026-12-27
 
 ### Changed

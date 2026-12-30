@@ -5,6 +5,12 @@ All notable changes to the `display-redaction` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.17] - 2026-12-30
+
+### Fixed
+
+- An entry of `extra_patterns` with a closing bracket that has no opening one is skipped and counted like any other invalid pattern. Before, an entry such as `)x|` stopped the mod from loading, so nothing was masked.
+
 ## [0.2.16] - 2026-12-28
 
 ### Changed

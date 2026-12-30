@@ -3,6 +3,12 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.17] - 2026-12-30
+
+### Changed
+
+- Replace retired ADR 0107 links with direct references to `lib/redact.py`.
+
 ## [4.0.16] - 2026-12-28
 
 ### Changed

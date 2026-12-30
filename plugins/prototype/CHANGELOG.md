@@ -3,6 +3,13 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.6.7] - 2026-12-30
+
+### Changed
+
+- The chosen design may not hold a control character from U+0080 to U+009F.
+- The note page reports handled errors with reportError, so they also reach the error listeners of the page.
+
 ## [1.6.6] - 2026-12-28
 
 ### Changed

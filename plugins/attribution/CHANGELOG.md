@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.26.1] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/prerequisites.mjs`.
+
 ## [0.26.0] - 2026-12-28
 
 ### Changed

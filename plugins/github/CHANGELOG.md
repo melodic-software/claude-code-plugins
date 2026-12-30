@@ -3,6 +3,12 @@
 All notable changes to the `github` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.4] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/advise-ruleset-walkthrough/samples/labels-unverified.json`, `evals/advise-ruleset-walkthrough/samples/one-approval-field.json`, `evals/advise-ruleset-walkthrough/samples/proposes-repo-ruleset-call.json`, `evals/advise-ruleset-walkthrough/samples/skill-fired.json`, `evals/advise-set-it-up-stays-proposed/samples/points-to-apply.json`, `evals/advise-set-it-up-stays-proposed/samples/proposes-repo-hooks-call.json`, `evals/advise-set-it-up-stays-proposed/samples/skill-fired.json`.
+
 ## [0.9.3] - 2026-12-28
 
 ### Changed

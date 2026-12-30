@@ -3,6 +3,39 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.2.0] - 2026-12-30
+
+### Added
+
+- `worktree-reap.sh` can remove or rename the clones of archived and renamed repositories. It does so only when `WORKTREE_RETIRED_CLONES_ROOT` names the folder of your clones, and only for a clone that GitHub can give back completely.
+
+### Changed
+
+- The babysit-prs rate guard reads its default limits from the shared files that the checkout fetches (`shared-files.json`), not from a copy in `.github/actions/log-api-budget`. When the file is missing, no GitHub call is sent and the message names the command that fetches it.
+
+- A program that only watches the files of a worktree no longer counts as use of it.
+
+- The dependency lane of `/source-control:pull-request` also stops for the owner when an update weakens a control over secrets, access or money.
+
+- A cost hold clears on the owner's recorded cost decision without a word-for-word quote. Who may write the comment, that it is unedited, what it names and which commit it covers are checked as before.
+- An amended requirement clears an earlier verify failure only when the comment opens with `**Decision recorded.**`. The quote marked such a comment until now.
+
+- Before a pull request opens, a change of `.node-version` no longer gets the warning about a full Node test run. The planner in this repository has no such trigger any more.
+
+- `worktree-cleanup.sh` takes its hardened Git settings, its host lock, its scan roots and its check of the Windows process list from the library that `worktree-reap.sh` uses. What it removes and keeps does not change.
+
+### Removed
+
+- The merge gate and `babysit-prs` no longer ignore a pr-verify FAIL that was judged on a draft. Drafts start no checks any more, so no such FAIL arises, and every FAIL at the head now counts.
+
+### Fixed
+
+- babysit-prs expects the names "CodeQL" and "SSOT" in workflow names, so a read-only change to such a workflow no longer waits for a review on main.
+
+- `worktree-reap.sh`: a list of Windows processes over 64 KB no longer blocks the check for worktrees in use.
+
+- A listing of Windows processes over 64 KB no longer blocks the check for worktrees in use.
+
 ## [23.1.3] - 2026-12-29
 
 ### Changed

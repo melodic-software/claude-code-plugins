@@ -3,6 +3,12 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.16] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `hooks/bedroom/card.test.tsx`, `hooks/bedroom/card.tsx`, `hooks/bedroom/core/commands.ts`, `hooks/bedroom/core/context.ts`, `hooks/bedroom/core/restore.test.ts`, `hooks/bedroom/core/testing.ts`, `hooks/bedroom/core/values.ts`, `hooks/bedroom/core/words.test.ts`, `hooks/bedroom/pieces/no-shader.test.ts`, `hooks/bedroom/pieces/sound-beds.ts`, `hooks/bedroom/pieces/sound-crossfade.test.ts`, `hooks/bedroom/pieces/sound-hours.test.ts`, `hooks/bedroom/pieces/sound-mixer-testing.ts`, `hooks/bedroom/pieces/sound-mixer.test.ts`, `hooks/bedroom/pieces/sound-mixer.ts`, `hooks/bedroom/pieces/sound-weather.test.ts`, `hooks/bedroom/pieces/sound.test.ts`, `hooks/bedroom/pieces/sound.ts`, `hooks/bedroom/pieces/time.test.ts`, `hooks/bedroom/pieces/time.ts`, `hooks/bedroom/pieces/weather.test.ts`, `hooks/bedroom/scene/lib.ts`, `hooks/bedroom/scene/parts/desk.ts`, `hooks/bedroom/scene/parts/dresser.ts`, `hooks/bedroom/scene/parts/room.ts`, `hooks/bedroom/scene/parts/tv-defs.ts`, `hooks/bedroom/scene/parts/tv-paint.ts`, `hooks/bedroom/scene/parts/tv.ts`, `hooks/bedroom/scene/parts/window.ts`, `hooks/themes-enablement.test.ts`, `tests/shader-hits.test.mjs`.
+
 ## [0.8.15] - 2026-12-28
 
 ### Changed

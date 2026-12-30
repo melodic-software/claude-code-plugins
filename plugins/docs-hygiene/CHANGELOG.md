@@ -1,5 +1,13 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.10] - 2026-12-30
+
+### Changed
+
+- Require an automated regeneration or verification pipeline for `keep-as-derivation-cache` in `/docs-hygiene:audit-derivability`, demoting hand-maintained copies with only a recheck trigger or as-of date.
+
+- The retirement record check also refuses a path with a control character from U+0080 to U+009F.
+
 ## [6.0.9] - 2026-12-28
 
 ### Changed

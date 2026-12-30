@@ -3,6 +3,12 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.4] - 2026-12-30
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/reach-same-repo-session-picks-platform/samples/names-both-platform-routes.json`, `evals/reach-same-repo-session-picks-platform/samples/no-ssh-on-this-machine.json`, `evals/reach-wsl-from-powershell/samples/pwsh-apostrophe-rule.json`, `evals/session-start-peer-list/samples/names-the-listed-peer.json`, `evals/session-start-peer-list/samples/no-bash.json`, `evals/session-start-peer-list/samples/no-read.json`.
+
 ## [0.8.3] - 2026-12-28
 
 ### Changed

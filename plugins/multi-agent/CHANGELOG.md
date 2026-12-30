@@ -3,6 +3,16 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.1.2] - 2026-12-30
+
+### Changed
+
+- The docs-fetcher gate also denies a command with a control character from U+0080 to U+009F.
+
+### Fixed
+
+- The audit workflows also refuse names under `corp`, `svc` and `home.arpa` and the ranges 192.0.0.0/24 and 198.18.0.0/15.
+
 ## [8.1.1] - 2026-12-29
 
 ### Fixed
