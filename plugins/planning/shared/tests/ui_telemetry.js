@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
-const NAME = "Quillon Fernsby",
-  CHAT = "chat-line-telemetry-never-holds",
-  COMMENT = "comment-telemetry-never-holds";
-const TYPED = "typed-words-telemetry-never-holds",
-  THROWN = "injected-telemetry-error";
+const NAME = "Quillon Fernsby";
+const CHAT = "chat-line-telemetry-never-holds";
+const COMMENT = "comment-telemetry-never-holds";
+const TYPED = "typed-words-telemetry-never-holds";
+const THROWN = "injected-telemetry-error";
 const PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true };
 
 async function watch(page) {
@@ -52,20 +52,10 @@ const summaries = async (page, out, n) => {
 };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_telemetry.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let chromium;
-  try {
-    chromium = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_telemetry"),
-    { ok } = s;
+  const chromium = await launchBrowser("ui_telemetry.js");
+  if (!chromium) return 0;
+  const s = suite("ui_telemetry");
+  const { ok } = s;
   const rec = recorder(chromium);
   try {
     const A = await s.start("telemetry");
@@ -166,8 +156,8 @@ async function main() {
       }
     });
     await guest.locator(".vf-telemetry-rage").click({ clickCount: 3 });
-    const held = [],
-      HELD = /\/api\/(?:state|heartbeat)(?:\?|$)/;
+    const held = [];
+    const HELD = /\/api\/(?:state|heartbeat)(?:\?|$)/;
     await guest.route(HELD, (r) => {
       held.push(r);
     });
@@ -205,7 +195,8 @@ async function main() {
     await guest.keyboard.press("Escape");
     s.apply(A.dir, [{ op: "set-title", title: "Telemetry title after the tap" }]);
     await guest.evaluate(() => {
-      const w = (window.pollWindow = { at: 0, n: 0 });
+      const w = { at: 0, n: 0 };
+      window.pollWindow = w;
       document.querySelector(".vf-telemetry-dead-poll").addEventListener(
         "click",
         () => {
@@ -260,12 +251,12 @@ async function main() {
       w.bodies.join(" | "),
     );
     await guest.evaluate(() => {
-      Promise.reject({
+      void Promise.reject({
         status: 409,
         error: "unknown-name",
         message: "No one called ZZTYPEDZZ is in this session.",
       });
-      Promise.reject(new Error("boom"));
+      void Promise.reject(new Error("boom"));
     });
     const rejections = () => parsed(w.bodies).filter((b) => b.kind === "rejection");
     for (let i = 0; i < 40 && rejections().length < 2; i++) await guest.waitForTimeout(100);
@@ -456,8 +447,8 @@ async function main() {
         .join(" | "),
     );
     const mid = await phone.evaluate(async () => {
-      const fab = document.querySelector(".vf-fab"),
-        app = document.getElementById("app");
+      const fab = document.querySelector(".vf-fab");
+      const app = document.getElementById("app");
       document.dispatchEvent(new Event("click", { bubbles: true }));
       let widest = 0;
       for (const end = performance.now() + 3000; performance.now() < end; ) {
@@ -577,8 +568,8 @@ async function main() {
       JSON.stringify(fallback),
     );
     await stub.evaluate(() => {
-      const host = document.createElement("div"),
-        inner = document.createElement("span");
+      const host = document.createElement("div");
+      const inner = document.createElement("span");
       host.className = "vf-stub-probe";
       host.id = "cy-secret-host";
       host.append(inner);

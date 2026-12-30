@@ -6,8 +6,8 @@ const os = require("node:os");
 const path = require("node:path");
 const zlib = require("node:zlib");
 
-const here = __dirname,
-  shared = path.resolve(here, "..");
+const here = __dirname;
+const shared = path.resolve(here, "..");
 
 function loadPlaywright() {
   for (const name of ["playwright-core", "playwright"]) {
@@ -42,6 +42,20 @@ function loadPlaywright() {
   return null;
 }
 
+async function launchBrowser(part) {
+  const skip = (why) => {
+    process.stdout.write(`SKIP: ${why}\n`);
+    return null;
+  };
+  const pw = loadPlaywright();
+  if (!pw) return skip(`${part} needs playwright-core (npm ci, or playwright-cli on PATH)`);
+  try {
+    return await pw.chromium.launch();
+  } catch (e) {
+    return skip(`no Chromium to launch (${String(e.message).split("\n")[0]})`);
+  }
+}
+
 const freePort = () =>
   new Promise((res, rej) => {
     const s = net.createServer();
@@ -63,6 +77,7 @@ async function upOnSparePort(run) {
 }
 const STOP_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"];
 const SIGNAL_EXIT_BASE = 128;
+
 function onceBeforeExit(cleanup) {
   let ran = false;
   const run = () => {
@@ -92,8 +107,8 @@ function suite(name) {
     WATCH_ID: name,
   };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `shared-${name}-`));
-  const dirs = [],
-    results = [];
+  const dirs = [];
+  const results = [];
   const share = (dir, ...args) => {
     const out = execFileSync("bash", [path.join(shared, "share.sh"), "--dir", dir, ...args], {
       env,
@@ -148,31 +163,32 @@ function suite(name) {
   });
   function finish() {
     stopServers();
-    for (const line of results) console.log(line);
+    for (const line of results) process.stdout.write(`${line}\n`);
     const failed = results.filter((l) => !l.startsWith("PASS")).length;
-    console.log(`${name}: ${results.length - failed} passed, ${failed} failed`);
+    process.stdout.write(`${name}: ${results.length - failed} passed, ${failed} failed\n`);
     return failed ? 1 : 0;
   }
   return { share, apply, start, asset, ok, results, finish };
 }
 
 function recorder(browser) {
-  const errors = [],
-    too = [];
+  const errors = [];
+  const too = [];
   const pages = [];
   async function open(url, { context = {}, init } = {}) {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, ...context });
     await ctx.addInitScript(() =>
       document.addEventListener("securitypolicyviolation", (e) => {
-        (window.__csp ||= []).push(`${e.violatedDirective} ${e.blockedURI}`);
+        window.__csp ||= [];
+        window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`);
       }),
     );
     if (init) await ctx.addInitScript(init.fn, init.arg);
     return openIn(ctx, url);
   }
   async function openIn(ctx, url) {
-    const u = new URL(url),
-      key = joinKeys.get(u.origin);
+    const u = new URL(url);
+    const key = joinKeys.get(u.origin);
     if (key && !u.hash) u.hash = `join=${key}`;
     url = u.href;
     const page = await ctx.newPage();
@@ -204,8 +220,8 @@ const until = (page, fn, arg, timeout = 8000) =>
 const snap = (page) => page.evaluate(() => window.Core.snapshot());
 
 async function settledIn({ theme, sel, styles, rects, ms }) {
-  const end = performance.now() + ms,
-    frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const end = performance.now() + ms;
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   const want = theme ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   const set = () => new Set(document.querySelectorAll(sel));
   const moving = () => {
@@ -215,7 +231,7 @@ async function settledIn({ theme, sel, styles, rects, ms }) {
       .filter(
         (a) =>
           a.playState === "running" &&
-          a.effect?.getComputedTiming().endTime !== Infinity &&
+          a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY &&
           s.has(a.effect.target),
       );
   };
@@ -223,14 +239,14 @@ async function settledIn({ theme, sel, styles, rects, ms }) {
     const loops = new Set(
       document
         .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().endTime === Infinity)
+        .filter((a) => a.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY)
         .map((a) => a.effect.target),
     );
     return [...set()]
       .filter((e) => !loops.has(e))
       .map((e) => {
-        const c = getComputedStyle(e),
-          r = rects ? e.getBoundingClientRect() : null;
+        const c = getComputedStyle(e);
+        const r = rects ? e.getBoundingClientRect() : null;
         return (
           styles.map((p) => c[p]).join(" ") + (r ? ` ${r.x},${r.y},${r.width},${r.height}` : "")
         );
@@ -285,8 +301,8 @@ async function joinAs(page, name) {
 const pngChunk = (type, data) => {
   const len = Buffer.alloc(4);
   len.writeUInt32BE(data.length);
-  const td = Buffer.concat([Buffer.from(type, "ascii"), data]),
-    crc = Buffer.alloc(4);
+  const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
   crc.writeUInt32BE(zlib.crc32(td));
   return Buffer.concat([len, td, crc]);
 };
@@ -306,8 +322,8 @@ function encodePng(w, h, raw) {
 
 function png(w, h, [y0, y1] = [-1, -1]) {
   const row = (shade) => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, shade)]);
-  const light = row(0xdd),
-    dark = row(0x33);
+  const light = row(0xdd);
+  const dark = row(0x33);
   return encodePng(
     w,
     h,
@@ -321,6 +337,7 @@ async function openClaude(page) {
   return until(page, () => !document.querySelector(".vf-clbody").hidden);
 }
 module.exports = {
+  launchBrowser,
   loadPlaywright,
   suite,
   recorder,

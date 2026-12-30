@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const q = (id, text, format) => ({
   id,
@@ -25,7 +25,8 @@ const DISCLOSURE =
   "Your browser may send what you say to its maker's speech service to turn it into text.";
 
 function stubSpeech(cfg) {
-  const log = (window.__speech = { spoken: [], cancels: 0, recs: [] });
+  const log = { spoken: [], cancels: 0, recs: [] };
+  window.__speech = log;
   if (cfg.tts) {
     window.SpeechSynthesisUtterance = class {
       constructor(text) {
@@ -101,21 +102,11 @@ function stubSpeech(cfg) {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_speech.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_speech"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_speech.js");
+  if (!browser) return 0;
+  const s = suite("ui_speech");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("speech");
     s.apply(A.dir, [
@@ -177,8 +168,8 @@ async function main() {
       !(await shown(".vf-readbtn")) && !(await shown(".vf-dictate")),
     );
     await ann.click(".vf-person-me");
-    const readSw = ann.locator(".vf-pcard .vf-readsw"),
-      dictSw = ann.locator(".vf-pcard .vf-dictsw");
+    const readSw = ann.locator(".vf-pcard .vf-readsw");
+    const dictSw = ann.locator(".vf-pcard .vf-dictsw");
     ok(
       "my settings hold both switches, each a switch and off",
       (await until(ann, () => !!document.querySelector(".vf-pcard .vf-dictsw"))) &&
@@ -350,8 +341,8 @@ async function main() {
         (await ann.evaluate(() => window.__speech.recs[1].ended)),
     );
 
-    const q2Answer = await ann.inputValue("#vf-answer"),
-      q2Comment = await ann.inputValue(".vf-disc-ta");
+    const q2Answer = await ann.inputValue("#vf-answer");
+    const q2Comment = await ann.inputValue(".vf-disc-ta");
     await go("Q1");
     const q1Before = await ann.inputValue("#vf-answer");
     await mic.click();

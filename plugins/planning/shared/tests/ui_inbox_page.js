@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -17,11 +17,11 @@ const CTX = {
   viewport: { w: 1440, h: 900 },
   errors: [],
 };
-const DISCARD = "Ann asks one the host discards",
-  CANCEL = "Ann asks one the host cancels",
-  FAILS = "Ann asks one Claude fails";
-const REPORT = "The Send button stays gray on Q1.",
-  IDEA = "Put the summary in a sticky right column";
+const DISCARD = "Ann asks one the host discards";
+const CANCEL = "Ann asks one the host cancels";
+const FAILS = "Ann asks one Claude fails";
+const REPORT = "The Send button stays gray on Q1.";
+const IDEA = "Put the summary in a sticky right column";
 const openInbox = async (page) => {
   if (await page.evaluate(() => document.querySelector(".vf-inboxpage").hidden))
     await page.click(".vf-bell");
@@ -60,21 +60,11 @@ const watchToasts = (page) =>
   });
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_inbox_page.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_inbox_page"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_inbox_page.js");
+  if (!browser) return 0;
+  const s = suite("ui_inbox_page");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("inboxpage");
     s.apply(A.dir, [
@@ -91,10 +81,10 @@ async function main() {
     const owner = await rec.open(A.ownerUrl, desk);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     await owner.evaluate(() => window.Core.saveSettings({ reviewAnswers: true }));
-    const ann = await rec.open(A.localUrl, desk),
-      annPid = await joinAs(ann, "Ann");
-    const lee = await rec.open(A.localUrl, desk),
-      leePid = await joinAs(lee, "Lee");
+    const ann = await rec.open(A.localUrl, desk);
+    const annPid = await joinAs(ann, "Ann");
+    const lee = await rec.open(A.localUrl, desk);
+    const leePid = await joinAs(lee, "Lee");
     await owner.evaluate((p) => window.Core.setLeader(p, true), leePid);
 
     for (const t of [DISCARD, CANCEL, FAILS]) {
@@ -325,8 +315,8 @@ async function main() {
     const colsStill = await settled(owner, { rects: true });
     const cols = await owner.evaluate(() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      const a = r(".vf-ibneeds > .vf-ibrev"),
-        b = r(".vf-ibneeds > .vf-ibneedq");
+      const a = r(".vf-ibneeds > .vf-ibrev");
+      const b = r(".vf-ibneeds > .vf-ibneedq");
       return { aL: a.left, aR: a.right, bL: b.left, top: Math.abs(a.top - b.top) };
     });
     ok(
@@ -437,8 +427,8 @@ async function main() {
     });
     await until(po, () => window.Core.snapshot()?.me?.role === "owner" && window.Core.live);
     await po.waitForTimeout(1500);
-    const REP_A = "The total jumps on Q1.",
-      REP_B = "The total jumps on Q2 as well.";
+    const REP_A = "The total jumps on Q1.";
+    const REP_B = "The total jumps on Q2 as well.";
     await ann.evaluate(([t, c]) => window.Core.report(t, c), [REP_A, CTX]);
     await until(
       owner,
@@ -679,10 +669,10 @@ async function main() {
     await showTab(owner, "notes");
     const sideStill = await settled(owner, { rects: true });
     const side = await owner.evaluate(() => {
-      const r = (s) => document.querySelector(s).getBoundingClientRect(),
-        list = r(".vf-ixnotes > .vf-bptools"),
-        pops = r(".vf-ibside > .vf-ibpops"),
-        box = r(".vf-ibside > .vf-mutebox");
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const list = r(".vf-ixnotes > .vf-bptools");
+      const pops = r(".vf-ibside > .vf-ibpops");
+      const box = r(".vf-ibside > .vf-mutebox");
       return {
         beside: pops.left >= list.right,
         top: Math.abs(pops.top - list.top) < 40,
@@ -703,8 +693,8 @@ async function main() {
     await ph.locator(".vf-bell").tap();
     await ph.locator(".vf-ixtabs [data-k=notes]").tap();
     const folded = await ph.evaluate(() => {
-      const shown = (s) => document.querySelector(s).getClientRects().length > 0,
-        b = document.querySelector(".vf-mutebtn");
+      const shown = (s) => document.querySelector(s).getClientRects().length > 0;
+      const b = document.querySelector(".vf-mutebtn");
       return {
         pops: shown(".vf-ibpops"),
         box: shown(".vf-ixnotes .vf-ibside > .vf-mutebox"),

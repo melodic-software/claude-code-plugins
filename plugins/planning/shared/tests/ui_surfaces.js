@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -13,21 +13,11 @@ const q = (id, text) => ({
 const DESK = { context: { viewport: { width: 1440, height: 900 } } };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_surfaces.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_surfaces"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_surfaces.js");
+  if (!browser) return 0;
+  const s = suite("ui_surfaces");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("surfaces");
     s.apply(A.dir, [
@@ -501,15 +491,15 @@ async function main() {
       (await settled(page, { rects: true })) &&
       page.evaluate(
         ([m, b]) => {
-          const r = document.querySelector(m).getBoundingClientRect(),
-            a =
-              [...document.querySelectorAll(b)]
-                .find(
-                  (x) => x.getAttribute("aria-expanded") === "true" || x === document.activeElement,
-                )
-                ?.getBoundingClientRect() || document.querySelector(b).getBoundingClientRect();
-          const gapX = Math.max(0, r.left - a.right, a.left - r.right),
-            gapY = Math.max(0, r.top - a.bottom, a.top - r.bottom);
+          const r = document.querySelector(m).getBoundingClientRect();
+          const a =
+            [...document.querySelectorAll(b)]
+              .find(
+                (x) => x.getAttribute("aria-expanded") === "true" || x === document.activeElement,
+              )
+              ?.getBoundingClientRect() || document.querySelector(b).getBoundingClientRect();
+          const gapX = Math.max(0, r.left - a.right, a.left - r.right);
+          const gapY = Math.max(0, r.top - a.bottom, a.top - r.bottom);
           return {
             ok: gapX < 24 && gapY < 24,
             menu: [r.left, r.top].map(Math.round),
@@ -544,9 +534,9 @@ async function main() {
       "the Discussion composer is the canonical chrome's comment box: its heading, label and field",
       await until(owner, () => {
         const box = document.querySelector(
-            '.vf-disc-form > section.rv-comment[aria-labelledby="rv-comment-h"]',
-          ),
-          ta = box?.querySelector("textarea#rv-comment-text.vf-disc-ta");
+          '.vf-disc-form > section.rv-comment[aria-labelledby="rv-comment-h"]',
+        );
+        const ta = box?.querySelector("textarea#rv-comment-text.vf-disc-ta");
         return (
           !!ta &&
           box.querySelector("h2#rv-comment-h")?.textContent === "Comment" &&

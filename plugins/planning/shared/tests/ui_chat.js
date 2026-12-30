@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 const KB = 336;
 const keyboard = (page, up, { kb = KB, stale = false, pan: setPan = null, tight = false } = {}) =>
   page.evaluate(
     async ([up, kb, stale, setPan, tight]) => {
-      const vv = window.visualViewport,
-        ih = innerHeight,
-        h0 = vv.height,
-        top0 = vv.offsetTop,
-        h1 = up ? ih - kb : ih;
+      const vv = window.visualViewport;
+      const ih = innerHeight;
+      const h0 = vv.height;
+      const top0 = vv.offsetTop;
+      const h1 = up ? ih - kb : ih;
       const set = (h, top) => {
         for (const [k, v] of [
           ["height", h],
@@ -20,8 +20,8 @@ const keyboard = (page, up, { kb = KB, stale = false, pan: setPan = null, tight 
       let pan = 0;
       const f = document.activeElement;
       if (up && f && f !== document.body) {
-        const r = f.getBoundingClientRect(),
-          space = (h1 - r.height) / 2;
+        const r = f.getBoundingClientRect();
+        const space = (h1 - r.height) / 2;
         pan = space > 0 ? r.top - space : Math.min(Math.max(top0, r.top - h1 / 2), r.top);
         pan = Math.min(Math.max(0, pan), document.documentElement.scrollHeight - h1);
       }
@@ -56,10 +56,10 @@ const atRest = (page) =>
   page.evaluate(
     () =>
       new Promise((res) => {
-        const sc = document.querySelector(".vf-mscroll"),
-          t0 = performance.now();
-        let last = sc.scrollTop,
-          since = t0;
+        const sc = document.querySelector(".vf-mscroll");
+        const t0 = performance.now();
+        let last = sc.scrollTop;
+        let since = t0;
         const f = (now) => {
           if (sc.scrollTop !== last) {
             last = sc.scrollTop;
@@ -91,21 +91,11 @@ const stubClipboard = (page) =>
   });
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_chat.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_chat"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_chat.js");
+  if (!browser) return 0;
+  const s = suite("ui_chat");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("chat");
     s.apply(A.dir, [
@@ -319,8 +309,8 @@ async function main() {
         const c = li?.querySelector(".vf-mreact");
         return c && [c.getAttribute("aria-pressed"), c.getAttribute("aria-label")];
       });
-    const [onP, onL] = (await chipA11y(pia)) || [],
-      [offP, offL] = (await chipA11y(owner)) || [];
+    const [onP, onL] = (await chipA11y(pia)) || [];
+    const [offP, offL] = (await chipA11y(owner)) || [];
     ok(
       "  the chip is a toggle: pressed for the reactor, not for the host, and its label names no action (APG)",
       onP === "true" &&
@@ -364,11 +354,11 @@ async function main() {
       until(
         kia,
         (t) => {
-          const sc = document.querySelector(".vf-mscroll").getBoundingClientRect(),
-            form = document.querySelector(".vf-mform").getBoundingClientRect();
-          const last = [...document.querySelectorAll(".vf-mlist .vf-msg")].pop(),
-            r = last.getBoundingClientRect(),
-            vv = visualViewport;
+          const sc = document.querySelector(".vf-mscroll").getBoundingClientRect();
+          const form = document.querySelector(".vf-mform").getBoundingClientRect();
+          const last = [...document.querySelectorAll(".vf-mlist .vf-msg")].pop();
+          const r = last.getBoundingClientRect();
+          const vv = visualViewport;
           return (
             last.textContent.includes(t) &&
             r.top >= sc.top - 0.5 &&
@@ -478,8 +468,8 @@ async function main() {
             : []),
         ];
       });
-    const shell = [],
-      autoFocus = [];
+    const shell = [];
+    const autoFocus = [];
     const [sia, scdp] = await chatPhone(390, 844, "Sia");
     const stuck = [];
     for (const [kbUp, pan] of [
@@ -498,8 +488,8 @@ async function main() {
       });
       await frames(sia);
       const [x, y, st0] = await sia.evaluate(() => {
-        const sc = document.querySelector(".vf-mscroll"),
-          r = sc.getBoundingClientRect();
+        const sc = document.querySelector(".vf-mscroll");
+        const r = sc.getBoundingClientRect();
         return [r.left + r.width / 2, r.top + r.height / 2, sc.scrollTop];
       });
       await scdp.send("Input.dispatchTouchEvent", {
@@ -562,8 +552,8 @@ async function main() {
         );
         shell.push(...(await docScroll(cp)).map((x) => `${w}x${h}, keyboard ${kb} up: ${x}`));
         const g = await cp.evaluate(() => {
-          const f = document.querySelector(".vf-mform").getBoundingClientRect(),
-            vv = visualViewport;
+          const f = document.querySelector(".vf-mform").getBoundingClientRect();
+          const vv = visualViewport;
           return [f.bottom, vv.offsetTop + vv.height, f.top];
         });
         if (Math.abs(g[0] - g[1]) > 2 || g[2] < 0)
@@ -631,7 +621,7 @@ async function main() {
         ),
         ...[...document.querySelectorAll("input, textarea")].map((e) => e.value),
       ].join("\n");
-      return (t.match(/<@[A-Za-z0-9_-]+>/) || [""])[0];
+      return /<@[A-Za-z0-9_-]+>/.exec(t)?.[0] ?? "";
     });
     ok("no raw mention token anywhere on the page, its attributes or its fields", raw === "", raw);
 
@@ -647,21 +637,21 @@ async function main() {
     const geo = () =>
       dock.evaluate(() => {
         const r = (el) => {
-            const b = el.getBoundingClientRect();
-            return {
-              left: Math.round(b.left),
-              right: Math.round(b.right),
-              top: Math.round(b.top),
-              bottom: Math.round(b.bottom),
-              width: Math.round(b.width),
-            };
-          },
-          chat = document.querySelector(".vf-chat"),
-          body = document.querySelector(".vf-body"),
-          c = r(chat),
-          b = r(body);
-        const se = document.scrollingElement,
-          sc = document.querySelector(".vf-mscroll");
+          const b = el.getBoundingClientRect();
+          return {
+            left: Math.round(b.left),
+            right: Math.round(b.right),
+            top: Math.round(b.top),
+            bottom: Math.round(b.bottom),
+            width: Math.round(b.width),
+          };
+        };
+        const chat = document.querySelector(".vf-chat");
+        const body = document.querySelector(".vf-body");
+        const c = r(chat);
+        const b = r(body);
+        const se = document.scrollingElement;
+        const sc = document.querySelector(".vf-mscroll");
         return {
           iw: innerWidth,
           ih: innerHeight,
@@ -874,8 +864,8 @@ async function main() {
       for (let i = 0; i < 14; i++) {
         await dock.keyboard.press("Tab");
         const f = await dock.evaluate((s) => {
-          const a = document.activeElement,
-            p = document.querySelector(s);
+          const a = document.activeElement;
+          const p = document.querySelector(s);
           return {
             inPop: !!p && p.contains(a),
             key: a?.dataset?.e || a?.textContent?.trim().slice(0, 30) || a?.className,

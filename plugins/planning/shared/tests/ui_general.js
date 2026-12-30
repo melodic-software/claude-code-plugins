@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 
-const ASK = "@Claude what have we settled so far?",
-  ANSWER = "The summary stays pinned; the copy is still open.";
+const ASK = "@Claude what have we settled so far?";
+const ANSWER = "The summary stays pinned; the copy is still open.";
 const PICK_ASK = "Which questions did nobody answer?";
 const q = (id, text) => ({
   id,
@@ -43,24 +43,13 @@ const toast = (page, re) =>
     re.source,
     10000,
   );
-const msg = (page, text) => page.locator(".vf-msg", { hasText: text });
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_general.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_general"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_general.js");
+  if (!browser) return 0;
+  const s = suite("ui_general");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("general");
     s.apply(A.dir, [
@@ -321,8 +310,8 @@ async function main() {
     );
     const lostMsg = async (route) => {
       try {
-        const res = await route.fetch(),
-          body = await res.text();
+        const res = await route.fetch();
+        const body = await res.text();
         let j;
         try {
           j = JSON.parse(body);

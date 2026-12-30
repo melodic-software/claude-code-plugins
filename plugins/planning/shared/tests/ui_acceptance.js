@@ -3,22 +3,26 @@
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadPlaywright, suite, recorder, until, settled, snap, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, snap, joinAs } = require("./browser_harness");
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 const DESK = { viewport: { width: 1440, height: 900 } };
 const MAX_TEXT = 2000;
 const GOAL = "Pick the offsite venue";
-const REC = "Lisbon, by the river.", ALT_A = "Berlin, near the office.", ALT_B = "Porto, small and quiet.";
-const Q1T = "Where should the offsite be?", Q2T = "Which hotel near it?", Q3T = "What should the first evening be?";
+const REC = "Lisbon, by the river.";
+const ALT_A = "Berlin, near the office.";
+const ALT_B = "Porto, small and quiet.";
+const Q1T = "Where should the offsite be?";
+const Q2T = "Which hotel near it?";
+const Q3T = "What should the first evening be?";
 const tq = (id, text, extra = {}) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" }, ...extra });
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_acceptance.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
-  let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite("ui_acceptance"), { ok } = s, rec = recorder(browser);
+  const browser = await launchBrowser("ui_acceptance.js");
+  if (!browser) return 0;
+  const s = suite("ui_acceptance");
+  const { ok } = s;
+  const rec = recorder(browser);
   const railQ = (page, text) => page.locator(".vf-q", { hasText: text }).first();
   const qText = page => page.evaluate(() => document.querySelector(".vf-qtext")?.textContent || "");
   const toastHas = (page, re) => until(page, r => new RegExp(r).test(document.querySelector(".vf-toast")?.textContent || ""), re.source, 10000);
@@ -162,7 +166,10 @@ async function main() {
     await railQ(ivy, Q1T).click();
     await until(ivy, t => document.querySelector(".vf-qtext")?.textContent === t, Q1T);
     const column = async page => ({ still: await settled(page, { rects: true }), ...await page.evaluate(() => {
-      const r = s => document.querySelector(s)?.getBoundingClientRect(), a = r(".vf-anspane"), c = r(".vf-clsec"), comp = r(".vf-composer");
+      const r = s => document.querySelector(s)?.getBoundingClientRect();
+      const a = r(".vf-anspane");
+      const c = r(".vf-clsec");
+      const comp = r(".vf-composer");
       return { tabs: document.querySelectorAll(".vf-splittabs, .vf-split, .vf-thpane, [role=tablist][aria-label='Answers or Claude']").length,
         below: !!a && !!c && a.width > 0 && c.top >= a.bottom - 1 && Math.abs(a.left - c.left) < 2 && Math.abs(a.width - c.width) < 2 && comp.bottom <= a.top + 1,
         open: document.querySelector(".vf-cltoggle").getAttribute("aria-expanded"), body: !document.querySelector(".vf-clbody").hidden,
@@ -178,10 +185,12 @@ async function main() {
     const p1 = await column(pho);
     ok("one column: at 390x844 the same order, no tabs, Claude folded", p1.still && p1.tabs === 0 && p1.below && p1.open === "false", JSON.stringify(p1));
     await pho.locator(".vf-cltoggle").tap();
-    await until(pho, () => { const sc = document.querySelector(".vf-scroll").getBoundingClientRect(), h = document.querySelector(".vf-clhead").getBoundingClientRect();
+    await until(pho, () => { const sc = document.querySelector(".vf-scroll").getBoundingClientRect();
+const h = document.querySelector(".vf-clhead").getBoundingClientRect();
       return !document.querySelector(".vf-clbody").hidden && h.top >= sc.top - 1 && h.bottom <= sc.bottom + 1; });
     const p2 = { still: await settled(pho, { rects: true }), ...await pho.evaluate(() => {
-      const sc = document.querySelector(".vf-scroll").getBoundingClientRect(), h = document.querySelector(".vf-clhead").getBoundingClientRect();
+      const sc = document.querySelector(".vf-scroll").getBoundingClientRect();
+      const h = document.querySelector(".vf-clhead").getBoundingClientRect();
       return { body: !document.querySelector(".vf-clbody").hidden, ans: !!document.querySelector(".vf-anspane").offsetParent, comp: !!document.querySelector(".vf-composer").offsetParent,
         inView: h.top >= sc.top - 1 && h.bottom <= sc.bottom + 1 };
     }) };
@@ -194,10 +203,16 @@ async function main() {
     const geo = await pho.evaluate(() => {
       const vis = e => e.offsetParent && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden";
       const kids = [...document.querySelector(".vf-top").children].filter(vis).map(e => e.getBoundingClientRect());
-      const tops = kids.map(r => r.top), bottoms = kids.map(r => r.bottom);
-      const ta = document.getElementById("vf-answer"), cs = getComputedStyle(ta), send = document.querySelector(".vf-composer .vf-sendbtn");
-      const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5, pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
-      const comp = document.querySelector(".vf-composer").getBoundingClientRect(), sr = send.getBoundingClientRect(), tr = ta.getBoundingClientRect();
+      const tops = kids.map(r => r.top);
+      const bottoms = kids.map(r => r.bottom);
+      const ta = document.getElementById("vf-answer");
+      const cs = getComputedStyle(ta);
+      const send = document.querySelector(".vf-composer .vf-sendbtn");
+      const lh = Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.5;
+      const pad = Number.parseFloat(cs.paddingTop) + Number.parseFloat(cs.paddingBottom) + Number.parseFloat(cs.borderTopWidth) + Number.parseFloat(cs.borderBottomWidth);
+      const comp = document.querySelector(".vf-composer").getBoundingClientRect();
+      const sr = send.getBoundingClientRect();
+      const tr = ta.getBoundingClientRect();
       const region = document.querySelector(".vf-scroll").getBoundingClientRect();
       return { rows: Math.max(...tops) < Math.min(...bottoms), kids: kids.length, taH: tr.height, oneLine: tr.height <= lh * 1.6 + pad, lh, pad,
         sendIn: !!send.offsetParent && sr.left >= comp.left - 1 && sr.right <= comp.right + 1 && sr.top >= comp.top - 1 && sr.bottom <= comp.bottom + 1 && sr.top < tr.bottom && sr.bottom > tr.top,
@@ -223,7 +238,8 @@ async function main() {
     ok("needs review: nothing was deleted (Q1's answers are all still there)", await owner.evaluate(p => (window.Core.snapshot().cards.Q1 || []).some(c => c.ref === `p:${p}` && c.text === "Somewhere with a lake."), gusPid));
 
     const hostPane = async page => {
-      const seg = page.locator(".vf-bar .vf-seg-btn", { hasText: /^Host$/ }), more = page.locator(".vf-viewopts");
+      const seg = page.locator(".vf-bar .vf-seg-btn", { hasText: /^Host$/ });
+      const more = page.locator(".vf-viewopts");
       if (!(await seg.isVisible()) && (await more.isVisible())) await more.click();
       if (!(await seg.isVisible())) return null;
       await seg.click();
@@ -310,7 +326,8 @@ async function main() {
     ok("round lifecycle: five minutes into working, the step says how long", await until(bo, () => /^Claude is working · 5 min$/.test(document.querySelector(".vf-next .vf-steps [aria-current=step]")?.textContent || ""), null, 15000), await curStep(bo));
     await bo.unroute("**/api/state?*", waitLater);
     const toView = async (page, label) => {
-      const b = page.locator(".vf-bar .vf-seg-btn", { hasText: label }), more = page.locator(".vf-viewopts");
+      const b = page.locator(".vf-bar .vf-seg-btn", { hasText: label });
+      const more = page.locator(".vf-viewopts");
       if (!(await b.isVisible()) && (await more.isVisible())) await more.click();
       await b.click();
       return until(page, m => document.querySelector(".vf-center")?.dataset.mode === m, label.toLowerCase(), 5000);
@@ -389,7 +406,8 @@ async function main() {
     ok("views: the same answer shows in Focus and Compare, and Tree counts it on its question", inFocus && inCompare && inTree, JSON.stringify({ inFocus, inCompare, inTree }));
     await toView(vo, "Compare");
     const edgeOk = await until(vo, () => {
-      const b = document.querySelector(".vf-board"), r = b.getBoundingClientRect();
+      const b = document.querySelector(".vf-board");
+      const r = b.getBoundingClientRect();
       const off = [...b.children].filter(c => { const x = c.getBoundingClientRect(); return x.right > r.right + 1 || x.left < r.left - 1; }).length;
       return off > 0 && !!document.querySelector(".vf-fade-r.vf-on, .vf-fade-l.vf-on") && [...document.querySelectorAll(".vf-edge")].some(e => !e.hidden && e.offsetParent);
     });
@@ -399,8 +417,9 @@ async function main() {
     await vg.fill("#vf-answer", Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n"));
     const grownStill = await settled(vg, { rects: true });
     const grown = await vg.evaluate(() => {
-      const t = document.getElementById("vf-answer"), pane = t.closest(".vf-center");
-      return { h: t.getBoundingClientRect().height, pane: pane.clientHeight, line: parseFloat(getComputedStyle(t).lineHeight) || 20 };
+      const t = document.getElementById("vf-answer");
+      const pane = t.closest(".vf-center");
+      return { h: t.getBoundingClientRect().height, pane: pane.clientHeight, line: Number.parseFloat(getComputedStyle(t).lineHeight) || 20 };
     });
     ok("long text: the answer box grows with its text up to 40% of its pane", grownStill && grown.h > 3 * grown.line && grown.h <= grown.pane * 0.4 + 2, JSON.stringify({ still: grownStill, ...grown }));
     await vg.fill("#vf-answer", "");

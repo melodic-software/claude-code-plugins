@@ -1,7 +1,9 @@
 async page => {
   const {R, ok, errors, base, state, events, sel, token, post, until, trackIo, settle, pickWith} = prelude(page);
   const PHASE = __PHASE__;
-  const plainBeside = async re => { const a = (await state()).questions.activity, i = a.findIndex(e => re.test(e.text)), after = a.slice(i + 1); return i >= 0 && after.some(e => e.notes && !e.asks) && after.filter(e => e.asks).length === 1; };
+  const plainBeside = async re => { const a = (await state()).questions.activity;
+const i = a.findIndex(e => re.test(e.text));
+const after = a.slice(i + 1); return i >= 0 && after.some(e => e.notes && !e.asks) && after.filter(e => e.asks).length === 1; };
   const last = async () => { const e = await events(); return e[e.length - 1]; };
   const landed = async (want, ms) => { const end = Date.now() + ms; for (;;) { const e = await last(); if (want(e)) return {e, timedOut: false}; if (Date.now() >= end) return {e, timedOut: true}; await page.waitForTimeout(100); } };
   const text = async s => (await page.textContent(s).catch(() => "")) || "";
@@ -21,11 +23,15 @@ async page => {
   const flyOpen = () => page.$eval("#fly", el => el.classList.contains("open"));
   const closeActivity = async () => { if (await flyOpen()) { await page.click("#title"); await page.keyboard.press("l"); await settle(300); } };
   const patchedTab = async patch => {
-    const kept = await page.evaluate(() => JSON.stringify(localStorage)), tab = await page.context().newPage(), errs = [];
+    const kept = await page.evaluate(() => JSON.stringify(localStorage));
+    const tab = await page.context().newPage();
+    const errs = [];
     tab.on("pageerror", e => errs.push(String(e)));
     await tab.addInitScript(() => { window.EventSource = undefined; });
     await tab.route(base + "api/state", async route => {
-      const res = await route.fetch(), s = await res.json(), ev = s.responses.events || [];
+      const res = await route.fetch();
+      const s = await res.json();
+      const ev = s.responses.events || [];
       patch(s, ev, Math.max(0, ...ev.map(e => e.seq)));
       await route.fulfill({response: res, json: s});
     });
@@ -87,7 +93,7 @@ async page => {
     await tap("#dlgOk", 900);
     const acc = (await events()).filter(e => e.kind === "accept" && ["Q3", "Q4", "Q5"].includes(e.id));
     ok("no commitment on Q3 is confirmed by the accept", !(await events()).some(e => e.kind === "confirm" && e.id === "Q3"));
-    const drafts = await page.evaluate(() => Object.keys(localStorage).filter(k => /:draft:Q[34]$/.test(k)).map(k => k.slice(-2)).sort().join(","));
+    const drafts = await page.evaluate(() => Object.keys(localStorage).filter(k => /:draft:Q[34]$/.test(k)).map(k => k.slice(-2)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(","));
     ok("one accept for Q3 carrying its note, none for Q4; only Q3's draft is cleared", acc.length === 1 && acc[0].id === "Q3" && acc[0].text === "Keep the cache small" && drafts === "Q4", JSON.stringify(acc) + " drafts " + drafts);
 
     await pick("Q4"); await page.fill("#note", "What does slow mean here?"); await page.click("#note"); await page.keyboard.press("Control+Shift+Enter"); await settle(700);
@@ -137,20 +143,23 @@ async page => {
     await pick("Q4");
     ok("visiting Q4 clears its dot and lowers the badge by the entry naming it", !(await dot("Q4")) && await badge() === 1 && await dot("Q3"), "badge " + await badge());
     ok("the context badge is unchanged when the Needs-you count falls", (await text("#ctxBadge")) === "78% amber" && await page.$eval("#ctxBadge", el => !el.hidden));
-    ok("the detail shows Claude's reply above the recommendation", await page.evaluate(() => { const l = document.getElementById("latest"), r = document.querySelector(".recbox"); return !!l && !!r && /Slow means/.test(l.textContent) && !!(l.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+    ok("the detail shows Claude's reply above the recommendation", await page.evaluate(() => { const l = document.getElementById("latest");
+const r = document.querySelector(".recbox"); return !!l && !!r && /Slow means/.test(l.textContent) && !!(l.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING); }));
 
     const q3 = '.qbtn[data-q="Q3"]';
     ok("Q3's rail row reads Pending research with its own color", /Pending research: the retry benchmark/.test(await text(q3 + " .chip.s-wait")) && await page.$eval(q3, el => el.classList.contains("st-wait")), await text(q3));
     ok("the header counts 1 pending research and Q3 not answered", (await text("#pendBtn")) === "1 pending research" && (await text("#meterText")) === "2 of 5 answered", (await text("#pendBtn")) + " / " + await text("#meterText"));
     ok("the Claude line shows the status with its age", /^Researching the retry benchmark for Q3/.test(await text("#claudeLine")) && await page.$eval("#claudeLine .age", el => el.getAttribute("aria-hidden") === "true" && /ago|just now/.test(el.textContent)), await text("#claudeLine"));
-    const t0 = Date.now(), iso = ms => new Date(t0 + ms).toISOString();
+    const t0 = Date.now();
+    const iso = ms => new Date(t0 + ms).toISOString();
     let status = {text: "Checking the cache key", at: iso(-120000)};
     const {tab, errs, close} = await patchedTab((s, ev, n) => {
       s.responses.events = [...ev, {seq: n + 1, id: "Q99", kind: "ask", text: "Which shell?", at: iso(-60000), deliveredAt: iso(-50000)},
         {seq: n + 2, id: "Q1", kind: "ask", text: "Which branch?", at: iso(-30000), deliveredAt: iso(-20000)}];
       if (status) s.questions.status = status; else delete s.questions.status;
     });
-    const head = () => tab.evaluate(() => { const w = document.getElementById("workLine"), c = document.getElementById("claudeLine"); return {work: w.hidden ? null : w.textContent, live: w.getAttribute("aria-live"), apart: !c.contains(w), line: c.hidden ? null : document.getElementById("clText").textContent, age: document.getElementById("clAge").textContent, old: c.classList.contains("old")}; });
+    const head = () => tab.evaluate(() => { const w = document.getElementById("workLine");
+const c = document.getElementById("claudeLine"); return {work: w.hidden ? null : w.textContent, live: w.getAttribute("aria-live"), apart: !c.contains(w), line: c.hidden ? null : document.getElementById("clText").textContent, age: document.getElementById("clAge").textContent, old: c.classList.contains("old")}; });
     const lineIs = t => tab.waitForFunction(t => document.getElementById("clText").textContent === t, t, {timeout: 8000}).then(() => true).catch(() => false);
     await tab.goto(base); await lineIs(status.text);
     const h1 = await head();
@@ -217,7 +226,8 @@ async page => {
 
     ok("a Claude reply to your note goes to the log and raises no notice", !/Claude replied in Notes/.test(await text("#notice")) && (await state()).questions.activity.some(e => e.notes && !e.asks && /Note reply saved/.test(e.text)), await text("#notice"));
     ok("the notice shows on the summary: Claude posted in Notes, with Open Notes and All activity", await sel() === "summary" && /Claude posted in Notes/.test(await text("#notice")) && (await text("#notice [data-go]")) === "Open Notes" && (await text("#notice [data-allact]")) === "All activity", await text("#notice"));
-    const acts = (await state()).questions.activity, newest = acts[acts.length - 1].text;
+    const acts = (await state()).questions.activity;
+    const newest = acts[acts.length - 1].text;
     ok("the hold and status are gone and the Claude line falls back to the newest entry", !/Pending research/.test(await text('.qbtn[data-q="Q3"]')) && await page.$eval("#pendBtn", el => el.hidden) && (await text("#claudeLine")).startsWith(newest), await text("#claudeLine"));
     ok("the header derives Round 2 · Interview", (await text("#roundLbl")) === "Round 2 · Interview", await text("#roundLbl"));
     await tap("#notice [data-go]", 300);
@@ -225,10 +235,13 @@ async page => {
     ok("the notice moves on to Round 2 added, whose restate waits on you, and Go names the round's first question", /Round 2 added/.test(await text("#notice")) && (await text("#notice [data-go]")) === "Go to Q6", await text("#notice"));
     await page.emulateMedia({colorScheme: "light"}); await settle(100);
     const noteRatios = await page.$$eval(".nmsg.claude .hl time, .nmsg.claude .hl .dot", els => els.map(el => {
-      const rgb = s => s.match(/[\d.]+/g).map(Number), lum = c => { const v = c.slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
-      let b = el, bg = null;
+      const rgb = s => s.match(/[\d.]+/g).map(Number);
+      const lum = c => { const v = c.slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+      let b = el;
+      let bg = null;
       while (b && !bg) { const c = rgb(getComputedStyle(b).backgroundColor); if (c.length < 4 || c[3] > 0) bg = c; else b = b.parentElement; }
-      const l1 = lum(rgb(getComputedStyle(el).color)), l2 = lum(bg);
+      const l1 = lum(rgb(getComputedStyle(el).color));
+      const l2 = lum(bg);
       return +((Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05)).toFixed(2);
     }));
     ok("Notes timestamps and separator dots on Claude's note have at least 4.5:1 contrast in the light theme", noteRatios.length >= 2 && noteRatios.every(r => r >= 4.5), JSON.stringify(noteRatios));
@@ -253,7 +266,8 @@ async page => {
 
     await pick("Q6"); await arm("a"); await tap("[data-save]", 700);
     ok("the header counts commitments on accepted questions only", (await text("#assumeCount")) === "5 to confirm", await text("#assumeCount"));
-    const inView = s => page.$eval(s, el => { const r = el.getBoundingClientRect(), v = document.getElementById("dscroll").getBoundingClientRect(); return r.top >= v.top - 2 && r.top < v.bottom; }).catch(() => false);
+    const inView = s => page.$eval(s, el => { const r = el.getBoundingClientRect();
+const v = document.getElementById("dscroll").getBoundingClientRect(); return r.top >= v.top - 2 && r.top < v.bottom; }).catch(() => false);
     await pick("Q6");
     ok("an accepted card with unconfirmed commitments links to its To confirm entries", (await text('[data-toconfirm="Q6"]')) === "Review commitments to confirm");
     await tap('[data-toconfirm="Q6"]', 400);
@@ -263,7 +277,8 @@ async page => {
     ok("the header link scrolls to the list and each group links to its question", await inView("#toConfirm") && await page.$$eval("#toConfirm .crows", els => els.every(e => !!e.querySelector('.ref[data-q="' + e.id.slice(3) + '"]'))));
     const n0 = (await events()).length;
     await tap('#toConfirm [data-cq="Q1"][data-confirm="0"]', 700);
-    const ev = await events(), cf = ev[ev.length - 1];
+    const ev = await events();
+    const cf = ev[ev.length - 1];
     ok("a tick posts one confirm and lowers the count", ev.length === n0 + 1 && cf.kind === "confirm" && cf.id === "Q1" && cf.alt === "0" && (await text("#assumeCount")) === "4 to confirm", JSON.stringify(cf) + " " + await text("#assumeCount"));
     await page.focus("#sc-Q6-1"); await page.evaluate(() => { document.getElementById("sc-Q6-1").__mark = 1; });
     await post({kind: "note", text: "A note while a tick has focus"}); await settle(900);
@@ -273,8 +288,10 @@ async page => {
     const all = (await state()).questions.activity;
     const panel = await page.evaluate(() => { const lis = [...document.querySelectorAll("#fbody .act-list li")]; return {open: document.getElementById("fly").classList.contains("open"), title: document.getElementById("flyTitle").textContent, first: lis.length ? lis[0].innerText : "", times: lis.filter(li => li.querySelector("time")).length, refs: document.querySelectorAll("#fbody .act-list .ref[data-q]").length, badge: document.getElementById("actBadge").hidden}; });
     ok("the Claude line opens Activity, newest first with times and question links, and clears the badge", panel.open && panel.title === "Activity" && panel.first.includes(all[all.length - 1].text) && panel.times === all.length && panel.refs > 0 && panel.badge, JSON.stringify(panel).slice(0, 200));
-    const split = await page.evaluate(() => { const log = document.getElementById("actLog"); const nh = document.getElementById("actNeeds"), nl = nh.nextElementSibling; return {needs: nh.textContent, inNeeds: nl && nl.matches("ol") ? [...nl.querySelectorAll("li")].map(li => li.textContent) : [], log: log ? log.querySelector("summary").textContent : "", open: log ? log.open : null, inLog: log ? [...log.querySelectorAll("li")].map(li => li.textContent) : []}; });
-    const nn = +/\((\d+)\)/.exec(split.needs)[1], nl = +/\((\d+)\)/.exec(split.log)[1];
+    const split = await page.evaluate(() => { const log = document.getElementById("actLog"); const nh = document.getElementById("actNeeds");
+const nl = nh.nextElementSibling; return {needs: nh.textContent, inNeeds: nl && nl.matches("ol") ? [...nl.querySelectorAll("li")].map(li => li.textContent) : [], log: log ? log.querySelector("summary").textContent : "", open: log ? log.open : null, inLog: log ? [...log.querySelectorAll("li")].map(li => li.textContent) : []}; });
+    const nn = +/\((\d+)\)/.exec(split.needs)[1];
+    const nl = +/\((\d+)\)/.exec(split.log)[1];
     ok("Activity splits Needs you, which lists the added round (its restate waits on you), from a collapsed Log that holds the ledger churn and the reply to your note", nn > 0 && nn + nl === all.length && Object.is(split.open, false) && split.inNeeds.some(t => /Round 2 added/.test(t)) && !split.inLog.some(t => /Round 2 added/.test(t)) && split.inLog.some(t => /Added a retry note to Q1/.test(t)) && split.inLog.some(t => /Note reply saved/.test(t)), JSON.stringify(split).slice(0, 240));
     const seen = await page.evaluate(() => Object.keys(localStorage).filter(k => /:actSeen$/.test(k)).map(k => localStorage.getItem(k)).join(""));
     ok("the seen marker stores no entry text", seen.length > 0 && !seen.includes("Round 2 added"), seen.slice(0, 120));
@@ -311,7 +328,8 @@ async page => {
     ok("Wrap up warns Understanding not confirmed yet", /Understanding not confirmed yet/.test(await text("#unconfWarn")));
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       await page.setViewportSize({width: w, height: h}); await settle(200);
-      const hit = await page.evaluate(() => { const a = document.querySelector('[data-understand="confirm"]').getBoundingClientRect(), b = document.getElementById("offText").getBoundingClientRect(); return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top); });
+      const hit = await page.evaluate(() => { const a = document.querySelector('[data-understand="confirm"]').getBoundingClientRect();
+const b = document.getElementById("offText").getBoundingClientRect(); return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top); });
       ok("at " + w + "x" + h + " Confirm does not overlap the numbers box", !hit);
     }
     await page.setViewportSize({width: 1400, height: 860}); await settle(200);
@@ -365,7 +383,8 @@ async page => {
     ok("a dropped connection reads Connection lost: check the terminal and announces it", wentOff && await page.$eval("#pill", el => el.getAttribute("aria-live")) === "polite", await text("#pill"));
     await page.context().setOffline(false);
     await post({id: "Q4", kind: "ask", text: "Asked while the tab was away"});
-    const fetched = [], t0 = Date.now();
+    const fetched = [];
+    const t0 = Date.now();
     page.on("request", r => { if (/\/api\/state$/.test(r.url())) fetched.push(Date.now() - t0); });
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     const back = await until(() => !/^Connection lost/.test(document.getElementById("pill").textContent), null, 10000);
@@ -384,8 +403,10 @@ async page => {
     ok("Confirm posts confirm-understanding and the summary reads Confirmed with its time", cu.kind === "confirm-understanding" && cu.alt === "confirm" && cu.contentRev === 2 && /^Confirmed \S/.test(await text("#uDone")) && !(await page.$("#unconfWarn")), JSON.stringify(cu) + " " + await text("#uDone"));
     ok("a Confirm clears the banner", await page.$eval("#reBanner", el => el.hidden));
     {
-      const t5 = Date.now(), at = ms => new Date(t5 + ms).toISOString();
-      const ask = (ms, t) => ({at: at(ms), by: "claude", text: t, needsAnswer: true}), plain = (ms, t) => ({at: at(ms), by: "claude", text: t});
+      const t5 = Date.now();
+      const at = ms => new Date(t5 + ms).toISOString();
+      const ask = (ms, t) => ({at: at(ms), by: "claude", text: t, needsAnswer: true});
+      const plain = (ms, t) => ({at: at(ms), by: "claude", text: t});
       let extra = {notes: [], mine: []};
       const {tab, errs, close} = await patchedTab((s, ev, n) => {
         s.questions.notes = [...(s.questions.notes || []), ...extra.notes];
@@ -412,11 +433,12 @@ async page => {
       await close();
       ok("the Notes-check tab raised no page errors", errs.length === 0, errs.join(" | "));
     }
-    const w0 = (await events()).length, chip = await text("#wrapChip");
+    const w0 = (await events()).length;
+    const chip = await text("#wrapChip");
     ok("the header chip counts what is outstanding before wrap-up", /^\d+ before wrap-up$/.test(chip) && !(await page.$eval("#wrapChip", el => el.hidden)), chip);
     await tap("#wrapChip", 300);
     const viaChip = await dlgItems();
-    ok("the chip opens the confirm list, with Wrap up anyway, and sends nothing", await page.$eval("#dlg", d => d.open) && viaChip.length === parseInt(chip, 10) && viaChip.some(x => /^\d+ questions? (is|are) still open: Q\d/.test(x)) && (await text("#dlgOk")) === "Wrap up anyway" && (await events()).length === w0, viaChip.join(" | "));
+    ok("the chip opens the confirm list, with Wrap up anyway, and sends nothing", await page.$eval("#dlg", d => d.open) && viaChip.length === Number.parseInt(chip, 10) && viaChip.some(x => /^\d+ questions? (is|are) still open: Q\d/.test(x)) && (await text("#dlgOk")) === "Wrap up anyway" && (await events()).length === w0, viaChip.join(" | "));
     await tap("#dlgCancel", 300);
     await tap("[data-wrapup]", 300);
     const viaBtn = await dlgItems();
@@ -440,7 +462,10 @@ async page => {
       const long = "Q8_runner_image_cache_key_follow_up_0123456789";
       await pick(long);
       const row = await page.evaluate(id => {
-        const list = document.getElementById("railList"), b = list.querySelector('.qbtn[data-q="' + id + '"]'), r = b.getBoundingClientRect(), c = b.querySelector(".chip").getBoundingClientRect();
+        const list = document.getElementById("railList");
+        const b = list.querySelector('.qbtn[data-q="' + id + '"]');
+        const r = b.getBoundingClientRect();
+        const c = b.querySelector(".chip").getBoundingClientRect();
         return {scroll: list.scrollWidth, client: list.clientWidth, h: Math.round(r.height), title: Math.round(b.querySelector(".qtitle").getBoundingClientRect().width), chip: c.width > 0 && c.right <= r.right + 0.5, full: b.querySelector(".qid").title === id};
       }, long);
       ok("at " + w + " px a long unbroken question id keeps the rail from scrolling sideways, its row under 200 px, its title 100 px wide and its chip whole", row.scroll <= row.client && row.h < 200 && row.title >= 100 && row.chip && row.full, JSON.stringify(row));
@@ -448,7 +473,8 @@ async page => {
       for (const v of ["Q3", "summary"]) {
         if (v === "summary") await tap("#sumBtn", 300); else await pick(v);
         fit.push(await page.evaluate(() => {
-          const W = innerWidth, inView = id => { const r = document.getElementById(id).getBoundingClientRect(); return r.left >= 0 && r.right <= W; };
+          const W = innerWidth;
+          const inView = id => { const r = document.getElementById(id).getBoundingClientRect(); return r.left >= 0 && r.right <= W; };
           return {scroll: document.scrollingElement.scrollWidth, W, wrap: inView("sumBtn"), counts: ["meterText", "pendBtn", "assumeCount"].every(id => document.getElementById(id).hidden || inView(id)), line: document.getElementById("clText").textContent.length};
         }));
       }
@@ -456,7 +482,9 @@ async page => {
     }
     await page.setViewportSize({width: 390, height: 844});
     await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await settle(600);
-    const first = await page.evaluate(() => { const t = document.querySelector("main.detail h3"), r = t && t.getBoundingClientRect(), c = document.getElementById("claudeLine"); return {bottom: r ? Math.round(r.bottom) : null, scroll: scrollY, head: Math.round(document.querySelector("header.top").getBoundingClientRect().height), line: c.hidden ? 0 : Math.round(c.getBoundingClientRect().height), text: c.hidden ? 0 : document.getElementById("clText").textContent.length}; });
+    const first = await page.evaluate(() => { const t = document.querySelector("main.detail h3");
+const r = t && t.getBoundingClientRect();
+const c = document.getElementById("claudeLine"); return {bottom: r ? Math.round(r.bottom) : null, scroll: scrollY, head: Math.round(document.querySelector("header.top").getBoundingClientRect().height), line: c.hidden ? 0 : Math.round(c.getBoundingClientRect().height), text: c.hidden ? 0 : document.getElementById("clText").textContent.length}; });
     ok("at 390x844 the question title ends within the first screen with scroll at 0, the Claude line held to two lines", first.bottom !== null && first.bottom <= 844 && first.scroll === 0 && first.text > 400 && first.line < 60, JSON.stringify(first));
     await page.setViewportSize({width: 1400, height: 860}); await settle(200);
   }
@@ -465,7 +493,9 @@ async page => {
     ok("clearing the hold unlocks the dependent group", !(await page.$('.sec[data-key="g:g3"] .lock')) && !(await page.$eval('.sec[data-key="g:g3"]', el => el.classList.contains("locked"))));
     ok("the summary reads All answered once the research returns", (await text("#dscroll .done-h")) === "All answered", await text("#dscroll .done-h"));
 
-    const st = await state(), lis = st.listener, readLeft = lis.lastDeliverAt ? (lis.lastDeliverAt + st.settings.readingWindow.value) * 1000 - Date.now() : 0;
+    const st = await state();
+    const lis = st.listener;
+    const readLeft = lis.lastDeliverAt ? (lis.lastDeliverAt + st.settings.readingWindow.value) * 1000 - Date.now() : 0;
     const calm = await until(() => document.getElementById("pill").textContent === "Idle", null, Math.max(40000, readLeft + 5000));
     ok("with nothing pending and no watcher the pill reads Idle, not an error", calm && await page.$eval("#pill", el => el.className === "pill rest" && el.getAttribute("aria-live") === "off"), await text("#pill"));
     await post({kind: "note", text: "Anything else?"});
@@ -561,7 +591,8 @@ async page => {
     await typed("see #123 for the cache key");
     ok("a bare issue number is not a label", (await last()).text === "see #123 for the cache key" && (await last()).kind === "own", JSON.stringify(await last()));
     await pick("Q10"); await page.fill("#note", "#1, is the cache shared?"); await tap('[data-act="ask"]', 400);
-    const da = await dialogOf(), r2 = (await events()).length;
+    const da = await dialogOf();
+    const r2 = (await events()).length;
     ok("Ask Claude on a note starting with #1 asks the same, with Send as a question", da.open && da.title === "Did you mean Accept with note?" && da.alt === "Send as a question", JSON.stringify(da));
     await page.keyboard.press("Escape"); await settle(300);
     ok("backing out of the ask sends nothing", (await events()).length === r2 && (await page.inputValue("#note")) === "#1, is the cache shared?");
@@ -578,11 +609,11 @@ async page => {
     ok("the restatement shows a line diff against the newest confirmed rev", !!df && /rev 2/.test(df.head) && df.sec === "Constraints" && /Builds stop at ten minutes\./.test(df.del) && /share one cache/.test(df.ins), JSON.stringify(df));
     ok("after the wrap-up the banner is not shown, since Confirm is gone", await page.$eval("#reBanner", el => el.hidden));
     const sumProbe = () => page.evaluate(() => {
-      const broken = [], tbl = document.querySelector("table.sum");
+      const broken = [];
+      const tbl = document.querySelector("table.sum");
       tbl.querySelectorAll("td, th").forEach(c => {
         const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
-        let n;
-        while ((n = w.nextNode())) for (const m of n.nodeValue.matchAll(/[^\s-]+/g)) {
+        for (let n = w.nextNode(); n; n = w.nextNode()) for (const m of n.nodeValue.matchAll(/[^\s-]+/g)) {
           const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
           if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) broken.push(m[0]);
         }
@@ -594,7 +625,8 @@ async page => {
     const sum = await sumProbe();
     ok("at 1024 px no Decisions cell breaks inside a word and each id chip stays on one line", sum.n > 5 && sum.broken.length === 0 && sum.chip < 24, JSON.stringify(sum));
     await page.setViewportSize({width: 390, height: 844}); await settle(300);
-    const sum390 = await sumProbe(), cells390 = await page.evaluate(() => {
+    const sum390 = await sumProbe();
+    const cells390 = await page.evaluate(() => {
       const bad = [...document.querySelectorAll("table.sum th, table.sum td, table.sum td *")].filter(c => { const s = getComputedStyle(c); return s.wordBreak === "break-all" || s.overflowWrap === "anywhere"; }).length;
       return {bad, page: document.scrollingElement.scrollWidth, W: innerWidth};
     });
@@ -657,7 +689,7 @@ async page => {
     ok("the first note posted", sent.ok(), sent.status());
     await page.click("#title"); await page.keyboard.press("l"); if (await flyOpen()) await page.click("#flyClose");
     await page.evaluate(() => document.querySelector('[data-panel="notes"]').click()); await settle(300);
-    await page.evaluate(() => { const seen = window.__noteToasts = []; const mo = window.__noteToastObserver = new MutationObserver(() => { const t = (document.getElementById("noteToast") || {}).textContent; if (t && seen[seen.length - 1] !== t) seen.push(t); }); mo.observe(document.body, {subtree: true, childList: true, characterData: true}); });
+    await page.evaluate(() => { const seen = []; window.__noteToasts = seen; const mo = new MutationObserver(() => { const t = (document.getElementById("noteToast") || {}).textContent; if (t && seen[seen.length - 1] !== t) seen.push(t); }); window.__noteToastObserver = mo; mo.observe(document.body, {subtree: true, childList: true, characterData: true}); });
     await page.fill("#rv-comment-text", "second note"); await page.click("[data-sendnote]");
     ok("a save while a wake is in flight says queued, Claude is busy", await until(() => window.__noteToasts.some(t => /Queued, Claude is busy/.test(t)), null, 4000), JSON.stringify(await page.evaluate(() => window.__noteToasts)));
     await page.evaluate(() => window.__noteToastObserver.disconnect());
@@ -666,7 +698,8 @@ async page => {
     const pushed = await until(f => window.__io.applied !== f, frame, 5000);
     ok("the Notes send toast outlasts the next state push", pushed && /Queued, Claude is busy/.test(await text("#noteToast")), (pushed ? "" : "no frame; ") + await text("#noteToast"));
     await page.click("#flyClose", {timeout: 2000}).catch(() => {});
-    const closed = !(await flyOpen()), busy = /^Claude is working on /.test(await text("#workLine"));
+    const closed = !(await flyOpen());
+    const busy = /^Claude is working on /.test(await text("#workLine"));
     await page.evaluate(() => document.querySelector('[data-panel="notes"]').click()); await settle(300);
     ok("reopening Notes while a wake is in flight shows no busy note on its own", closed && busy && await text("#noteToast") === "", (closed ? "" : "Notes did not close; ") + (busy ? "" : "no wake in flight; ") + JSON.stringify(await text("#noteToast")));
     await page.click("#flyClose", {timeout: 2000}).catch(() => {});
@@ -676,9 +709,11 @@ async page => {
     const before = await text("#assumeCount");
     ok("while the understanding is unconfirmed the header counts commitments to confirm", /^\d+ to confirm$/.test(before), before);
     ok("the summary labels the one control Finish: export and end the session", (await text("[data-wrapup]")) === "Finish: export and end the session" && /Finish sent/.test(await text("#sumRest")), await text("#sumRest"));
-    const rev = (await state()).questions.restatement.rev, r = await post({kind: "confirm-understanding", alt: "confirm", text: "", contentRev: rev});
+    const rev = (await state()).questions.restatement.rev;
+    const r = await post({kind: "confirm-understanding", alt: "confirm", text: "", contentRev: rev});
     await settle(900);
-    const n = await page.$$eval("#toConfirm [data-confirm]", els => els.length), line = await text("#assumeCount");
+    const n = await page.$$eval("#toConfirm [data-confirm]", els => els.length);
+    const line = await text("#assumeCount");
     ok("after confirm-understanding the header says what the Confirm did and left", r.ok() && n > 0 && line === "Understanding confirmed · " + n + (n === 1 ? " commitment" : " commitments") + " unticked; they become named risks unless ticked", line);
     const uc = await text("#uCommit");
     ok("the summary explains that Confirm ticks nothing and unticked commitments become named risks, with a link to the list", /does not tick commitments/.test(uc) && /named risks?/.test(uc) && uc.includes(String(n)) && (await page.$$eval("#toConfirm [data-confirm]", els => els.length)) === n && !!(await page.$("#uCommit [data-toconfirm]")), uc);

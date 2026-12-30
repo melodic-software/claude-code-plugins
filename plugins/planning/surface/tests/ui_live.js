@@ -40,7 +40,10 @@ async page => {
     await page.click('#dscroll [data-confirm="0"]');
     const ticked = async () => ((await (await page.request.get(base + "api/state")).json()).responses.events || []).some(e => e.kind === "confirm" && e.id === "Q3" && !e.withdrawn);
     let saved = false;
-    for (let i = 0; i < 30 && !(saved = await ticked()); i++) await page.waitForTimeout(200);
+    for (let i = 0; i < 30 && !saved; i++) {
+      if (i > 0) await page.waitForTimeout(200);
+      saved = await ticked();
+    }
     ok("#7757: ticking Q3's commitment saves a confirm", saved);
     ok("#7757: Q3, accepted with every commitment ticked, wears no after-answer chip", !/after your answer/.test(await rail("Q3")), await rail("Q3"));
   }

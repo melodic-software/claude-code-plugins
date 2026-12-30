@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 const {
-  loadPlaywright,
+  launchBrowser,
   suite,
   recorder,
   until,
@@ -10,12 +10,12 @@ const {
   openClaude,
 } = require("./browser_harness");
 
-const CHOICE = "Which payment method should checkout offer first?",
-  TEXT = "Where should the order summary sit?";
-const ASK = "How do the big shops place the order summary?",
-  ANSWER = "Most keep it in a right column on desktop.";
-const ASK2 = "And on phones?",
-  LOCKQ = "Which side should the totals sit on?";
+const CHOICE = "Which payment method should checkout offer first?";
+const TEXT = "Where should the order summary sit?";
+const ASK = "How do the big shops place the order summary?";
+const ANSWER = "Most keep it in a right column on desktop.";
+const ASK2 = "And on phones?";
+const LOCKQ = "Which side should the totals sit on?";
 const CTX =
   "Today the summary sits under the form, so on phones the total is off screen until the last step.";
 const OPTS = [
@@ -40,8 +40,8 @@ const chooseSpread = (page) =>
   page.evaluate(() => {
     const rows = new Map();
     for (const li of document.querySelectorAll(".vf-opts > .vf-opt")) {
-      const top = Math.round(li.getBoundingClientRect().top),
-        b = li.querySelector(".vf-optchoose").getBoundingClientRect().top;
+      const top = Math.round(li.getBoundingClientRect().top);
+      const b = li.querySelector(".vf-optchoose").getBoundingClientRect().top;
       if (!rows.has(top)) rows.set(top, []);
       rows.get(top).push(b);
     }
@@ -51,30 +51,20 @@ const chooseSpread = (page) =>
       perRow: multi.map((r) => r.length),
       spread: Math.max(0, ...multi.map((r) => Math.max(...r) - Math.min(...r))),
       lines: [...document.querySelectorAll(".vf-opts .vf-optlabel")].map((l) =>
-        Math.round(l.getBoundingClientRect().height / parseFloat(getComputedStyle(l).lineHeight)),
+        Math.round(
+          l.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(l).lineHeight),
+        ),
       ),
       feet: [...document.querySelectorAll(".vf-opts .vf-optn")].map((n) => n.textContent),
     };
   });
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_question_layout.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_question_layout"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_question_layout.js");
+  if (!browser) return 0;
+  const s = suite("ui_question_layout");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("qlayout");
     s.apply(A.dir, [
@@ -117,8 +107,8 @@ async function main() {
 
     const ctxOf = (page) =>
       page.evaluate(() => {
-        const c = document.querySelector(".vf-qctx"),
-          t = document.querySelector(".vf-qtext");
+        const c = document.querySelector(".vf-qctx");
+        const t = document.querySelector(".vf-qtext");
         return {
           shown: !!c && !c.hidden && c.getClientRects().length > 0,
           text: c?.textContent.trim() || "",
@@ -288,9 +278,9 @@ async function main() {
     );
 
     const card = await ann.evaluate(() => {
-      const li = [...document.querySelectorAll(".vf-res")].pop(),
-        askBox = li.querySelector(".vf-qa-ask"),
-        ansBox = li.querySelector(".vf-qa-ans");
+      const li = [...document.querySelectorAll(".vf-res")].pop();
+      const askBox = li.querySelector(".vf-qa-ask");
+      const ansBox = li.querySelector(".vf-qa-ans");
       const fs = (el) => getComputedStyle(el.querySelector(".vf-rich")).fontSize;
       const label = (box) => [...box.querySelector(".vf-qa-lbl").children].pop().textContent;
       return {
@@ -323,8 +313,8 @@ async function main() {
           const li = [...document.querySelectorAll(".vf-threq")].find((x) =>
             x.textContent.includes(t),
           );
-          const ans = li?.querySelector(".vf-qa-ans"),
-            line = ans?.querySelector(".vf-runline");
+          const ans = li?.querySelector(".vf-qa-ans");
+          const line = ans?.querySelector(".vf-runline");
           return (
             !!line &&
             !ans.hidden &&
@@ -384,14 +374,16 @@ async function main() {
     await joinAs(cy, "Cy");
     await until(cy, (t) => document.querySelector(".vf-qtext")?.textContent === t, CHOICE);
     const fit = await cy.evaluate(() => {
-      const ta = document.getElementById("vf-answer"),
-        cs = getComputedStyle(ta),
-        cx = document.createElement("canvas").getContext("2d");
+      const ta = document.getElementById("vf-answer");
+      const cs = getComputedStyle(ta);
+      const cx = document.createElement("canvas").getContext("2d");
       cx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       return {
         text: ta.placeholder,
         need: Math.ceil(cx.measureText(ta.placeholder).width),
-        room: Math.floor(ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)),
+        room: Math.floor(
+          ta.clientWidth - Number.parseFloat(cs.paddingLeft) - Number.parseFloat(cs.paddingRight),
+        ),
         disabled: ta.disabled,
       };
     });

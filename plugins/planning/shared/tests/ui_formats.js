@@ -1,20 +1,21 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, snap, joinAs, png } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, snap, joinAs, png } = require("./browser_harness");
 
 const DIAGRAM_ALT = "Checkout flow: cart, then address, then payment, then review.";
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40"><rect x="2" y="2" width="60" height="36" fill="none" stroke="black"/><text x="10" y="25">Cart</text></svg>';
 const q = (id, text, format, extra = {}) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format, ...extra });
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_formats.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
-  let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite("ui_formats"), { ok } = s, rec = recorder(browser);
+  const browser = await launchBrowser("ui_formats.js");
+  if (!browser) return 0;
+  const s = suite("ui_formats");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("formats");
-    const shot = s.asset(A.dir, "shot.png", png(1, 1)), svg = s.asset(A.dir, "flow.svg", SVG);
+    const shot = s.asset(A.dir, "shot.png", png(1, 1));
+    const svg = s.asset(A.dir, "flow.svg", SVG);
     const v1 = s.asset(A.dir, "v1.html", "<!doctype html><html><body><p>One</p></body></html>");
     const v2 = s.asset(A.dir, "v2.html", "<!doctype html><html><body><p>Two</p></body></html>");
     s.apply(A.dir, [{ op: "set-title", title: "Checkout formats" }, { op: "open-round", questions: [q("Q20", "Which browsers do your customers use?", { kind: "text" })] }]);
@@ -90,7 +91,8 @@ async function main() {
     ok("the owner sees it as Gus's own option", await chipIs(owner, "Pay on delivery", "Their own option"),
       await chipOn(owner, "Pay on delivery"));
     ok("the owner gets no Lock this one on Something else…, but does on a real option",
-      await until(owner, () => { const o = document.querySelector(".vf-opt.vf-opt-other .vf-optlock"), r = document.querySelector(".vf-opt:not(.vf-opt-other) .vf-optlock"); return !!o && o.hidden && !!r && !r.hidden; }));
+      await until(owner, () => { const o = document.querySelector(".vf-opt.vf-opt-other .vf-optlock");
+const r = document.querySelector(".vf-opt:not(.vf-opt-other) .vf-optlock"); return !!o && o.hidden && !!r && !r.hidden; }));
 
     await go(pia, "Which default payment method?");
     await pia.locator(".vf-opt", { hasText: "Card" }).locator(".vf-optchoose").tap();
@@ -176,10 +178,12 @@ async function main() {
     ok("rank by touch: the phone shows Gus on the question before the drag", await until(pia, () => [...document.querySelectorAll(":is(.vf-onit, .vf-qonit) .core-avatar")].some(a => a.offsetParent && a.dataset.name === "Gus")));
     const grip = item(pia, "Review").locator(".vf-rank-grip");
     await grip.scrollIntoViewIfNeeded();
-    const g = await grip.boundingBox(), top = await item(pia, "Address").boundingBox();
+    const g = await grip.boundingBox();
+    const top = await item(pia, "Address").boundingBox();
     const cdp = await pia.context().newCDPSession(pia);
     const at = (x, y) => [{ x: Math.round(x), y: Math.round(y) }];
-    const from = { x: g.x + g.width / 2, y: g.y + g.height / 2 }, to = { x: from.x, y: top.y + 4 };
+    const from = { x: g.x + g.width / 2, y: g.y + g.height / 2 };
+    const to = { x: from.x, y: top.y + 4 };
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from.x, from.y) });
     for (let i = 1; i <= 12; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(from.x, from.y + (to.y - from.y) * i / 12) }); await pia.waitForTimeout(20); }
     await pia.waitForTimeout(200);
@@ -259,7 +263,8 @@ async function main() {
 
     const B = await s.start("ux3");
     const phoneShot = s.asset(B.dir, "phone.png", png(390, 844, [700, 760]));
-    const pa = s.asset(B.dir, "a.png", png(1440, 900)), pb = s.asset(B.dir, "b.png", png(1440, 900, [100, 200]));
+    const pa = s.asset(B.dir, "a.png", png(1440, 900));
+    const pb = s.asset(B.dir, "b.png", png(1440, 900, [100, 200]));
     s.apply(B.dir, [{ op: "open-round", questions: [
       q("Q1", "Which checkout layout looks right?", { kind: "choice", options: [{ id: "opt-1", label: "One column", image: pa }, { id: "opt-2", label: "Two columns", image: pb }] }),
       q("Q2", "Did you mean this button?", { kind: "confirm", image: phoneShot, rect: { x: 10, y: 83, w: 80, h: 7 } }),
@@ -278,9 +283,13 @@ async function main() {
     const tabs = await tabTop();
     ok("phone, picture options: both Choose buttons are above the tab bar at first view", firstStill && chooseBottoms.length === 2 && chooseBottoms.every(b => b <= tabs),
       `${chooseBottoms} vs tab bar ${tabs}${firstStill ? "" : ", not settled"}`);
-    const markIn = async page => { const still = await settled(page, { rects: true }), m = await page.evaluate(() => {
-      const f = document.querySelector(".vf-confirm-fig"), r = e => e.getBoundingClientRect();
-      const box = r(f.querySelector(".vf-confirm-box")), img = r(f.querySelector(".vf-confirm-img")), m = r(f.querySelector(".vf-confirm-mark"));
+    const markIn = async page => { const still = await settled(page, { rects: true });
+const m = await page.evaluate(() => {
+      const f = document.querySelector(".vf-confirm-fig");
+      const r = e => e.getBoundingClientRect();
+      const box = r(f.querySelector(".vf-confirm-box"));
+      const img = r(f.querySelector(".vf-confirm-img"));
+      const m = r(f.querySelector(".vf-confirm-mark"));
       const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
       const drawn = !f.querySelector(".vf-confirm-mark").hidden && m.width > 0 && m.height > 0 && inside(m, img);
       return { ok: drawn && inside(m, box), seen: drawn && m.top < box.bottom && m.bottom > box.top, box: [box.width, box.height].map(Math.round), m: [m.left, m.top, m.width, m.height].map(Math.round), img: [img.top, img.height].map(Math.round), col: Math.round(r(f).width) };
@@ -331,7 +340,8 @@ async function main() {
     await bOwner.close();
     await nia.close();
     s.share(B.dir, "stop");
-    const statePath = require("node:path").join(B.dir, "state.json"), fsx = require("node:fs");
+    const statePath = require("node:path").join(B.dir, "state.json");
+    const fsx = require("node:fs");
     const doc = JSON.parse(fsx.readFileSync(statePath, "utf8"));
     doc.questions.find(x => x.id === "Q2").format.rect = { x: 40, y: 700, w: 300, h: 60 };
     fsx.writeFileSync(statePath, JSON.stringify(doc));
@@ -341,8 +351,10 @@ async function main() {
     await joinAs(ola, "Ola");
     await go(ola, "Did you mean this button?");
     await until(ola, () => document.querySelector(".vf-confirm-img")?.naturalWidth > 0 && !document.querySelector(".vf-confirm-fig").hidden);
+    const loaded = (await snap(ola)).questions.find(x => x.id === "Q2").format.rect?.y;
+    mk = await markIn(ola);
     ok("a pixel-sized rect from an earlier build loads and the page clamps its mark into the picture",
-      (await snap(ola)).questions.find(x => x.id === "Q2").format.rect?.y === 700 && (mk = await markIn(ola)).seen, JSON.stringify(mk));
+      loaded === 700 && mk.seen, JSON.stringify(mk));
 
     await go(pia, "Which payment methods should checkout offer?");
     ok("on the phone the options fit the width", await pia.evaluate(() => { const f = document.querySelector(".vf-fmt"); return f.scrollWidth <= f.clientWidth + 1; }));

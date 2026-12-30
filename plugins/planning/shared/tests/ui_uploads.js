@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { loadPlaywright, suite, recorder, until, snap, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, snap, joinAs } = require("./browser_harness");
 
 const PHONE = {
   viewport: { width: 390, height: 844 },
@@ -32,22 +32,12 @@ function pdfBytes() {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_uploads.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_uploads"),
-    { ok } = s,
-    rec = recorder(browser),
-    pickedFiles = fs.mkdtempSync(path.join(os.tmpdir(), "ui-uploads-"));
+  const browser = await launchBrowser("ui_uploads.js");
+  if (!browser) return 0;
+  const s = suite("ui_uploads");
+  const { ok } = s;
+  const rec = recorder(browser);
+  const pickedFiles = fs.mkdtempSync(path.join(os.tmpdir(), "ui-uploads-"));
   try {
     const A = await s.start("uploads");
     s.apply(A.dir, [
@@ -179,10 +169,10 @@ async function main() {
     ok(
       "the one attach picker offers Upload a file and nothing it cannot send",
       await ann.evaluate(() => {
-        const d = document.querySelector("dialog.vf-attdlg"),
-          shown = [...d.querySelectorAll(".vf-seg-btn")]
-            .filter((b) => !b.hidden)
-            .map((b) => b.textContent);
+        const d = document.querySelector("dialog.vf-attdlg");
+        const shown = [...d.querySelectorAll(".vf-seg-btn")]
+          .filter((b) => !b.hidden)
+          .map((b) => b.textContent);
         return shown.length <= 1 && !!d.querySelector(".vf-rpfield:not([hidden]) input[type=file]");
       }),
     );
@@ -193,8 +183,8 @@ async function main() {
       JSON.stringify(box),
     );
     await ann.keyboard.press("Escape");
-    const data = pdfBytes(),
-      sha = crypto.createHash("sha256").update(data).digest("hex");
+    const data = pdfBytes();
+    const sha = crypto.createHash("sha256").update(data).digest("hex");
     // Why: the driver needs over 30 seconds to send a file this size as bytes on a slow runner.
     const pdf = path.join(pickedFiles, "funnel.pdf");
     fs.writeFileSync(pdf, data);
@@ -292,8 +282,8 @@ async function main() {
       "the server's record holds the whole file's sha256",
       (await mine(ann, "funnel.pdf"))?.status.sha256 === sha,
     );
-    const dir = path.join(A.dir, "uploads", "accepted"),
-      saved = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    const dir = path.join(A.dir, "uploads", "accepted");
+    const saved = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
     ok(
       "the received file is byte for byte what she offered, under a name the server made",
       saved.length === 1 &&

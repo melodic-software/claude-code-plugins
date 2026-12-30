@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, until, snap } = require("./browser_harness");
+const { launchBrowser, suite, until, snap } = require("./browser_harness");
 
 const textQ = (id, text, extra = {}) => ({
   id,
@@ -13,29 +13,20 @@ const textQ = (id, text, extra = {}) => ({
 });
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_journey.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_journey"),
-    { ok, share, apply, results } = s;
-  const errors = [],
-    csp = [],
-    stateUrls = [],
-    tooFast = [];
+  const browser = await launchBrowser("ui_journey.js");
+  if (!browser) return 0;
+  const s = suite("ui_journey");
+  const { ok, share, apply, results } = s;
+  const errors = [];
+  const csp = [];
+  const stateUrls = [];
+  const tooFast = [];
   async function openPage(url, init, before) {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     await ctx.addInitScript(() =>
       document.addEventListener("securitypolicyviolation", (e) => {
-        (window.__csp ||= []).push(`${e.violatedDirective} ${e.blockedURI}`);
+        window.__csp ||= [];
+        window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`);
       }),
     );
     if (init) await ctx.addInitScript(init.fn, init.arg);

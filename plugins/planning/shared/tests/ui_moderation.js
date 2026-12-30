@@ -1,14 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const {
-  loadPlaywright,
-  suite,
-  recorder,
-  until,
-  settled,
-  snap,
-  joinAs,
-} = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 
 const PHONE = {
   viewport: { width: 390, height: 844 },
@@ -36,21 +28,11 @@ const askToJoin = async (page, name) => {
 };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_moderation.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_moderation"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_moderation.js");
+  if (!browser) return 0;
+  const s = suite("ui_moderation");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("moderation");
     s.apply(A.dir, [
@@ -89,9 +71,9 @@ async function main() {
       await until(
         gus,
         (intro) => {
-          const c = document.querySelector(".vf-orient"),
-            t = document.querySelector(".vf-orient-intro"),
-            qt = document.querySelector(".vf-qtext");
+          const c = document.querySelector(".vf-orient");
+          const t = document.querySelector(".vf-orient-intro");
+          const qt = document.querySelector(".vf-qtext");
           return (
             !!c &&
             !c.hidden &&
@@ -484,9 +466,9 @@ async function main() {
           [...document.querySelectorAll(sel)].some(
             (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden",
           );
-        const ev = document.querySelector(".vf-ev"),
-          r = ev.getBoundingClientRect(),
-          mid = (r.left + r.right) / 2;
+        const ev = document.querySelector(".vf-ev");
+        const r = ev.getBoundingClientRect();
+        const mid = (r.left + r.right) / 2;
         return {
           title: document.querySelector(".vf-ev-title").textContent,
           intro: seen(".vf-ev-intro") ? document.querySelector(".vf-ev-intro").textContent : "",

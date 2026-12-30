@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const text = (id, t, purpose, extra = {}) => ({
   id,
@@ -58,29 +58,19 @@ const becomes = (page, t, stat) =>
   );
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_took_part.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_took_part"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_took_part.js");
+  if (!browser) return 0;
+  const s = suite("ui_took_part");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("took-part");
     const owner = await rec.open(A.ownerUrl);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
-    const bo = await rec.open(A.localUrl),
-      cy = await rec.open(A.localUrl);
-    const boPid = await joinAs(bo, "Bo"),
-      cyPid = await joinAs(cy, "Cy");
+    const bo = await rec.open(A.localUrl);
+    const cy = await rec.open(A.localUrl);
+    const boPid = await joinAs(bo, "Bo");
+    await joinAs(cy, "Cy");
     s.apply(A.dir, [
       {
         op: "open-round",
@@ -179,8 +169,8 @@ async function main() {
       JSON.stringify(await owner.evaluate(() => window.Core.snapshot()?.behind)),
     );
     const seg = async (page, label) => {
-      const sb = page.locator(".vf-bar .vf-seg-btn", { hasText: label }),
-        more = page.locator(".vf-viewopts");
+      const sb = page.locator(".vf-bar .vf-seg-btn", { hasText: label });
+      const more = page.locator(".vf-viewopts");
       if (!(await sb.isVisible()) && (await more.isVisible())) await more.click();
       await sb.click({ timeout: 5000 });
     };
@@ -207,14 +197,14 @@ async function main() {
     const behindRows = await owner.evaluate(() =>
       [...document.querySelectorAll(".vf-hpeople > li")]
         .map((li) => li.querySelector("[data-pid]")?.dataset.pid)
-        .sort()
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
         .join(),
     );
     const owing = await owner.evaluate(() =>
       Object.entries(window.Core.snapshot().behind)
         .filter(([, n]) => n > 0)
         .map(([p]) => p)
-        .sort()
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
         .join(),
     );
     ok(

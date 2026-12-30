@@ -2,7 +2,7 @@
 "use strict";
 const path = require("node:path");
 const {
-  loadPlaywright,
+  launchBrowser,
   suite,
   recorder,
   until,
@@ -30,11 +30,11 @@ const OPEN_RE = /^--- SESSION DATA ([0-9a-f]{16}) ---$/m;
 function block(prompt) {
   const m = prompt.match(OPEN_RE);
   if (!m) return null;
-  const open = m[0],
-    close = `--- END SESSION DATA ${m[1]} ---`,
-    lines = prompt.split("\n");
-  const a = lines.indexOf(open),
-    b = lines.indexOf(close);
+  const open = m[0];
+  const close = `--- END SESSION DATA ${m[1]} ---`;
+  const lines = prompt.split("\n");
+  const a = lines.indexOf(open);
+  const b = lines.indexOf(close);
   return {
     mark: m[1],
     open,
@@ -59,8 +59,8 @@ function dataBlock(ok) {
   };
   const a = ask("Plain ask");
   const b = ask("Plain ask");
-  const blockA = block(a),
-    blockB = block(b);
+  const blockA = block(a);
+  const blockB = block(b);
   ok(
     "a request prompt opens and closes its data block once, with a 16-hex-digit marker",
     !!blockA && blockA.opens === 1 && blockA.closes === 1 && blockA.inside !== null,
@@ -71,7 +71,7 @@ function dataBlock(ok) {
     !!blockB && blockA.mark !== blockB.mark,
     `${blockA?.mark} ${blockB?.mark}`,
   );
-  const at = !blockA ? -1 : a.indexOf(`\n${blockA.open}\n`);
+  const at = blockA ? a.indexOf(`\n${blockA.open}\n`) : -1;
   ok(
     "the framing line names that marker before the block opens",
     at > 0 &&
@@ -107,10 +107,10 @@ function dataBlock(ok) {
     typeof Connect.quote === "function" &&
       Connect.quote("Shipping costs — too high?") === "Shipping costs — too high?",
   );
-  const run = `${"#".repeat(64)}x`,
-    started = Date.now(),
-    quoted = Connect.quote(run),
-    ms = Date.now() - started;
+  const run = `${"#".repeat(64)}x`;
+  const started = Date.now();
+  const quoted = Connect.quote(run);
+  const ms = Date.now() - started;
   ok(
     "a long dash run with no marker after it passes through unchanged in well under a second",
     quoted === run && ms < 1000,
@@ -143,23 +143,11 @@ async function outside(page, sels) {
 }
 
 async function main() {
-  const s = suite("ui_connect"),
-    { ok } = s;
+  const s = suite("ui_connect");
+  const { ok } = s;
   dataBlock(ok);
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_connect.js's browser part needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return s.finish();
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return s.finish();
-  }
+  const browser = await launchBrowser("ui_connect.js's browser part");
+  if (!browser) return s.finish();
   const rec = recorder(browser);
   try {
     const A = await s.start("connect");
@@ -206,8 +194,8 @@ async function main() {
         headers: { ...headers, ...(body ? { "Content-Type": "application/json" } : {}) },
         body: body && JSON.stringify(body),
       }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
-    const sec = (secret) => ({ "X-Session-Secret": secret }),
-      wkey = (key) => ({ "X-Watcher-Key": key });
+    const sec = (secret) => ({ "X-Session-Secret": secret });
+    const wkey = (key) => ({ "X-Watcher-Key": key });
     const text = (page) => page.evaluate(() => document.body.innerText);
     const resLi = (page, summary) => page.locator(".vf-res", { hasText: summary });
 
@@ -232,8 +220,8 @@ async function main() {
       await until(ann.page, () => !document.querySelector(".vf-apconnect").hidden),
     );
 
-    const codeHref = await ann.page.getAttribute(".vf-apc-code", "href"),
-      deskHref = await ann.page.getAttribute(".vf-apc-desk", "href");
+    const codeHref = await ann.page.getAttribute(".vf-apc-code", "href");
+    const deskHref = await ann.page.getAttribute(".vf-apc-desk", "href");
     ok(
       "Claude Code link uses the documented claude-cli://open?q= form",
       codeHref.startsWith(SCHEMES[0]),

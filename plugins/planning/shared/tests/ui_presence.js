@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const HIDDEN_FOR = 180;
 const OFFLINE_AFTER = 90;
@@ -20,8 +20,8 @@ function hideable() {
     get: () => (hidden ? "hidden" : "visible"),
   });
   Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
-  const realTimeout = window.setTimeout.bind(window),
-    realInterval = window.setInterval.bind(window);
+  const realTimeout = window.setTimeout.bind(window);
+  const realInterval = window.setInterval.bind(window);
   const queued = new Map();
   let n = 0;
   const gate = (key, fn) => (hidden ? queued.set(key, fn) : fn());
@@ -68,21 +68,11 @@ function hideOnly() {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_presence.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_presence"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_presence.js");
+  if (!browser) return 0;
+  const s = suite("ui_presence");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("presence");
     s.apply(A.dir, [
@@ -140,9 +130,9 @@ async function main() {
     );
 
     await hid.waitForResponse((r) => new URL(r.url()).pathname === "/api/heartbeat");
-    const t0 = Date.now(),
-      samples = [],
-      hiddenBeats = [];
+    const t0 = Date.now();
+    const samples = [];
+    const hiddenBeats = [];
     hid.on("request", (r) => {
       if (new URL(r.url()).pathname === "/api/heartbeat")
         hiddenBeats.push((Date.now() - t0) / 1000);
@@ -246,8 +236,8 @@ async function main() {
 
     const twoTabs = (async () => {
       await tabB.evaluate(() => window.__setHidden(true));
-      const seen = [],
-        start = Date.now();
+      const seen = [];
+      const start = Date.now();
       for (let i = 0; Date.now() - start < 30000; i++) {
         if (i % 4 === 0) {
           await tabA
@@ -281,7 +271,7 @@ async function main() {
     })();
     await Promise.all([watch, meanwhile, twoTabs]);
 
-    const firstAway = samples.find((x) => x.hid === "away")?.t ?? Infinity;
+    const firstAway = samples.find((x) => x.hid === "away")?.t ?? Number.POSITIVE_INFINITY;
     ok(
       "the hidden tab shows Away within seconds of hiding",
       firstAway <= 5,
@@ -307,7 +297,7 @@ async function main() {
       `beats at ${hiddenBeats.map((t) => t.toFixed(0)).join(", ")} s`,
     );
     const lastSeen = Math.max(0, ...samples.filter((x) => x.gone !== "absent").map((x) => x.t));
-    const offAt = samples.find((x) => x.t > lastSeen)?.t ?? Infinity;
+    const offAt = samples.find((x) => x.t > lastSeen)?.t ?? Number.POSITIVE_INFINITY;
     ok(
       `the closed tab goes offline about ${OFFLINE_AFTER} s after it closed`,
       offAt >= OFFLINE_AFTER - 5 &&

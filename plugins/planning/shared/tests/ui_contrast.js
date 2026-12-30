@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 
 const q = (id, text, format, purpose = "decide") => ({
   id,
@@ -14,9 +14,9 @@ const choice = (labels) => ({
   kind: "choice",
   options: labels.map((label, i) => ({ id: `opt-${i + 1}`, label })),
 });
-const MAX_LIST = 8,
-  SETTLE_MS = 10000,
-  MODES = ["dark", "light"];
+const MAX_LIST = 8;
+const SETTLE_MS = 10000;
+const MODES = ["dark", "light"];
 
 function installColor() {
   const cv = document.createElement("canvas");
@@ -63,28 +63,28 @@ function installColor() {
 
 function tokenMatrix(modes) {
   const { paint, reads, ratio: ratioOf } = window.__color;
-  const rgb = (c) => paint([[c]]),
-    ratio = (a, b) => ratioOf(rgb(a), rgb(b));
-  const app = document.getElementById("app"),
-    was = app.dataset.theme,
-    out = [],
-    bgs = {};
+  const rgb = (c) => paint([[c]]);
+  const ratio = (a, b) => ratioOf(rgb(a), rgb(b));
+  const app = document.getElementById("app");
+  const was = app.dataset.theme;
+  const out = [];
+  const bgs = {};
   const tok = (n) => getComputedStyle(app).getPropertyValue(n).trim();
-  const hb = document.querySelector(".hover-probe"),
-    hover = { out: [], hovered: 0, min: null };
+  const hb = document.querySelector(".hover-probe");
+  const hover = { out: [], hovered: 0, min: null };
   for (const theme of modes) {
     app.dataset.theme = theme;
-    const tag = theme,
-      need = (what, r, n) => {
-        if (r + 0.005 < n) out.push(`${tag}: ${what} ${r.toFixed(2)}:1 < ${n}`);
-      };
+    const tag = theme;
+    const need = (what, r, n) => {
+      if (r + 0.005 < n) out.push(`${tag}: ${what} ${r.toFixed(2)}:1 < ${n}`);
+    };
     bgs[theme] = rgb(tok("--bg")).join(",");
     for (const s of ["--bg", "--sunk", "--pane", "--raise"])
       need(`--accent-text on ${s}`, ratio(tok("--accent-text"), tok(s)), 4.5);
     need("--on-accent on --link", ratio(tok("--on-accent"), tok("--link")), 4.5);
     if (hb?.isConnected && hb.matches(":hover")) {
-      const cs = getComputedStyle(hb),
-        r = ratio(cs.color, cs.backgroundColor);
+      const cs = getComputedStyle(hb);
+      const r = ratio(cs.color, cs.backgroundColor);
       hover.hovered++;
       for (const c of [cs.color, cs.backgroundColor])
         if (!reads(c)) hover.out.push(`${tag}: the canvas could not read ${c}`);
@@ -132,8 +132,8 @@ function scan() {
   const app = document.getElementById("app");
   const shown = (el) => {
     if (!el.isConnected || el.closest("[hidden], [inert]")) return false;
-    const cs = getComputedStyle(el),
-      r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
     return (
       cs.display !== "none" &&
       cs.visibility === "visible" &&
@@ -150,9 +150,9 @@ function scan() {
   const judge = (el, fgCss, need, what) => {
     const bgL = under(el);
     if (!bgL) return;
-    const bg = paint(bgL),
-      fg = paint([...bgL, [fgCss, alphaOf(el)]]),
-      r = ratio(fg, bg);
+    const bg = paint(bgL);
+    const fg = paint([...bgL, [fgCss, alphaOf(el)]]);
+    const r = ratio(fg, bg);
     measured++;
     if (r + 0.005 < need)
       out.push({ what: `${what} ${name(el)}`, ratio: +r.toFixed(2), need, fg, bg });
@@ -161,14 +161,14 @@ function scan() {
     if (el.closest("svg") || !shown(el) || inactive(el)) continue;
     const cs = getComputedStyle(el);
     if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) {
-      const px = parseFloat(cs.fontSize),
-        large = px >= 24 || (px >= 18.66 && +cs.fontWeight >= 700);
+      const px = Number.parseFloat(cs.fontSize);
+      const large = px >= 24 || (px >= 18.66 && +cs.fontWeight >= 700);
       judge(el, cs.color, large ? 3 : 4.5, "text");
     }
     if (el.matches("input:not([type=checkbox]):not([type=radio]), textarea")) {
       if (el.placeholder && !el.value)
         judge(el, getComputedStyle(el, "::placeholder").color, 4.5, "placeholder");
-      if (parseFloat(cs.borderTopWidth) >= 1 && el.parentElement) {
+      if (Number.parseFloat(cs.borderTopWidth) >= 1 && el.parentElement) {
         const bgL = under(el.parentElement);
         if (bgL) {
           measured++;
@@ -203,21 +203,11 @@ function proposeEdge() {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_contrast.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_contrast"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_contrast.js");
+  if (!browser) return 0;
+  const s = suite("ui_contrast");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("contrast");
     s.apply(A.dir, [

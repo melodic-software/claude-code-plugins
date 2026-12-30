@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs, png } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs, png } = require("./browser_harness");
 
 const q = (id, text, format) => ({
   id,
@@ -67,21 +67,11 @@ const pickOn = async (page, id, label) => {
 };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_advance.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_advance"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_advance.js");
+  if (!browser) return 0;
+  const s = suite("ui_advance");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("advance");
     const shot = s.asset(A.dir, "shot.png", png(400, 300));

@@ -1,25 +1,15 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const ANSWER = "answer-text-the-log-never-holds";
 const THROWN = "injected-clientlog-error";
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_clientlog.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let chromium;
-  try {
-    chromium = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_clientlog"),
-    { ok } = s;
+  const chromium = await launchBrowser("ui_clientlog.js");
+  if (!chromium) return 0;
+  const s = suite("ui_clientlog");
+  const { ok } = s;
   const rec = recorder(chromium);
   try {
     const A = await s.start("clientlog");

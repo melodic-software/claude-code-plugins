@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadPlaywright, suite, recorder, until, settled, snap, joinAs, png, openClaude } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, snap, joinAs, png, openClaude } = require("./browser_harness");
 
 const BUTTON_PATH = "html > body:nth-of-type(1) > main:nth-of-type(1) > section:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(1)";
 const VARIANT = `<!doctype html><html><head><style>body{margin:0;font:16px sans-serif}section{height:1400px;padding:24px}</style></head>
@@ -27,15 +27,20 @@ const LOOK = "The pay button: scroll to the order total, then compare the varian
 const FLOW_LOOK = "The second screenshot is the step after Pay.";
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_proto.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
-  let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite("ui_proto"), { ok } = s, rec = recorder(browser);
+  const browser = await launchBrowser("ui_proto.js");
+  if (!browser) return 0;
+  const s = suite("ui_proto");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("proto");
-    const v1 = s.asset(A.dir, "v1.html", VARIANT), v2 = s.asset(A.dir, "v2.png", png(300, 200, [80, 120])), elsewhere = s.asset(A.dir, "elsewhere.html", ELSEWHERE), v3 = s.asset(A.dir, "v3.html", leaver(elsewhere));
-    const shot1 = s.asset(A.dir, "flow-1.png", png(320, 200, [20, 60])), shot2 = s.asset(A.dir, "flow-2.png", png(320, 200, [120, 160])), single = s.asset(A.dir, "single.png", png(300, 220, [40, 80]));
+    const v1 = s.asset(A.dir, "v1.html", VARIANT);
+    const v2 = s.asset(A.dir, "v2.png", png(300, 200, [80, 120]));
+    const elsewhere = s.asset(A.dir, "elsewhere.html", ELSEWHERE);
+    const v3 = s.asset(A.dir, "v3.html", leaver(elsewhere));
+    const shot1 = s.asset(A.dir, "flow-1.png", png(320, 200, [20, 60]));
+    const shot2 = s.asset(A.dir, "flow-2.png", png(320, 200, [120, 160]));
+    const single = s.asset(A.dir, "single.png", png(300, 220, [40, 80]));
     s.apply(A.dir, [{ op: "set-title", title: "Checkout prototype" }, { op: "open-round", questions: [
       q("Q1", "Which checkout layout?", { kind: "prototype", lookAt: LOOK, variants: [{ id: "v-1", label: "One page", asset: v1 }, { id: "v-2", label: "Two steps", asset: v2 }] }),
       q("Q2", "What should the pay button say?", { kind: "text" }),
@@ -45,7 +50,8 @@ async function main() {
     ] }]);
     const ownerToken = new URL(A.ownerUrl).hash.replace(/^#owner=/, "");
     const owner = await rec.open(A.ownerUrl);
-    const refused = [], hear401 = ctx => ctx.on("response", r => { if (r.status() === 401) refused.push(`${r.request().method()} ${new URL(r.url()).pathname}`); });
+    const refused = [];
+    const hear401 = ctx => ctx.on("response", r => { if (r.status() === 401) refused.push(`${r.request().method()} ${new URL(r.url()).pathname}`); });
     hear401(owner.context());
     await until(owner, () => (window.Core.snapshot()?.questions || []).some(x => x.id === "Q1"));
     await owner.locator(".vf-q", { hasText: "Which checkout layout?" }).first().click();
@@ -58,7 +64,9 @@ async function main() {
     ok("the owner's Open prototype link holds no owner token", tile.text === "Open prototype" && tile.href === "/proto/Q1", tile.href);
     ok("the tile names both variants", tile.meta.startsWith("2 variants: One page, Two steps."), tile.meta);
     const cardLook = await owner.evaluate(() => {
-      const go = document.querySelector(".vf-proto-go"), look = go?.querySelector(".vf-proto-look"), open = go?.querySelector(".vf-proto-open");
+      const go = document.querySelector(".vf-proto-go");
+      const look = go?.querySelector(".vf-proto-look");
+      const open = go?.querySelector(".vf-proto-open");
       return { text: look?.textContent || "", shown: !!look?.checkVisibility(), beside: !!open && !!look && open.getBoundingClientRect().right <= look.getBoundingClientRect().left };
     });
     ok("the card says where to look, beside Open prototype", cardLook.text === `Where to look: ${LOOK}` && cardLook.shown && cardLook.beside, JSON.stringify(cardLook));
@@ -119,14 +127,16 @@ async function main() {
       && JSON.stringify(head.tabs) === JSON.stringify([["One page", "true"], ["Two steps", "false"]]), JSON.stringify(head));
     ok("the html variant is framed from /assets/ with the pin helper and a script-only sandbox", head.src === `/assets/${v1}?pin=1` && head.sandbox === "allow-scripts", JSON.stringify(head));
     const pageLook = await proto.evaluate(() => {
-      const look = document.querySelector(".vp-look"), tabs = document.querySelector(".vp-tabs");
+      const look = document.querySelector(".vp-look");
+      const tabs = document.querySelector(".vp-tabs");
       return { text: look?.textContent || "", above: !!look?.checkVisibility() && look.getBoundingClientRect().bottom <= tabs.getBoundingClientRect().top,
         views: !!document.querySelector(".vp-viewseg")?.checkVisibility() };
     });
     ok("the prototype page says where to look above the variant tabs", pageLook.text === `Where to look: ${LOOK}` && pageLook.above, JSON.stringify(pageLook));
     ok("a variant with one view offers no choice of views", !pageLook.views);
 
-    const fb = await proto.locator(".vp-frame").boundingBox(), sb = await proto.locator(".vp-side").boundingBox();
+    const fb = await proto.locator(".vp-frame").boundingBox();
+    const sb = await proto.locator(".vp-side").boundingBox();
     ok("desktop: the variant fills the stage beside the notes column", fb.height > 600 && fb.width > 800 && sb.x >= fb.x + fb.width - 1, JSON.stringify([fb, sb]));
     const frame = proto.frameLocator(".vp-frame");
     await frame.locator("#sec").waitFor();
@@ -193,7 +203,7 @@ async function main() {
       && near(ar.x, 47) && near(ar.y, 47) && ar.w === 6 && ar.h === 6, JSON.stringify(a2.anchor));
     ok("its pin sits on the picture where the note is", await until(proto, () => {
       const p = document.querySelector(".vp-layer .vp-pin");
-      return !!p && Math.abs(parseFloat(p.style.left) - 50) <= 0.5 && Math.abs(parseFloat(p.style.top) - 50) <= 0.5;
+      return !!p && Math.abs(Number.parseFloat(p.style.left) - 50) <= 0.5 && Math.abs(Number.parseFloat(p.style.top) - 50) <= 0.5;
     }));
     await proto.keyboard.press("Escape");
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
-const REPO = "octo-org/demo",
-  SHA = "0123456789abcdef0123456789abcdef01234567";
+const REPO = "octo-org/demo";
+const SHA = "0123456789abcdef0123456789abcdef01234567";
 const ISSUE = (n) => `https://github.com/${REPO}/issues/${n}`;
 const BLOB = (p, line) => `https://github.com/${REPO}/blob/${SHA}/${p}${line ? `#L${line}` : ""}`;
 const URL_IN_TEXT = "https://example.com/docs/a.html#12";
@@ -29,21 +29,11 @@ function rendered(marker) {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_reflinks.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_reflinks"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_reflinks.js");
+  if (!browser) return 0;
+  const s = suite("ui_reflinks");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("reflinks");
     s.apply(A.dir, [
@@ -83,8 +73,8 @@ async function main() {
       return ctx();
     };
     const linksAre = async (label, want) => {
-      const r = await waitHrefs(want),
-        got = JSON.stringify(hrefsOf(r));
+      const r = await waitHrefs(want);
+      const got = JSON.stringify(hrefsOf(r));
       ok(label, got === JSON.stringify(want), got);
       return r;
     };

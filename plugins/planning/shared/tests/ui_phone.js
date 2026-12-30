@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -18,21 +18,11 @@ const PHONE = {
 };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_phone.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_phone"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_phone.js");
+  if (!browser) return 0;
+  const s = suite("ui_phone");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("phone");
     s.apply(A.dir, [
@@ -54,9 +44,9 @@ async function main() {
     await ann.keyboard.insertText(LONG);
     const sheetStill = await settled(ann, { rects: true });
     const save = await ann.evaluate(() => {
-      const b = document.querySelector(".vf-composer-sheet .vf-sheetsave").getBoundingClientRect(),
-        t = document.querySelector("#vf-answer").getBoundingClientRect(),
-        vv = visualViewport;
+      const b = document.querySelector(".vf-composer-sheet .vf-sheetsave").getBoundingClientRect();
+      const t = document.querySelector("#vf-answer").getBoundingClientRect();
+      const vv = visualViewport;
       return {
         under: b.top >= t.bottom - 1,
         inView: b.bottom <= vv.offsetTop + vv.height + 1,
@@ -90,16 +80,16 @@ async function main() {
     const fit = {
       still,
       ...(await ann.evaluate((w) => {
-        const se = document.scrollingElement,
-          app = document.getElementById("app"),
-          ta = document.querySelector("#vf-answer");
+        const se = document.scrollingElement;
+        const app = document.getElementById("app");
+        const ta = document.querySelector("#vf-answer");
         const card = [...document.querySelectorAll(".vf-alist .vf-card")].find((c) =>
           c.textContent.includes(w),
         );
         const r = card?.getBoundingClientRect();
-        const cs = getComputedStyle(ta),
-          tr = ta.getBoundingClientRect(),
-          px = (v) => parseFloat(v) || 0;
+        const cs = getComputedStyle(ta);
+        const tr = ta.getBoundingClientRect();
+        const px = (v) => Number.parseFloat(v) || 0;
         const box = {
           l: tr.left + px(cs.borderLeftWidth) + px(cs.paddingLeft),
           r: tr.right - px(cs.borderRightWidth) - px(cs.paddingRight),
@@ -160,10 +150,10 @@ async function main() {
             !e.disabled,
         )
         .map((e) => {
-          const r = e.getBoundingClientRect(),
-            a = getComputedStyle(e, "::after"),
-            ring = a.content !== "none" && a.position === "absolute";
-          const out = (side) => (ring ? Math.max(0, -parseFloat(a[side]) || 0) : 0);
+          const r = e.getBoundingClientRect();
+          const a = getComputedStyle(e, "::after");
+          const ring = a.content !== "none" && a.position === "absolute";
+          const out = (side) => (ring ? Math.max(0, -Number.parseFloat(a[side]) || 0) : 0);
           return {
             e,
             w: r.width + out("left") + out("right"),
@@ -189,8 +179,8 @@ async function main() {
     const menu = await ann.evaluate(async () => {
       const m = document.querySelector(".vf-msgmenu");
       await Promise.all(m.getAnimations().map((a) => a.finished.catch(() => null)));
-      const r = m.getBoundingClientRect(),
-        vv = visualViewport;
+      const r = m.getBoundingClientRect();
+      const vv = visualViewport;
       const items = [...m.querySelectorAll(".vf-menu-item")].filter(
         (i) => i.getClientRects().length,
       );
@@ -254,8 +244,8 @@ async function main() {
       c.width = 32;
       c.height = 20;
       c.getContext("2d").fillRect(0, 0, 32, 20);
-      const blob = await new Promise((r) => c.toBlob(r, "image/png")),
-        dt = new DataTransfer();
+      const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+      const dt = new DataTransfer();
       dt.items.add(new File([blob], "shot.png", { type: "image/png" }));
       document
         .getElementById("vf-ask-ta")

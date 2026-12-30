@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const REFUSAL = "None of these requests is still waiting.";
 const q = (id, text) => ({
@@ -46,9 +46,9 @@ function helpers() {
       .filter((li) => texts.some((t) => li.textContent.includes(t)))
       .map((li) => {
         const run = [...li.querySelectorAll(".vf-acts button")].find(
-            (b) => b.textContent === "Run",
-          ),
-          stat = li.querySelector(".vf-rstat");
+          (b) => b.textContent === "Run",
+        );
+        const stat = li.querySelector(".vf-rstat");
         return {
           status: stat && !stat.hidden ? stat.textContent : "",
           runEnabled: !!run && !run.hidden && !run.disabled,
@@ -73,21 +73,11 @@ function helpers() {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_run_all.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_run_all"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_run_all.js");
+  if (!browser) return 0;
+  const s = suite("ui_run_all");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("runall");
     s.apply(A.dir, [
@@ -104,10 +94,10 @@ async function main() {
       await joinAs(p, name);
       await p.evaluate(([qq, t]) => window.Core.request(qq, "ask", t), [qid, text]);
     };
-    const BO = "Bo asks about places",
-      CY = "Cy asks about dates",
-      DI = "Di asks again",
-      EV = "Ev asks once more";
+    const BO = "Bo asks about places";
+    const CY = "Cy asks about dates";
+    const DI = "Di asks again";
+    const EV = "Ev asks once more";
     await ask("Bo", "Q1", BO);
     await ask("Cy", "Q2", CY);
     await ask("Di", "Q1", DI);
@@ -124,7 +114,8 @@ async function main() {
       await shown([BO, CY, DI, EV]),
       await owner.evaluate((t) => JSON.stringify(window.__rows(t)), [BO, CY, DI, EV]),
     );
-    let answer, answered;
+    let answer;
+    let answered;
     await owner.exposeFunction("__answer", () => answer());
     await owner.route("**/api/request/act", async (route) => {
       await answered;

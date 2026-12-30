@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 const {
-  loadPlaywright,
+  launchBrowser,
   suite,
   recorder,
   until,
@@ -35,12 +35,12 @@ const describe = () => {
     : "nothing";
 };
 const ringOnTarget = (sel) => {
-  const g = document.querySelector(".vf-tour-ring"),
-    el = document.querySelector(sel);
+  const g = document.querySelector(".vf-tour-ring");
+  const el = document.querySelector(sel);
   if (!el || g.getAnimations().length) return false;
-  const ring = g.getBoundingClientRect(),
-    R = document.querySelector(".app").getBoundingClientRect(),
-    r = el.getBoundingClientRect();
+  const ring = g.getBoundingClientRect();
+  const R = document.querySelector(".app").getBoundingClientRect();
+  const r = el.getBoundingClientRect();
   const near = (a, b) => Math.abs(a - b) <= 2;
   return (
     near(ring.left, Math.max(R.left + 4, r.left - 4)) &&
@@ -113,21 +113,22 @@ function tagControls(scopeSel) {
   const out = {};
   const had = document.activeElement;
   had?.blur?.();
-  document.querySelectorAll("[data-kb]").forEach((e) => e.removeAttribute("data-kb"));
+  for (const e of document.querySelectorAll("[data-kb]")) e.removeAttribute("data-kb");
   all.forEach((el, i) => {
     if (el.type === "radio" && el.name) {
       if (radios.has(el.name)) return;
       radios.add(el.name);
-      el.closest("form, body")
-        .querySelectorAll(`input[type=radio][name="${el.name}"]`)
-        .forEach((r) => (r.dataset.kb = String(i)));
+      const group = el
+        .closest("form, body")
+        .querySelectorAll(`input[type=radio][name="${el.name}"]`);
+      for (const r of group) r.dataset.kb = String(i);
     }
     el.dataset.kb = String(i);
     el._kbLook = [el, el.parentElement, el.parentElement?.parentElement].map((e) => e && look(e));
     out[i] =
       `${el.tagName.toLowerCase()}.${[...el.classList].join(".")} "${(el.getAttribute("aria-label") || el.textContent || el.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 30)}"`;
   });
-  document.querySelectorAll("[data-kbr]").forEach((e) => e.removeAttribute("data-kbr"));
+  for (const e of document.querySelectorAll("[data-kbr]")) e.removeAttribute("data-kbr");
   [...root.querySelectorAll("a[href], button, input:not([type=hidden]), select, textarea, summary")]
     .filter((el) => !el.disabled && el.tabIndex < 0 && shown(el))
     .forEach((el) => {
@@ -150,12 +151,12 @@ function strandedRoving(reached) {
 }
 
 function focusedNow() {
-  const a = document.activeElement,
-    id = a?.dataset?.kb;
+  const a = document.activeElement;
+  const id = a?.dataset?.kb;
   if (!a || id === undefined || !a._kbLook) return { id: id ?? null };
-  const c = getComputedStyle(a),
-    r = a.getBoundingClientRect();
-  const ow = c.outlineStyle !== "none" ? parseFloat(c.outlineWidth) || 0 : 0;
+  const c = getComputedStyle(a);
+  const r = a.getBoundingClientRect();
+  const ow = c.outlineStyle === "none" ? 0 : Number.parseFloat(c.outlineWidth) || 0;
   const look = (e) => {
     const s = getComputedStyle(e);
     return [
@@ -170,10 +171,10 @@ function focusedNow() {
   const changed = [a, a.parentElement, a.parentElement?.parentElement].some(
     (e, i) => e && a._kbLook[i] !== look(e),
   );
-  let ring = ow >= 1 || changed,
-    clipped = false;
+  let ring = ow >= 1 || changed;
+  let clipped = false;
   if (ow >= 1 && !changed) {
-    const o = (parseFloat(c.outlineOffset) || 0) + ow;
+    const o = (Number.parseFloat(c.outlineOffset) || 0) + ow;
     let box = { l: r.left - o, t: r.top - o, rt: r.right + o, b: r.bottom + o };
     const ring0 = { ...box };
     for (let p = a.parentElement; p && p !== document.documentElement; p = p.parentElement) {
@@ -208,8 +209,8 @@ function focusedNow() {
     const h = document.elementFromPoint(x, y);
     return !!h && (h === a || a.contains(h) || h.contains(a) || h.closest("label")?.control === a);
   });
-  const top = document.elementFromPoint(pts[0][0], pts[0][1]),
-    cover = top ? `${top.tagName.toLowerCase()}.${[...top.classList].join(".")}` : "off screen";
+  const top = document.elementFromPoint(pts[0][0], pts[0][1]);
+  const cover = top ? `${top.tagName.toLowerCase()}.${[...top.classList].join(".")}` : "off screen";
   return {
     id,
     ring,
@@ -221,8 +222,8 @@ function focusedNow() {
 
 async function sweep(page, scopeSel) {
   const names = await page.evaluate(tagControls, scopeSel || null);
-  const ids = Object.keys(names),
-    reached = new Map();
+  const ids = Object.keys(names);
+  const reached = new Map();
   await page.evaluate((scopeSel) => {
     const root =
       (scopeSel && document.querySelector(scopeSel)) || document.querySelector("dialog:modal");
@@ -253,22 +254,12 @@ async function sweep(page, scopeSel) {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_keyboard.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_keyboard"),
-    { ok } = s,
-    rec = recorder(browser),
-    skipped = [];
+  const browser = await launchBrowser("ui_keyboard.js");
+  if (!browser) return 0;
+  const s = suite("ui_keyboard");
+  const { ok } = s;
+  const rec = recorder(browser);
+  const skipped = [];
   try {
     const A = await s.start("keyboard");
     const shot = s.asset(A.dir, "shot.png", png(1, 1));
@@ -306,7 +297,7 @@ async function main() {
       if (before) await before();
       if (opener && !(await opener.isVisible().catch(() => false))) {
         skipped.push(`${name}: no visible control opens it`);
-        console.log(`SKIP ${name}: no visible control opens it`);
+        process.stdout.write(`SKIP ${name}: no visible control opens it\n`);
         return;
       }
       if (opener) {
@@ -358,11 +349,10 @@ async function main() {
         await until(page, (b) => !!document.activeElement?.matches(b), back, 2000),
         `focus on ${await page.evaluate(`(${describe})()`)}`,
       );
-      await page.evaluate(() =>
-        document
-          .querySelectorAll("[data-kb-opener]")
-          .forEach((e) => e.removeAttribute("data-kb-opener")),
-      );
+      await page.evaluate(() => {
+        for (const e of document.querySelectorAll("[data-kb-opener]"))
+          e.removeAttribute("data-kb-opener");
+      });
     }
 
     const gus = await rec.open(A.localUrl, { context: DESK });
@@ -496,8 +486,8 @@ async function main() {
       for (let k = 0; k < max; k++) {
         await gus.keyboard.press("Tab");
         const at = await gus.evaluate(() => {
-          const a = document.activeElement,
-            li = a?.closest(".vf-opts > .vf-opt");
+          const a = document.activeElement;
+          const li = a?.closest(".vf-opts > .vf-opt");
           return {
             opt: li ? [...li.parentElement.children].indexOf(li) : -1,
             choose: !!a?.matches(".vf-optchoose"),
@@ -588,8 +578,8 @@ async function main() {
     }
     const esc = (page) => () => page.keyboard.press("Escape");
     const viewSeg = (page, label) => async () => {
-      const b = page.locator(".vf-bar .vf-seg-btn", { hasText: label }),
-        more = page.locator(".vf-viewopts");
+      const b = page.locator(".vf-bar .vf-seg-btn", { hasText: label });
+      const more = page.locator(".vf-viewopts");
       if (!(await b.isVisible()) && (await more.isVisible())) await more.click();
       await b.click({ timeout: 5000 });
     };
@@ -677,8 +667,8 @@ async function main() {
     const piaQ = await pia.evaluate(() => document.querySelector(".vf-qtext")?.textContent);
     const qidOf = (page, text) =>
       page.evaluate((t) => window.Core.state.questions.find((x) => x.text === t)?.id, text);
-    const phoneQ = await qidOf(phoneOwner, piaQ),
-      deskQ = await qidOf(owner, "Did you mean this button?");
+    const phoneQ = await qidOf(phoneOwner, piaQ);
+    const deskQ = await qidOf(owner, "Did you mean this button?");
     await phoneOwner.evaluate((id) => window.Core.setFocus(id), phoneQ);
     await setVisibility(phoneOwner, "hidden");
     await owner.evaluate((id) => {
@@ -876,8 +866,8 @@ async function main() {
           () => {
             const g = document.querySelector(".vf-tour-ring");
             if (g.getAnimations().length) return null;
-            const ring = g.getBoundingClientRect(),
-              mid = [(ring.left + ring.right) / 2, (ring.top + ring.bottom) / 2];
+            const ring = g.getBoundingClientRect();
+            const mid = [(ring.left + ring.right) / 2, (ring.top + ring.bottom) / 2];
             return [
               [".vf-sharebtn", ".vf-bell", ".vf-round-cur .vf-send"].find((sel) => {
                 const r = document.querySelector(sel)?.getBoundingClientRect();
@@ -927,7 +917,7 @@ async function main() {
       return {
         name: c.animationName,
         n: c.animationIterationCount,
-        s: parseFloat(c.animationDuration),
+        s: Number.parseFloat(c.animationDuration),
       };
     });
     ok(
@@ -939,7 +929,7 @@ async function main() {
       JSON.stringify(breathe),
     );
 
-    if (skipped.length) console.log(`skipped surfaces: ${skipped.join("; ")}`);
+    if (skipped.length) process.stdout.write(`skipped surfaces: ${skipped.join("; ")}\n`);
     const csp = await rec.cspViolations();
     ok("no page broke the server's CSP", csp.length === 0, csp.slice(0, 3).join(" | "));
     ok(

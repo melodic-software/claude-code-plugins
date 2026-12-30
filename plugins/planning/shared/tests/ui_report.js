@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {
-  loadPlaywright,
+  launchBrowser,
   suite,
   recorder,
   until,
@@ -20,9 +20,9 @@ const PHONE = {
   deviceScaleFactor: 2,
 };
 const DESK = { viewport: { width: 1440, height: 900 } };
-const ANSWER = "my private answer words",
-  CHAT = "a private chat line",
-  TEXT = "The Send button does nothing on my phone";
+const ANSWER = "my private answer words";
+const CHAT = "a private chat line";
+const TEXT = "The Send button does nothing on my phone";
 const CTX_KEYS = [
   "view",
   "tab",
@@ -74,21 +74,11 @@ function reportBodies(page) {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_report.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_report"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_report.js");
+  if (!browser) return 0;
+  const s = suite("ui_report");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("report");
     s.apply(A.dir, [
@@ -115,8 +105,8 @@ async function main() {
     );
     const opened = await settled(pia, { rects: true });
     const list = await pia.evaluate(() => {
-      const ul = document.querySelector(".vf-reportpop .vf-rep-sent"),
-        r = ul.getBoundingClientRect();
+      const ul = document.querySelector(".vf-reportpop .vf-rep-sent");
+      const r = ul.getBoundingClientRect();
       return {
         seen: r.height > 0 && r.top < innerHeight,
         head: ul.previousElementSibling?.textContent,
@@ -292,9 +282,9 @@ async function main() {
     ok("the keyboard comes up", await until(pia, () => "kb" in document.documentElement.dataset));
     const still = await settled(pia, { rects: true });
     const fit = await pia.evaluate(() => {
-      const vv = visualViewport,
-        sheet = document.querySelector(".vf-reportpop"),
-        out = [];
+      const vv = visualViewport;
+      const sheet = document.querySelector(".vf-reportpop");
+      const out = [];
       for (const sel of [
         "#vf-rep-ta",
         ".vf-reportpop button[type=submit]",
@@ -327,7 +317,8 @@ async function main() {
     ok("one report went to the server", sent.length === 1, String(sent.length));
     ok(
       "  carrying only text, context and the pictures",
-      JSON.stringify(Object.keys(body).sort()) === JSON.stringify(["ctx", "images", "text"]),
+      JSON.stringify(Object.keys(body).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) ===
+        JSON.stringify(["ctx", "images", "text"]),
       Object.keys(body).join(","),
     );
     ok(
@@ -523,13 +514,13 @@ async function main() {
     ok("  listing that refusal among the recent errors", /api ended: HTTP 403/.test(errs), errs);
 
     await bo.evaluate(() => {
-      const real = window.createImageBitmap.bind(window),
-        held = [];
+      const real = window.createImageBitmap.bind(window);
+      const held = [];
       let open = false;
       window.__held = held;
       window.__release = () => {
         open = true;
-        held.splice(0).forEach((go) => go());
+        for (const go of held.splice(0)) go();
       };
       window.createImageBitmap = (...a) =>
         open ? real(...a) : new Promise((r) => held.push(() => r(real(...a))));

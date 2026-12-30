@@ -21,12 +21,14 @@ async page => {
   const card = (id, re, yes = true) => shown(([q, r, y]) => { const el = document.querySelector('.rail-list .qbtn[data-q="' + q + '"]'); return !!el && new RegExp(r).test(el.textContent) === y; }, [id, re, yes]);
   const armed = async () => (await page.textContent(".choice.armed").catch(() => "")) || "";
   const focused = async () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
-  const Q_MARK = "❓", R_MARK = "➡\ufe0f";
+  const Q_MARK = "❓";
+  const R_MARK = "➡\ufe0f";
   const recHead = async () => page.evaluate(() => { const h = [...document.querySelectorAll("#dscroll section.blk > h4")].find(x => /Recommendation/.test(x.textContent)); return h ? h.textContent : ""; });
   const openAssumptions = s => {
     let n = 0;
     for (const q of s.questions.questions) {
-      const r = s.responses.responses[q.id], dec = (r && r.decision) || (q.terminal && q.terminal.decision);
+      const r = s.responses.responses[q.id];
+      const dec = (r && r.decision) || (q.terminal && q.terminal.decision);
       if (!["accept", "hedged"].includes(dec) || q.archived || !(q.commits || []).length) continue;
       const cf = new Set(s.responses.events.filter(e => e.kind === "confirm" && e.id === q.id && !e.withdrawn && !(q.commitsSinceSeq != null && e.seq <= q.commitsSinceSeq)).map(e => String(e.alt)).concat((q.commitsConfirmed || []).map(c => String(c.index))));
       n += q.commits.filter((c, i) => !cf.has(String(i))).length;
@@ -79,14 +81,16 @@ async page => {
     ok("Accept saved on Q1", e1[e1.length - 1].id === "Q1" && e1[e1.length - 1].kind === "accept");
     await pick("Q1");
     ok("AC22: Accept leaves every commitment row unchecked", (await page.$$eval("#dscroll [data-confirm]", els => els.filter(e => e.checked).length)) === 0);
-    let s = await state(), want = openAssumptions(s);
+    let s = await state();
+    let want = openAssumptions(s);
     await counted(open(want));
     ok("AC22: header counter equals the unconfirmed commitments on answered questions", want >= 2 && (await counter()) === open(want), (await counter()) + " vs " + want);
     ok("displayName labels the user's lines", /Dana accepted/.test(await page.textContent("#thread")), (await page.textContent("#thread")).slice(0, 120));
     const n0 = (await events()).length;
     await saved(() => page.click('#dscroll [data-confirm="0"]'));
     await shown(() => document.querySelector('#dscroll [data-confirm="0"]')?.checked);
-    const e2 = await events(), c = e2[e2.length - 1];
+    const e2 = await events();
+    const c = e2[e2.length - 1];
     ok("Confirm posts a confirm event with the commitment index", e2.length === n0 + 1 && c.kind === "confirm" && c.id === "Q1" && c.alt === "0" && c.text === "", JSON.stringify(c));
     ok("confirmed row shows checked", await page.$eval('#dscroll [data-confirm="0"]', el => el.checked));
     s = await state();
@@ -97,7 +101,8 @@ async page => {
     await page.click('#dscroll [data-challenge="1"]'); await page.waitForTimeout(150);
     ok("Challenge fills the note and focuses it", (await page.inputValue("#note")) === "Challenge: Runs on every save " && (await focused()) === "note", JSON.stringify(await page.inputValue("#note")));
     await page.keyboard.type("on a slow disk?"); await saved(() => page.keyboard.press("Control+Shift+Enter"));
-    const e3 = await events(), ask = e3[e3.length - 1];
+    const e3 = await events();
+    const ask = e3[e3.length - 1];
     ok("Ctrl+Shift+Enter sends the challenge as an ask", ask.kind === "ask" && ask.id === "Q1" && ask.text === "Challenge: Runs on every save on a slow disk?", JSON.stringify(ask));
 
     await pick("Q3"); await page.click("main.detail h3");
@@ -131,7 +136,9 @@ async page => {
     await page.click("#search"); await page.keyboard.type("1"); await page.keyboard.press("Enter"); await page.waitForTimeout(250);
     ok("#5915: typing 1 then Enter selects Q1", (await sel()) === "Q1", await sel());
     ok("#5915: selecting a question writes its id to the URL hash", (await page.evaluate(() => location.hash)) === "#Q1", await page.evaluate(() => location.hash));
-    const q1 = (await state()).questions.questions.find(x => x.id === "Q1"), short1 = q1.short || q1.title, total = (await page.$$(".rail-list .qbtn")).length;
+    const q1 = (await state()).questions.questions.find(x => x.id === "Q1");
+    const short1 = q1.short || q1.title;
+    const total = (await page.$$(".rail-list .qbtn")).length;
     await page.fill("#search", short1); await page.waitForTimeout(250);
     const hits = await page.$$eval(".rail-list .qbtn", els => els.map(e => e.dataset.q));
     ok("#5915: words filter the rail to the questions that contain them", hits.includes("Q1") && hits.length < total, hits.join(",") + " of " + total);
@@ -152,7 +159,8 @@ async page => {
     ok("h arms Hedged and focuses the note", /Hedged/.test(await armed()) && (await focused()) === "note", await armed());
     ok("Hedged with no condition cannot be saved", await page.$eval("[data-save]", el => el.disabled) && /Hedged needs a condition/.test(await page.textContent("#decideRow")));
     await page.keyboard.type("only if the migration is reversible"); await saved(() => page.keyboard.press("Control+Enter"));
-    const eh = await events(), hd = eh[eh.length - 1];
+    const eh = await events();
+    const hd = eh[eh.length - 1];
     ok("Hedged posts a hedged event with the condition", hd.id === "Q3" && hd.kind === "hedged" && hd.text === "only if the migration is reversible", JSON.stringify(hd));
     await pick("Q3");
     await shown(() => /only if the migration is reversible/.test((document.getElementById("cur") || {}).textContent || ""));
@@ -167,7 +175,8 @@ async page => {
     await page.click("#note"); await page.keyboard.type("Someone else decides:"); await page.waitForTimeout(150);
     ok("a note that only repeats the label names nobody, so Save stays off", await page.$eval("[data-save]", el => el.disabled) && /Name who decides/.test(await page.textContent("#decideRow")), await page.textContent("#decideRow"));
     await page.keyboard.type(" Dana, the DBA"); await saved(() => page.keyboard.press("Control+Enter"));
-    const ep = await events(), pd = ep[ep.length - 1];
+    const ep = await events();
+    const pd = ep[ep.length - 1];
     ok("Someone else decides posts a defer whose text names the person once, even when the note repeats the label", pd.id === "Q3" && pd.kind === "defer" && pd.text === "someone else decides: Dana, the DBA", JSON.stringify(pd));
     await pick("Q3");
     await shown(() => /Someone else decides/.test((document.querySelector(".choice.current") || {}).textContent || ""));
@@ -186,7 +195,8 @@ async page => {
     const cnt = await page.textContent('.sec[data-key="g:base"] .cnt');
     ok("AC20: archived question not in the group's open count", cnt === baseOpen + " open / 5", cnt + " want " + baseOpen);
     await page.setViewportSize({width: 1440, height: 900});
-    const baseArch = s.questions.questions.filter(q => q.group === "base" && q.archived).length, rowSel = '.sec[data-key="g:base"] .archtoggle';
+    const baseArch = s.questions.questions.filter(q => q.group === "base" && q.archived).length;
+    const rowSel = '.sec[data-key="g:base"] .archtoggle';
     ok("#8086: archived cards are hidden on load in Groups", baseArch > 0 && await page.$('.rail-list .sec[data-key="g:base"] .qbtn[data-q="X1"]') === null);
     ok("#8086: one archived row shows the group's archived count", (await page.$$(rowSel)).length === 1 && (await page.textContent(rowSel)).trim() === baseArch + " archived" && await page.getAttribute(rowSel, "aria-expanded") === "false", await page.textContent(rowSel));
     ok("#8086: a group with no archived cards shows no row", await page.$('.sec[data-key="g:chain"] .archtoggle') === null);
@@ -292,15 +302,18 @@ async page => {
     const stale = async id => (await state()).questions.questions.find(q => q.id === id).state === "stale";
     const reconfirm = async () => { await page.click("main.detail h3"); await page.keyboard.press("a"); const a = (await armed()).trim(); await saved(() => page.keyboard.press("Control+Enter")); await card("P2", "Stale", false); return a; };
     const restale = async (p2, p1) => { await card("P2", "Stale", false); await post(Object.assign({id: "P2", alt: null, text: ""}, p2)); await post(Object.assign({id: "P1", alt: null, text: ""}, p1)); await card("P2", "Stale"); await pick("P2"); };
-    const r0 = await reconfirm(), ev0 = await last();
+    const r0 = await reconfirm();
+    const ev0 = await last();
     ok("Reconfirm of a kept accept records accept", /the recommendation/.test(r0) && ev0.id === "P2" && ev0.kind === "accept" && ev0.alt === null && !(await stale("P2")), r0 + " " + JSON.stringify(ev0));
     await restale({kind: "alt", alt: "b", text: "Only on weekends"}, {kind: "alt", alt: "a"});
     ok("stale banner names the Reconfirm key", /Reconfirm it \(key a\)/.test(await page.textContent("#dscroll")), (await page.textContent("#dscroll")).slice(0, 160));
-    const r1 = await reconfirm(), ev1 = await last();
+    const r1 = await reconfirm();
+    const ev1 = await last();
     ok("a on a stale kept alternative arms Reconfirm naming alternative (b)", /^Reconfirm/.test(r1) && /alternative \(b\): Later/.test(r1), r1);
     ok("Reconfirm of a kept alternative records the same alt and note", ev1.id === "P2" && ev1.kind === "alt" && ev1.alt === "b" && ev1.text === "Only on weekends" && !(await stale("P2")), JSON.stringify(ev1));
     await restale({kind: "own", text: "Run it by hand"}, {kind: "accept"});
-    const r2 = await reconfirm(), ev2 = await last();
+    const r2 = await reconfirm();
+    const ev2 = await last();
     ok("Reconfirm of a kept own answer records own with the kept text", /^Reconfirm/.test(r2) && /your own answer/.test(r2) && ev2.id === "P2" && ev2.kind === "own" && ev2.text === "Run it by hand" && !(await stale("P2")), r2 + " " + JSON.stringify(ev2));
     await restale({kind: "defer"}, {kind: "alt", alt: "b"});
     const radios = await page.$$eval("#choices .choice", els => els.map(e => e.querySelector("input").value + "=" + e.querySelector("b").textContent + (e.querySelector(".n") ? "#n" : "")));
@@ -327,17 +340,20 @@ async page => {
     await page.click("main.detail h3"); await page.keyboard.press("4");
     const a0 = (await armed()).trim();
     await post({id: "P1", kind: "accept", alt: null, text: ""}); await card("P2", "Stale");
-    const a1 = (await armed()).trim(), wasStale = await stale("P2");
+    const a1 = (await armed()).trim();
+    const wasStale = await stale("P2");
     await page.click("main.detail h3"); await saved(() => page.keyboard.press("Control+Enter"));
     const ev4 = await last();
     ok("an armed alternative survives a Reconfirm row shifting the key numbers: (b) stays armed once stale and saves alt b", /^\(b\)/.test(a0) && wasStale && /^\(b\)/.test(a1) && ev4.id === "P2" && ev4.kind === "alt" && ev4.alt === "b", a0 + " / " + a1 + " " + JSON.stringify(ev4));
     await restale({kind: "defer", text: "someone else decides: Dana"}, {kind: "alt", alt: "b"});
     await page.fill("#note", "Lee, the architect");
-    const r7 = await reconfirm(), ev7 = await last();
+    const r7 = await reconfirm();
+    const ev7 = await last();
     ok("Reconfirm of a person-held deferral with a new name keeps the someone else decides prefix", /^Reconfirm/.test(r7) && ev7.id === "P2" && ev7.kind === "defer" && ev7.text === "someone else decides: Lee, the architect", r7 + " " + JSON.stringify(ev7));
     await restale({kind: "alt", alt: "b", text: "Only on weekends"}, {kind: "accept"});
     await page.fill("#note", "Weekdays too");
-    const r6 = await reconfirm(), ev6 = await last();
+    const r6 = await reconfirm();
+    const ev6 = await last();
     ok("Reconfirm sends the note typed over the kept one", /^Reconfirm/.test(r6) && ev6.id === "P2" && ev6.kind === "alt" && ev6.alt === "b" && ev6.text === "Weekdays too", r6 + " " + JSON.stringify(ev6));
     await pick("P2");
 
@@ -376,22 +392,27 @@ async page => {
 
     await pick("Q2");
     await page.keyboard.press("v"); await page.waitForTimeout(250);
-    const frame = async id => { await page.click('[data-vtab="v:' + id + '"]'); await page.waitForTimeout(150); return page.evaluate(() => { const f = document.querySelector("#fbody iframe"), b = document.getElementById("fbody"); return {srcdoc: f ? f.srcdoc : null, sandbox: f ? f.getAttribute("sandbox") : null, svgs: b.querySelectorAll("svg").length, mark: !!document.getElementById("htmlmark"), text: b.innerText}; }); };
-    const vk = await frame("vk"), vf = await frame("vf"), vh = await frame("vh");
+    const frame = async id => { await page.click('[data-vtab="v:' + id + '"]'); await page.waitForTimeout(150); return page.evaluate(() => { const f = document.querySelector("#fbody iframe");
+const b = document.getElementById("fbody"); return {srcdoc: f ? f.srcdoc : null, sandbox: f ? f.getAttribute("sandbox") : null, svgs: b.querySelectorAll("svg").length, mark: !!document.getElementById("htmlmark"), text: b.innerText}; }); };
+    const vk = await frame("vk");
+    const vf = await frame("vf");
+    const vh = await frame("vh");
     ok("AC32: kind svg and format svg give the same iframe srcdoc", !!vk.srcdoc && vk.srcdoc === vf.srcdoc && /svgmark/.test(vk.srcdoc));
     ok("AC32: svg only inside a sandboxed iframe", vk.sandbox === "" && vf.sandbox === "" && vk.svgs === 0 && vf.svgs === 0 && !/<svg/.test(vk.text + vf.text));
     ok("AC32: html only inside a sandboxed iframe", vh.sandbox === "allow-scripts" && /htmlmark/.test(vh.srcdoc) && !vh.mark && !/htmlmark/.test(vh.text));
     const hf = await (await page.$("#fbody iframe")).contentFrame();
     await hf.waitForSelector("#scriptmark", {state: "attached", timeout: 3000}).catch(() => {});
     const hs = await hf.evaluate(() => {
-      const probe = f => { try { f(); return "reached"; } catch (e) { return "blocked"; } };
+      const probe = f => { try { f(); return "reached"; } catch { return "blocked"; } };
       return {built: !!document.getElementById("scriptmark"), parentDom: probe(() => parent.document.title), storage: probe(() => localStorage.length), cookie: probe(() => document.cookie)};
     });
     ok("an html visual's script runs, in an opaque origin that cannot reach the page", hs.built && hs.parentDom === "blocked" && hs.storage === "blocked" && hs.cookie === "blocked", JSON.stringify(hs));
     const newTab = async sel => { const [p] = await Promise.all([page.context().waitForEvent("page", {timeout: 5000}), page.click(sel)]); await p.waitForURL(/\/api\/visual-open\?/, {timeout: 5000}).catch(() => {}); return p; };
-    const pop = await newTab('#fbody [data-vopen="vh"]'), pu = pop.url(), tok = await token();
+    const pop = await newTab('#fbody [data-vopen="vh"]');
+    const pu = pop.url();
+    const tok = await token();
     await pop.waitForSelector("#scriptmark", {state: "attached", timeout: 3000}).catch(() => {});
-    const pv = await pop.evaluate(() => { const probe = f => { try { f(); return "reached"; } catch (e) { return "blocked"; } }; return {built: !!document.getElementById("scriptmark"), origin: self.origin, storage: probe(() => localStorage.length), opener: window.opener}; }).catch(e => ({err: e.message}));
+    const pv = await pop.evaluate(() => { const probe = f => { try { f(); return "reached"; } catch { return "blocked"; } }; return {built: !!document.getElementById("scriptmark"), origin: self.origin, storage: probe(() => localStorage.length), opener: window.opener}; }).catch(e => ({err: e.message}));
     ok("Open in new tab opens the html visual in a new page whose scripts run in an opaque origin", /\/api\/visual-open\?id=vh&t=/.test(pu) && !pu.includes(tok) && pv.built && pv.origin === "null" && pv.storage === "blocked" && pv.opener === null, pu.replace(/t=.*/, "t=...") + " " + JSON.stringify(pv));
     ok("a used new-tab link is refused", (await page.request.get(pu)).status() === 403);
     await pop.close();
@@ -404,7 +425,9 @@ async page => {
     ok("AC32: mermaid shows its source and the not-available line", mm.code === "graph TD\n  A-->B" && /Mermaid rendering is not available in this version/.test(mm.text) && !mm.frame, JSON.stringify(mm).slice(0, 160));
     await page.click('[data-vtab="v:vc"]'); await page.waitForTimeout(150);
     ok("chart renders a table of series", /Saves/.test(await page.textContent("#fbody table")) && /Tue/.test(await page.textContent("#fbody table")));
-    const fileVis = async (id, done) => { await page.click('[data-vtab="v:' + id + '"]'); await shown(done, null, 5000); return page.evaluate(() => { const b = document.getElementById("fbody"), f = b.querySelector("iframe"), i = b.querySelector("img"); return {text: b.innerText, cap: (b.querySelector(".vfile code") || {}).textContent, srcdoc: f ? f.srcdoc : null, sandbox: f ? f.getAttribute("sandbox") : null, img: i ? i.getAttribute("src") : null}; }); };
+    const fileVis = async (id, done) => { await page.click('[data-vtab="v:' + id + '"]'); await shown(done, null, 5000); return page.evaluate(() => { const b = document.getElementById("fbody");
+const f = b.querySelector("iframe");
+const i = b.querySelector("img"); return {text: b.innerText, cap: (b.querySelector(".vfile code") || {}).textContent, srcdoc: f ? f.srcdoc : null, sandbox: f ? f.getAttribute("sandbox") : null, img: i ? i.getAttribute("src") : null}; }); };
     let vxFetches = 0;
     page.on("request", r => { if (/\/api\/visual-file\?id=vx$/.test(r.url())) vxFetches++; });
     const fi = await fileVis("vi", () => !!document.querySelector("#fbody img"));
@@ -476,7 +499,9 @@ async page => {
     await page.click("#flyClose");
 
     await page.setViewportSize({width: 800, height: 900}); await page.waitForTimeout(300);
-    const mob = await page.evaluate(() => { const r = document.querySelector("nav.rail").getBoundingClientRect(), d = document.querySelector("main.detail").getBoundingClientRect(), a = document.getElementById("answer"); a.scrollIntoView(); const ar = a.getBoundingClientRect(); return {hscroll: document.scrollingElement.scrollWidth > innerWidth, stacked: d.bottom <= r.top + 1, answer: ar.height > 0 && ar.top < innerHeight && ar.bottom > 0}; });
+    const mob = await page.evaluate(() => { const r = document.querySelector("nav.rail").getBoundingClientRect();
+const d = document.querySelector("main.detail").getBoundingClientRect();
+const a = document.getElementById("answer"); a.scrollIntoView(); const ar = a.getBoundingClientRect(); return {hscroll: document.scrollingElement.scrollWidth > innerWidth, stacked: d.bottom <= r.top + 1, answer: ar.height > 0 && ar.top < innerHeight && ar.bottom > 0}; });
     ok("mobile: panes stack with the question first, no horizontal scroll, answer pane reachable", !mob.hscroll && mob.stacked && mob.answer, JSON.stringify(mob));
     await page.setViewportSize({width: 1400, height: 860}); await page.waitForTimeout(300);
     ok("AC36: page never scrolls at 1400 by 860", await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 1 && document.scrollingElement.scrollWidth <= innerWidth));
@@ -490,13 +515,15 @@ async page => {
     ok("Ctrl+Enter saves nothing behind the open Accept all dialog", (await events()).length === n3 && await page.evaluate(() => document.getElementById("dlg").open), await armed());
   }
   if (PHASE === 2) {
-    await shown(m => { const h = document.querySelector("#dscroll .dhead h3"), c = document.getElementById("conflict"); return !!h && !!c && !h.textContent.includes(m) && !c.hidden; }, Q_MARK, 15000);
+    await shown(m => { const h = document.querySelector("#dscroll .dhead h3");
+const c = document.getElementById("conflict"); return !!h && !!c && !h.textContent.includes(m) && !c.hidden; }, Q_MARK, 15000);
     const accepted = async () => { const t0 = await page.textContent("#toast"); await page.click("#dlgOk"); await shown(t => { const x = document.getElementById("toast").textContent; return x !== t && /Accepted|Not accepted/.test(x); }, t0); };
     ok("R-J: no anchors when emojiMarkers is false", !(await page.textContent("#dscroll .dhead h3")).includes(Q_MARK) && (await recHead()) === "Recommendation (Rec)", await recHead());
     const early = await page.evaluate(() => { const c = document.getElementById("conflict"); return {hidden: c.hidden, text: c.textContent}; });
     ok("a revision landing on the armed question shows the changed notice before Save", !early.hidden && /A2 just changed: review/.test(early.text) && /Recommendation/.test(early.text), JSON.stringify(early));
     await accepted();
-    const ev = await events(), acc =ev.filter(e => e.kind === "accept" && (e.id === "A1" || e.id === "A2")).map(e => e.id);
+    const ev = await events();
+    const acc =ev.filter(e => e.kind === "accept" && (e.id === "A1" || e.id === "A2")).map(e => e.id);
     ok("AC23: Accept all skips the question whose contentRev changed", acc.join(",") === "A1", acc.join(","));
     ok("AC23: the toast names the skipped question", /Skipped A2/.test(await page.textContent("#toast")), await page.textContent("#toast"));
     await page.click('[data-acceptall="batch"]'); await page.waitForTimeout(200);
@@ -510,7 +537,8 @@ async page => {
     const acc3 = (await events()).filter(e => e.kind === "accept" && e.id === "A2").length;
     ok("once A2 is opened again, Accept all accepts it", acc3 === 1, String(acc3));
     {
-      const s2 = await state(), q1 = s2.questions.questions.find(q => q.id === "Q1");
+      const s2 = await state();
+      const q1 = s2.questions.questions.find(q => q.id === "Q1");
       await pick("Q1");
       const rows = await page.$$eval("#dscroll [data-confirm]", els => els.map(e => e.checked));
       ok("a revise of the commitments drops the old confirm tick", q1.commitsSinceSeq > 0 && rows.length === 2 && rows.every(c => !c), JSON.stringify(rows) + " since " + q1.commitsSinceSeq);
@@ -530,9 +558,11 @@ async page => {
     ok("a revising-by-claude mark shows on the rail card and the detail pane", /Claude is revising this: auditing the cache choice/.test(await page.textContent('.qbtn[data-q="Q3"]')) && /Claude is revising this:.*auditing the cache choice.*You can still answer/.test(await page.textContent("#dscroll")), await page.textContent('.qbtn[data-q="Q3"]'));
     await page.click("#note"); await page.keyboard.press("Control+Enter"); await page.waitForTimeout(500); await page.keyboard.press("Escape");
     ok("Ctrl+Enter records nothing during the freeze", (await events()).length === n0 + 1);
-    const s2 = await state(), p2 = s2.questions.questions.find(q => q.id === "P2");
+    const s2 = await state();
+    const p2 = s2.questions.questions.find(q => q.id === "P2");
     await pick("P2");
-    const first = await page.$eval("#choices .choice b", e => e.textContent), dtext = await page.textContent("#dscroll");
+    const first = await page.$eval("#choices .choice b", e => e.textContent);
+    const dtext = await page.textContent("#dscroll");
     ok("no Reconfirm for a kept alternative a revise removed", p2.state === "stale" && s2.responses.responses.P2.alt === "b" && !p2.alternatives.some(a => a.key === "b") && first === "Rec" && /Pick an answer/.test(dtext), [p2.state, s2.responses.responses.P2.alt, first].join(" ") + " " + dtext.slice(0, 120));
     ok("a recommendation change on P1 marks P2 Upstream changed in the card and the rail", /Upstream changed: the recommendation of P1.*was revised/.test(dtext) && /Upstream changed/.test(await page.textContent('.qbtn[data-q="P2"]')) && JSON.stringify(p2.upstreamChanged) === '["P1"]', dtext.slice(0, 120) + " " + JSON.stringify(p2.upstreamChanged));
   }
@@ -544,7 +574,9 @@ async page => {
     await shown(() => document.querySelector("[data-save]").disabled, null, 5000);
     ok("Save disabled by a fresh wrap-up", await page.$eval("[data-save]", el => el.disabled), "seq " + w.seq);
     const lifted = await shown(() => !document.querySelector("[data-save]").disabled, null, 9000);
-    const st = await state(), at = st.responses.events.find(e => e.seq === w.seq).at, age = (Date.now() - Date.parse(at)) / 1000;
+    const st = await state();
+    const at = st.responses.events.find(e => e.seq === w.seq).at;
+    const age = (Date.now() - Date.parse(at)) / 1000;
     const handled = (st.questions.handled || []).includes(w.seq) || (st.questions.handledSeq || 0) >= w.seq;
     ok("Save re-enabled by the handle, inside the 10 s freeze", lifted && handled && age < 10, "age " + age.toFixed(1) + " s, handled " + handled);
   }
@@ -575,7 +607,8 @@ async page => {
     ok("the header round comes from the newest question's stage only", lbl === "Round 1 · Design", lbl);
     const rounds = await page.$$eval(".qbtn", els => els.length);
     ok("both stages' questions are listed", rounds >= 3, String(rounds));
-    const e1 = await page.textContent('.qbtn[data-q="E1"]'), d2 = await page.textContent('.qbtn[data-q="D2"]');
+    const e1 = await page.textContent('.qbtn[data-q="E1"]');
+    const d2 = await page.textContent('.qbtn[data-q="D2"]');
     ok("a round-1 question added after round 3 was posted says so; one asked in its own round does not", /Added in round 3/.test(e1) && !/Added in round/.test(d2), e1 + " | " + d2);
   }
   if (PHASE === 6) {
@@ -614,7 +647,11 @@ async page => {
     const tab = await page.context().newPage();
     await tab.addInitScript(() => { window.EventSource = undefined; });
     await tab.route(base + "api/state", async route => {
-      const res = await route.fetch(), s = await res.json(), ev = s.responses.events || [], n = Math.max(0, ...ev.map(e => e.seq)), ago = ms => new Date(Date.now() - ms).toISOString();
+      const res = await route.fetch();
+      const s = await res.json();
+      const ev = s.responses.events || [];
+      const n = Math.max(0, ...ev.map(e => e.seq));
+      const ago = ms => new Date(Date.now() - ms).toISOString();
       s.responses.events = [...ev, {seq: n + 1, id: "D1", kind: "ask", text: "Which one?", at: ago(670000), deliveredAt: ago(660000)}];
       s.listener = {...s.listener, waiters: 0, lease: {watcher: "w1"}};
       await route.fulfill({response: res, json: s});
@@ -638,7 +675,9 @@ async page => {
     const ledger = JSON.parse('__LEDGER__');
     await page.goto(base);
     await page.waitForSelector('.qbtn[data-q="D2"]', {state: "attached"});
-    const s = await state(), d1 = s.questions.questions.find(q => q.id === "D1"), meter = await page.textContent("#meterText");
+    const s = await state();
+    const d1 = s.questions.questions.find(q => q.id === "D1");
+    const meter = await page.textContent("#meterText");
     ok("#9715: an answered question superseded after it: the meter's answered and live counts match export-ledger, which withdraws it", d1.supersededBy === "D2" && s.responses.responses.D1?.decision === "accept" && ledger.D1 === "withdrawn" && meter === ledger.answered + " of " + ledger.live + " answered", meter + " | ledger " + JSON.stringify(ledger));
   }
   if (PHASE === 9) {
@@ -649,7 +688,8 @@ async page => {
     const tally = await page.textContent("#acceptTally").catch(() => "");
     ok("#9692: an all-accept run shows 3 of 3 answers accepted as recommended and offers the agents check", tally === "3 of 3 answers accepted as recommended" && !!(await page.$("[data-auditaccepted]:not([disabled])")), tally);
     await saved(() => page.click("[data-auditaccepted]"));
-    const ev = await events(), aud = ev.filter(e => e.kind === "accept-audit");
+    const ev = await events();
+    const aud = ev.filter(e => e.kind === "accept-audit");
     ok("#9692: Have agents check these answers posts one accept-audit event listing A1, A2 and A3, and no Confirm", aud.length === 1 && aud[0].items.map(i => i.id).sort().join() === "A1,A2,A3" && !ev.some(e => e.kind === "confirm-understanding"), JSON.stringify(aud));
   }
   if (PHASE === 10) {
@@ -662,7 +702,9 @@ async page => {
     await page.click('[data-understand="tick"]');
     await until(async () => (await events()).some(e => e.kind === "confirm-understanding"), 10000);
     await shown(() => { const el = document.getElementById("assumeCount"); return !!el && el.hidden; });
-    const ev = await events(), cu = ev.find(e => e.kind === "confirm-understanding"), cf = ev.filter(e => e.kind === "confirm" && e.id === "T1");
+    const ev = await events();
+    const cu = ev.find(e => e.kind === "confirm-understanding");
+    const cf = ev.filter(e => e.kind === "confirm" && e.id === "T1");
     ok("#9692: Tick these and confirm posts two confirm events before the restatement Confirm, and the header chip then shows no unticked commitments", cf.length === 2 && cf.map(e => e.alt).sort().join() === "0,1" && !!cu && cu.alt === "confirm" && cf.every(e => e.seq < cu.seq) && await counter() === "", JSON.stringify(ev.map(e => [e.seq, e.kind, e.alt])) + " | " + await counter());
   }
   const real = errors.filter(e => !/status of 409 \(Conflict\)/.test(e) && !/status of 404 \(Not Found\) at \S*\/api\/visual-file\?id=vx$/.test(e));

@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {
-  loadPlaywright,
+  launchBrowser,
   suite,
   recorder,
   until,
@@ -79,21 +79,11 @@ async function startStub(tmp) {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_proto_live.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_proto_live"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_proto_live.js");
+  if (!browser) return 0;
+  const s = suite("ui_proto_live");
+  const { ok } = s;
+  const rec = recorder(browser);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shared-ui_proto_live-"));
   let A = null;
   try {
@@ -422,8 +412,8 @@ async function main() {
       JSON.stringify(off),
     );
 
-    const failed502 = rec.errors.filter((e) => /status of 502/.test(e)),
-      others = rec.errors.filter((e) => !/status of 502/.test(e));
+    const failed502 = rec.errors.filter((e) => /status of 502/.test(e));
+    const others = rec.errors.filter((e) => !/status of 502/.test(e));
     ok(
       "no page error or console error beyond the two expected 502s",
       others.length === 0 && failed502.length <= 2,
@@ -450,4 +440,4 @@ async function main() {
   return s.finish();
 }
 
-main().then((code) => process.exit(code));
+void main().then((code) => process.exit(code));

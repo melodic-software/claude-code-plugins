@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
-const ASK = "How do the big shops place the order summary?",
-  ANSWER = "Most keep it in a right column on desktop.";
-const HOST_ASK = "Which of these did we already rule out?",
-  HOST_ANSWER = "Bank transfer was ruled out in round 1.";
-const ASK2 = "Ann's second question, still waiting",
-  BO_ASK = "Bo's private wording";
+const ASK = "How do the big shops place the order summary?";
+const ANSWER = "Most keep it in a right column on desktop.";
+const HOST_ASK = "Which of these did we already rule out?";
+const HOST_ANSWER = "Bank transfer was ruled out in round 1.";
+const ASK2 = "Ann's second question, still waiting";
+const BO_ASK = "Bo's private wording";
 const q = (id, text) => ({
   id,
   text,
@@ -75,21 +75,11 @@ const watchToasts = (page) =>
   });
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_inbox.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_inbox"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_inbox.js");
+  if (!browser) return 0;
+  const s = suite("ui_inbox");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("inbox");
     s.apply(A.dir, [
@@ -370,10 +360,10 @@ async function main() {
     );
 
     const batches = await owner.evaluate(() => {
-      const C = window.Core,
-        real = C.readInbox,
-        inbox = C.state.inbox,
-        sent = [];
+      const C = window.Core;
+      const real = C.readInbox;
+      const inbox = C.state.inbox;
+      const sent = [];
       C.readInbox = (keys) => {
         sent.push(keys.length);
         return Promise.resolve({});
@@ -420,8 +410,8 @@ async function main() {
       JSON.stringify(leak.inbox),
     );
 
-    const lee = await rec.open(A.localUrl, desk),
-      leePid = await joinAs(lee, "Lee");
+    const lee = await rec.open(A.localUrl, desk);
+    const leePid = await joinAs(lee, "Lee");
     await owner.evaluate((p) => window.Core.setLeader(p, true), leePid);
     await until(
       lee,
@@ -481,8 +471,8 @@ async function main() {
     );
     ok("  and the badge counts it: 3", await badgeIs(owner, "3"), await badge(owner));
 
-    const RUN_T = "Ann asked Claude on Q2. Run it from the Inbox.",
-      JOIN_T = "Jib asks to join.";
+    const RUN_T = "Ann asked Claude on Q2. Run it from the Inbox.";
+    const JOIN_T = "Jib asks to join.";
     const toasts = (page, t) =>
       page.evaluate((x) => window.__toasts.filter((y) => y === x).length, t);
     for (const p of [owner, lee]) await watchToasts(p);
@@ -601,8 +591,8 @@ async function main() {
     ok(
       "390: the Inbox opens as a page from the top bar's bottom edge to the screen's, full width",
       await until(bo, () => {
-        const r = document.querySelector(".vf-inboxpage").getBoundingClientRect(),
-          t = document.querySelector(".vf-top").getBoundingClientRect();
+        const r = document.querySelector(".vf-inboxpage").getBoundingClientRect();
+        const t = document.querySelector(".vf-top").getBoundingClientRect();
         return (
           r.left === 0 &&
           Math.round(r.width) === innerWidth &&

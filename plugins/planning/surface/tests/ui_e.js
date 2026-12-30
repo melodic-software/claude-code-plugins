@@ -5,7 +5,8 @@ async page => {
   const labels = () => page.$$eval("#choices .choice b", els => els.map(e => e.textContent));
   const pick = pickWith(untilPicked);
   const nudgeVisible = () => page.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
-  const patched = change => async route => { const res = await route.fetch(), body = await res.json(); change(body); await route.fulfill({response: res, json: body}); };
+  const patched = change => async route => { const res = await route.fetch();
+const body = await res.json(); change(body); await route.fulfill({response: res, json: body}); };
   const setMeta = (body, fields) => { body.questions.meta = {...body.questions.meta, ...fields}; };
   const setE1 = (body, fields) => Object.assign(body.questions.questions.find(q => q.id === "E1"), fields);
   try {
@@ -44,7 +45,8 @@ async page => {
   await page.unroute("**/api/state");
   await nudgeVisible(); await page.waitForTimeout(400);
 
-  const SHA = "0123456789abcdef0123456789abcdef01234567", BLOB = p => "https://github.com/o/r/blob/" + SHA + "/" + p;
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+  const BLOB = p => "https://github.com/o/r/blob/" + SHA + "/" + p;
   const withPaths = commit => patched(body => {
     setMeta(body, {repo: "o/r", ...(commit ? {commit} : {})});
     setE1(body, {recommendation: "Yes, per plugins/rec.py:12.", commits: ["Keep docs/commit.md current"], alternatives: [{key: "a", text: "No, see lib/alt.js"}, {key: "b", text: "Only on main"}]});
@@ -95,17 +97,20 @@ async page => {
   await pick("E1");
   await page.focus('#choices input[value="1"]');
   await page.keyboard.press("ArrowDown"); await page.waitForTimeout(150);
-  const f2 = await focused(), a2 = await text(".choice.armed b");
+  const f2 = await focused();
+  const a2 = await text(".choice.armed b");
   ok("ArrowDown onto Accept with note keeps focus on that radio, not the note box", f2 === "radio 2" && a2 === "Accept with note", f2 + " / " + a2);
   await page.keyboard.press("ArrowDown"); await page.waitForTimeout(150);
-  const f3 = await focused(), a3 = await text(".choice.armed b");
+  const f3 = await focused();
+  const a3 = await text(".choice.armed b");
   ok("a second ArrowDown arms the next row and keeps focus on its radio", f3 === "radio 3" && a3 === "(a)", f3 + " / " + a3);
   await page.click('#choices .choice:has(input[value="5"])'); await page.waitForTimeout(150);
   ok("a pointer pick of Own answer still focuses the note box", (await focused()) === "note", await focused());
 
   await page.keyboard.press("Escape");
   await page.focus('.seg [data-view="rounds"]');
-  const ring = await page.evaluate(() => { const b = document.querySelector('.seg [data-view="rounds"]'), s = getComputedStyle(b); return {visible: b.matches(":focus-visible"), offset: parseFloat(s.outlineOffset), width: parseFloat(s.outlineWidth), overflow: getComputedStyle(b.parentElement).overflow}; });
+  const ring = await page.evaluate(() => { const b = document.querySelector('.seg [data-view="rounds"]');
+const s = getComputedStyle(b); return {visible: b.matches(":focus-visible"), offset: Number.parseFloat(s.outlineOffset), width: Number.parseFloat(s.outlineWidth), overflow: getComputedStyle(b.parentElement).overflow}; });
   ok("a focused View button draws its whole ring inside the clipped frame", ring.visible && ring.width > 0 && (ring.overflow !== "hidden" || ring.offset + ring.width <= 0), JSON.stringify(ring));
 
   await pick("E2");

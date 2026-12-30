@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadPlaywright, suite, recorder, until, joinAs, png } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs, png } = require("./browser_harness");
 
 const page = (text) =>
   `<!doctype html><html><body><main><h1>${text}</h1><button>Pay now</button></main></body></html>`;
@@ -22,29 +22,17 @@ const PHONE = {
 };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_proto_versions.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_proto_versions"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_proto_versions.js");
+  if (!browser) return 0;
+  const s = suite("ui_proto_versions");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("versions");
-    const one = s.asset(A.dir, "one.html", page("One page")),
-      shorter = s.asset(A.dir, "shorter.html", page("One page, shorter"));
-    const two = s.asset(A.dir, "two.png", png(300, 200, [80, 120])),
-      three = s.asset(A.dir, "three.png", png(300, 200, [20, 60]));
+    const one = s.asset(A.dir, "one.html", page("One page"));
+    const shorter = s.asset(A.dir, "shorter.html", page("One page, shorter"));
+    const two = s.asset(A.dir, "two.png", png(300, 200, [80, 120]));
+    const three = s.asset(A.dir, "three.png", png(300, 200, [20, 60]));
     s.apply(A.dir, [
       { op: "set-title", title: "Checkout versions" },
       {
@@ -63,8 +51,8 @@ async function main() {
       },
     ]);
     s.share(A.dir, "stop");
-    const file = path.join(A.dir, "state.json"),
-      doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    const file = path.join(A.dir, "state.json");
+    const doc = JSON.parse(fs.readFileSync(file, "utf8"));
     delete doc.questions.find((x) => x.id === "Q1").format.lookAt;
     fs.writeFileSync(file, JSON.stringify(doc) + "\n");
     s.share(A.dir, "ensure-running", "--guest-port", new URL(A.localUrl).port);
@@ -105,8 +93,8 @@ async function main() {
       const list = [...document.querySelectorAll(".vf-q[data-qid]")].filter(
         (b) => b.getClientRects().length,
       );
-      const r = (b) => b.getBoundingClientRect(),
-        inView = (b) => r(b).top >= 0 && r(b).bottom <= innerHeight;
+      const r = (b) => b.getBoundingClientRect();
+      const inView = (b) => r(b).top >= 0 && r(b).bottom <= innerHeight;
       return {
         qids: list.map((b) => b.dataset.qid),
         inView: list.every(inView),
@@ -246,8 +234,8 @@ async function main() {
       ),
     );
     const split = await both.evaluate(() => {
-      const r = (s) => document.querySelector(s)?.getBoundingClientRect(),
-        cmp = document.querySelector(".vp-cmp-frame");
+      const r = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const cmp = document.querySelector(".vp-cmp-frame");
       return {
         cmp: r(".vp-pane-cmp"),
         caps: [...document.querySelectorAll(".vp-pane-cap-t")].map((c) => c.textContent),

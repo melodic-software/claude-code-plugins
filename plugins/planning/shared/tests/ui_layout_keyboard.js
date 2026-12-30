@@ -84,8 +84,8 @@ run("ui_layout_keyboard", async (s, rec, A) => {
       ([sel, tol]) => {
         const top = document.querySelector(sel);
         if (!top) return [`no ${sel}`];
-        const T = top.getBoundingClientRect(),
-          out = [];
+        const T = top.getBoundingClientRect();
+        const out = [];
         for (const el of [top, ...top.querySelectorAll("*")]) {
           const r = el.getBoundingClientRect();
           if (r.width <= 1 || r.height <= 1) continue;
@@ -212,13 +212,15 @@ run("ui_layout_keyboard", async (s, rec, A) => {
   await ria.locator("#vf-ap-ta").tap();
   await keyboard(ria, true);
   const reqs = await ria.evaluate(() => {
-    const sc = document.querySelector(".vf-apscroll"),
-      head = [...sc.querySelectorAll(".vf-pop-sub")].find((h) => h.textContent === "Your requests");
+    const sc = document.querySelector(".vf-apscroll");
+    const head = [...sc.querySelectorAll(".vf-pop-sub")].find(
+      (h) => h.textContent === "Your requests",
+    );
     sc.scrollTop += head.getBoundingClientRect().top - sc.getBoundingClientRect().top;
-    const vv = visualViewport,
-      S = sc.getBoundingClientRect(),
-      h = head.getBoundingClientRect(),
-      li = sc.querySelector(".vf-apreqs > li").getBoundingClientRect();
+    const vv = visualViewport;
+    const S = sc.getBoundingClientRect();
+    const h = head.getBoundingClientRect();
+    const li = sc.querySelector(".vf-apreqs > li").getBoundingClientRect();
     return {
       scrolled: sc.scrollTop > 0,
       shown:
@@ -274,7 +276,7 @@ run("ui_layout_keyboard", async (s, rec, A) => {
   await zp.locator(".vf-minput").tap();
   const kbNow = () =>
     zp.evaluate(() => ({
-      kb: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--kb")),
+      kb: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--kb")),
       flagged: "kb" in document.documentElement.dataset,
     }));
   const zoomed = [];
