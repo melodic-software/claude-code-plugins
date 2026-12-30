@@ -13,6 +13,30 @@ from babysit_workflow_yaml_flow import yaml_entries as yaml_entries
 
 UNREADABLE_YAML = object()
 
+WORKFLOW_NAME_WORDS = {
+    "acl": "ACL",
+    "api": "API",
+    "ci": "CI",
+    "cli": "CLI",
+    "codeql": "CodeQL",
+    "dotnet": ".NET",
+    "editorconfig": "EditorConfig",
+    "markdownlint": "markdownlint",
+    "nuget": "NuGet",
+    "oidc": "OIDC",
+    "pr": "PR",
+    "psscriptanalyzer": "PSScriptAnalyzer",
+    "ssot": "SSOT",
+    "wip": "WIP",
+    "yq": "yq",
+}
+
+
+def workflow_display_name(stem: str) -> str:
+    return " ".join(
+        WORKFLOW_NAME_WORDS.get(word, word.capitalize()) for word in stem.split("-")
+    )
+
 
 def opens_block_scalar(line: str) -> bool:
     body = line.rstrip()
