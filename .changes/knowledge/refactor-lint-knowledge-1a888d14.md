@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Internal cleanup of the extraction scripts.
+### Changed
+
+- The shared extraction code is simpler inside. Its results are the same.
