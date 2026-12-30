@@ -39,6 +39,27 @@ function refuseCode(folder: string) {
   }
 }
 
+function checkModule(file: string, text: string) {
+  const name = file.slice(0, -4);
+  for (const n of [moduleName(text) ?? name, name])
+    if (shadowsStandard(n))
+      throw new Error(
+        `${file} defines the module ${n}, which shadows a standard or generated module. Rename it.`,
+      );
+  const generated = usesGeneratedName(text);
+  if (generated)
+    throw new Error(`${file} uses the name ${generated}, which the command generates. Rename it.`);
+}
+
+function checkReferences(own: Map<string, string>, allowed: string[]) {
+  for (const [name, text] of own)
+    for (const used of referencedModules(text))
+      if (!own.has(used) && !allowed.includes(used))
+        throw new Error(
+          `The module ${name} uses ${used}, which is not in the allowed modules (${allowed.join(", ")}). Modules such as Json read and write files on this machine; pass one with --modules only when you trust the spec.`,
+        );
+}
+
 export function stageSpec(specFile: string, into: string, allowed: string[]) {
   checkSpecName(specFile);
   const folder = path.dirname(path.resolve(specFile));
@@ -52,29 +73,14 @@ export function stageSpec(specFile: string, into: string, allowed: string[]) {
   for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith(".tla")) continue;
     const text = fs.readFileSync(path.join(folder, entry.name), "utf8");
-    const name = moduleName(text) ?? entry.name.slice(0, -4);
-    for (const n of [name, entry.name.slice(0, -4)])
-      if (shadowsStandard(n))
-        throw new Error(
-          `${entry.name} defines the module ${n}, which shadows a standard or generated module. Rename it.`,
-        );
-    const generated = usesGeneratedName(text);
-    if (generated)
-      throw new Error(
-        `${entry.name} uses the name ${generated}, which the command generates. Rename it.`,
-      );
+    checkModule(entry.name, text);
     own.set(entry.name.slice(0, -4), text);
     fs.writeFileSync(path.join(into, entry.name), text, { flag: "wx" });
   }
   const spec = path.basename(specFile);
   if (!fs.existsSync(path.join(into, spec)))
     throw new Error(`${specFile} is not a regular file. Give the spec itself, not a link.`);
-  for (const [name, text] of own)
-    for (const used of referencedModules(text))
-      if (!own.has(used) && !allowed.includes(used))
-        throw new Error(
-          `The module ${name} uses ${used}, which is not in the allowed modules (${allowed.join(", ")}). Modules such as Json read and write files on this machine; pass one with --modules only when you trust the spec.`,
-        );
+  checkReferences(own, allowed);
   return path.join(into, spec);
 }
 
