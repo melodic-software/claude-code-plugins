@@ -4,12 +4,12 @@ import { join } from "node:path";
 import {
   intervalSecondsFromFps,
   writeFrameTimes,
-} from "@melodic/video-digestion/frames/scene-detect";
-import { writeStdout } from "@melodic/video-digestion/shared/terminal";
+} from "@melodic-software/video-digestion/frames/scene-detect";
+import { writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 import {
   parseSubtitleManifest,
   processSubtitleSegments,
-} from "@melodic/video-digestion/transcript/vtt-parser";
+} from "@melodic-software/video-digestion/transcript/vtt-parser";
 
 import { hasPlayerElement } from "../player-presence.js";
 

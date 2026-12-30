@@ -3,9 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { readFrameTimes } from "@melodic/video-digestion/frames/scene-detect";
-import { probeVideoDuration } from "@melodic/video-digestion/media/ffprobe-duration";
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { readFrameTimes } from "@melodic-software/video-digestion/frames/scene-detect";
+import { probeVideoDuration } from "@melodic-software/video-digestion/media/ffprobe-duration";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { selectCaptionFile } from "../acquisition/select-caption.js";
 import { parseVideoMetadata } from "../acquisition/video-metadata.js";

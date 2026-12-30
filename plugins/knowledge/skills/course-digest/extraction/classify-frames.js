@@ -4,9 +4,9 @@ import { basename, join } from "node:path";
 import {
   contactSheetPagePaths,
   createContactSheet,
-} from "@melodic/video-digestion/frames/contact-sheet";
-import { deduplicateFrames } from "@melodic/video-digestion/frames/dedup";
-import { createLogger } from "@melodic/video-digestion/shared/logger";
+} from "@melodic-software/video-digestion/frames/contact-sheet";
+import { deduplicateFrames } from "@melodic-software/video-digestion/frames/dedup";
+import { createLogger } from "@melodic-software/video-digestion/shared/logger";
 
 import {
   detectFrameMethod,

@@ -36,7 +36,9 @@ function streams() {
 }
 
 function markInstalled(data) {
-  fs.mkdirSync(path.join(data, "node_modules", "@melodic", "video-digestion"), { recursive: true });
+  fs.mkdirSync(path.join(data, "node_modules", "@melodic-software", "video-digestion"), {
+    recursive: true,
+  });
 }
 
 describe("installPackageDeps", () => {
@@ -160,7 +162,7 @@ describe("installPackageDeps", () => {
     });
     const data = sandbox();
     fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg));
-    fs.mkdirSync(path.join(data, "node_modules", "@melodic", "video-digestion"), {
+    fs.mkdirSync(path.join(data, "node_modules", "@melodic-software", "video-digestion"), {
       recursive: true,
     });
     const missing = streams();
@@ -280,17 +282,20 @@ describe("installPackageDeps", () => {
       const pkg = path.join(root, "skills", "ext");
       fs.mkdirSync(lib, { recursive: true });
       fs.mkdirSync(pkg, { recursive: true });
-      fs.writeFileSync(path.join(lib, "package.json"), '{"name":"@melodic/lib","version":"0.1.0"}');
+      fs.writeFileSync(
+        path.join(lib, "package.json"),
+        '{"name":"@melodic-software/lib","version":"0.1.0"}',
+      );
       fs.writeFileSync(path.join(lib, "index.js"), "export const v = 1;\n");
       fs.writeFileSync(
         path.join(pkg, "package.json"),
         JSON.stringify({
           name: "fixture",
-          dependencies: { "@melodic/lib": "file:../../vendor/lib" },
+          dependencies: { "@melodic-software/lib": "file:../../vendor/lib" },
           setupDeps: {
             stamp: ".fixture.stamp",
             label: "fixture extraction",
-            sentinel: "@melodic/lib",
+            sentinel: "@melodic-software/lib",
           },
         }),
       );
@@ -308,9 +313,9 @@ describe("installPackageDeps", () => {
         vendorDir,
       });
       assert.equal(code, 0, `${first.err}${npm.output}`);
-      const installed = path.join(data, "node_modules", "@melodic", "lib");
+      const installed = path.join(data, "node_modules", "@melodic-software", "lib");
       for (const lockPath of lockPaths(data)) {
-        assert.ok(lockKeys(lockPath).includes("node_modules/@melodic/lib"), lockPath);
+        assert.ok(lockKeys(lockPath).includes("node_modules/@melodic-software/lib"), lockPath);
       }
       fs.writeFileSync(path.join(lib, "clone.js"), "export const c = 1;\n");
       fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg, vendorDir));
@@ -340,7 +345,7 @@ describe("installPackageDeps", () => {
       assert.deepEqual(seenBeforeNpm, {
         copy: false,
         locks: lockedBefore.map((keys) =>
-          keys.filter((key) => key !== "node_modules/@melodic/lib"),
+          keys.filter((key) => key !== "node_modules/@melodic-software/lib"),
         ),
       });
       assert.equal(
@@ -373,7 +378,7 @@ describe("installPackageDeps", () => {
       assert.equal(code, 1);
       assert.equal(
         io.err,
-        `npm install left stale copies of @melodic/lib in ${path.join(data, "node_modules")}.\n`,
+        `npm install left stale copies of @melodic-software/lib in ${path.join(data, "node_modules")}.\n`,
       );
       assert.equal(fs.readFileSync(path.join(data, ".fixture.stamp"), "utf8"), "old");
     });

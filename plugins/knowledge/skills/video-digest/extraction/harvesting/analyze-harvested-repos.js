@@ -2,14 +2,18 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { detectFrameworks, detectRepoStructure, parseGitHubUrl } from "@melodic/repo-analysis";
-import { shallowCloneGitHubRepo } from "@melodic/repo-analysis/clone";
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import {
+  detectFrameworks,
+  detectRepoStructure,
+  parseGitHubUrl,
+} from "@melodic-software/repo-analysis";
+import { shallowCloneGitHubRepo } from "@melodic-software/repo-analysis/clone";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 
-export { liveCloneGroupCount, shallowCloneGitHubRepo } from "@melodic/repo-analysis/clone";
+export { liveCloneGroupCount, shallowCloneGitHubRepo } from "@melodic-software/repo-analysis/clone";
 
 /**
  * @typedef {Object} HarvestedRepoAnalysis

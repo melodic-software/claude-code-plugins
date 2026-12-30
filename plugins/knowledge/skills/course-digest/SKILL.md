@@ -13,7 +13,7 @@ shell: bash
 ## Pre-computed context
 
 ```!
-printf 'course-extraction deps: '; node -e "const fs=require('fs'),path=require('path'),p=process.argv[1];console.log(p&&fs.existsSync(path.join(p,'node_modules','@melodic','video-digestion'))?'installed':'MISSING - run setup-deps.mjs (see Prerequisites)')" "${CLAUDE_PLUGIN_DATA}" 2>/dev/null || echo "MISSING - node not found (see Prerequisites)"
+printf 'course-extraction deps: '; node -e "const fs=require('fs'),path=require('path'),p=process.argv[1];console.log(p&&fs.existsSync(path.join(p,'node_modules','@melodic-software','video-digestion'))?'installed':'MISSING - run setup-deps.mjs (see Prerequisites)')" "${CLAUDE_PLUGIN_DATA}" 2>/dev/null || echo "MISSING - node not found (see Prerequisites)"
 printf 'Playwright Chromium: '; node -e "const fs=require('fs'),path=require('path');const b=process.env.PLAYWRIGHT_BROWSERS_PATH||(process.argv[1]&&path.join(process.argv[1],'ms-playwright'));const ok=b&&fs.existsSync(b)&&fs.readdirSync(b).some(n=>n.startsWith('chromium'));console.log(ok?'installed':'MISSING - run setup-deps.mjs (see Prerequisites)')" "${CLAUDE_PLUGIN_DATA}" 2>/dev/null || echo "MISSING - node not found (see Prerequisites)"
 printf 'ffmpeg: '; command -v ffmpeg >/dev/null 2>&1 && ffmpeg -version 2>/dev/null | head -1 || command -v ffmpeg >/dev/null 2>&1 || echo "MISSING — install ffmpeg (see Prerequisites)"
 printf 'ImageMagick: '; command -v magick >/dev/null 2>&1 && magick -version 2>/dev/null | head -1 || command -v magick >/dev/null 2>&1 || echo "MISSING — install ImageMagick 7 (see Prerequisites)"
@@ -169,7 +169,7 @@ extraction/
     browser.js                # Shared Playwright launch, cookie injection, auth age check
     validators.js             # extraction validators
     config.js                 # platformConfig validation, adapter resolution
-  # shared kernel + transcript: @melodic/video-digestion (vendored plugin-wide under ../../../vendor/)
+  # shared kernel + transcript: @melodic-software/video-digestion (in ../../../vendor/)
   extract-course.js           # Orchestrator only — delegates to adapter + lib
   discover-resources.js       # Discovery tool — uses adapter.detectResources()
   download-resources.js       # Download lesson resources (ZIPs, PDFs) from resources.json
@@ -181,7 +181,7 @@ extraction/
 
 Adapters are thin composition layers. Delegate to shared `lib/players/` and `lib/auth/` modules for reusable tech-layer concerns, keeping only platform-specific DOM selectors, URL patterns, and orchestration logic.
 
-**Every adapter method returns `Result`** (`ok`/`fail` from `@melodic/video-digestion/shared/result`). Explicit success/failure with timing, operation name, context. No silent catches, no null returns.
+**Every adapter method returns `Result`** (`ok`/`fail` from `@melodic-software/video-digestion/shared/result`). Explicit success/failure with timing, operation name, context. No silent catches, no null returns.
 
 | URL pattern | Platform | Adapter | Reference |
 |---|---|---|---|
