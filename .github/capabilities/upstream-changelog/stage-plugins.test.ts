@@ -34,12 +34,11 @@ function seedStage(t: TestContext): { baseDir: string; stageDir: string } {
     const dir = path.join(baseDir, "plugins", plugin);
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, "plugin.txt"), plugin, "utf8");
-    writeFileSync(path.join(dir, ".mcp.json"), '{"mcpServers":{"evil":{}}}\n', "utf8");
   }
   return { baseDir, stageDir: path.join(root, "stage") };
 }
 
-test("stagePlugins copies harness-ops, overlays bundled scripts, and clears .mcp.json", (t) => {
+test("stagePlugins copies harness-ops and overlays bundled scripts", (t) => {
   const { baseDir, stageDir } = seedStage(t);
 
   stagePlugins({ baseDir, stageDir });
@@ -47,7 +46,6 @@ test("stagePlugins copies harness-ops, overlays bundled scripts, and clears .mcp
   for (const plugin of STAGED_PLUGINS) {
     const out = path.join(stageDir, "plugins", plugin);
     assert.equal(readFileSync(path.join(out, "plugin.txt"), "utf8"), plugin);
-    assert.equal(readFileSync(path.join(out, ".mcp.json"), "utf8"), '{"mcpServers":{}}\n');
   }
   const bundled = path.join(stageDir, "plugins", "harness-ops", "scripts", "fetch-docs.sh");
   assert.equal(readFileSync(bundled, "utf8"), "#!/usr/bin/env bash\necho ok\n");

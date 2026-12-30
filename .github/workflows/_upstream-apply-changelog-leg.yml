@@ -191,19 +191,16 @@ jobs:
           AUTOMATION_INVOKE_WRITE_LOG_FILE: "true"
           AUTOMATION_INVOKE_WRITE_TRANSCRIPT_JSON: "true"
           AUTOMATION_INVOKE_FALLBACK_READY: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}
-          AUTOMATION_INVOKE_PLUGIN_DIRS: .lane/plugins/harness-ops
           AUTOMATION_INVOKE_TOOLS: |-
             Read
             Grep
             Glob
-            Skill
             Edit
             Write
             Bash
             Agent
             WebFetch
           AUTOMATION_INVOKE_ALLOWED_TOOLS: |-
-            Skill
             Edit
             Write
             Bash
