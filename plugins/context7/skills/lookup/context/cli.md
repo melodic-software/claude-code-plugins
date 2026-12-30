@@ -15,7 +15,7 @@ npm install -g ctx7@latest
 ctx7 --version  # 0.6.0 or later
 ```
 
-Fallback (no global install): `npx ctx7@latest <command>`. It is slower per invocation, but needs no PATH setup.
+Fallback (no global install): run `<command>` through `npx`, in the form that the lookup skill's "Lookup" section gives. It names an exact version, and `--yes` because npm can be set to refuse a download that nobody confirms. It is slower per invocation, but needs no PATH setup.
 
 ## Authentication
 
