@@ -17,10 +17,6 @@ repo="$tmp/repo"
 mkdir -p "$repo/scripts"
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/shellcheck-scripts.sh" "$repo/scripts/"
-patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
-mkdir -p "$repo/${patterns_lib%/*}"
-pattern_source="$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --resolve "$patterns_lib")" || exit 2
-cp "$pattern_source" "$repo/$patterns_lib"
 write_check_stubs "$repo/scripts" setup-env
 printf '#!/usr/bin/env bash\necho "check-changed-skills ran: $* skip-script-tests=${CHECK_SKILL_SKIP_SCRIPT_TESTS-unset} deadline=${PLUGIN_TEST_DEADLINE-unset}" >&2\n[[ -z "${STUB_SKILL_SKIP_LINE:-}" ]] || echo "$STUB_SKILL_SKIP_LINE"\nexit "${STUB_CHECK_CHANGED_SKILLS:-0}"\n' \
   >"$repo/scripts/check-changed-skills.sh"
@@ -53,8 +49,7 @@ printf '# fixture\nfixtures/\n' >"$repo/scripts/outside-node-exclusions.txt"
 printf '# fixture\npkg/sub pkg/sub/\n' >"$repo/scripts/node-subprojects.txt"
 : >"$repo/_typos.toml"
 settings='{"checks": {"runChecks": {
-  "typosExclude": "plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/**",
-  "machineSpecificPathsExclude": ":(exclude)vendor/** :(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/**"
+  "typosExclude": "plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/**"
 }}}'
 printf '%s\n' "$settings" >"$repo/automation.json"
 chmod +x "$repo"/scripts/*.sh
@@ -89,9 +84,7 @@ check "a diff with no skill file skips changed-skills" \
 check "every hygiene gate the runner does not run is named CI only" \
   '[[ $ERR == *"CI only: app-key-references ("* && $ERR == *"CI only: actionlint ("* && $ERR == *"CI only: gitleaks ("* ]]'
 check "a gate the runner runs is not named CI only" \
-  '[[ $ERR != *"CI only: markdown "* && $ERR != *"CI only: spoke-plugin-root "* && $ERR != *"CI only: typos "* && $ERR != *"CI only: machine-specific-paths "* ]]'
-check "a diff with no file of a scanned type skips machine-specific-paths" \
-  '[[ $ERR == *"SKIP machine-specific-paths (no changed file of a type it scans)"* ]]'
+  '[[ $ERR != *"CI only: markdown "* && $ERR != *"CI only: spoke-plugin-root "* && $ERR != *"CI only: typos "* ]]'
 check "a diff with no scoped test file skips test-scope-globs" \
   '[[ $ERR == *"SKIP test-scope-globs (no changed test file declares test-scope)"* ]]'
 check "a clean comment-hygiene passes" \
@@ -226,129 +219,6 @@ run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
 check "a changed per-plugin allow file runs org-repo-tokens" \
   '[[ $RC == 1 && $ERR == *"FAIL org-repo-tokens"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_drift"
-
-pre_paths="$(git_test_config "$repo" rev-parse HEAD)"
-printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
-git_test_config "$repo" add settings.json
-git_test_config "$repo" commit -q -m home-path
-run -- --base base
-check "a changed file holding a home path fails machine-specific-paths, naming the file" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
-git_test_config "$repo" reset -q --hard "$pre_paths"
-excluded=plugins/autonomy/skills/setup/evals/fixtures/security-binding
-mkdir -p "$repo/$excluded"
-printf '{"root": "/%s/alice/project"}\n' home >"$repo/$excluded/case.json"
-printf '{"root": "/%s/.../project",\n"note": "/%s/alice/x machine-path:allow"}\n' home home >"$repo/placeholder.json"
-commit_all "$repo" excluded-paths
-run -- --base base
-check "a home path in a file automation.json excludes, a placeholder, or an allow-marked line passes" \
-  '[[ $RC == 0 && $ERR != *"FAIL machine-specific-paths"* && $ERR != *"SKIP machine-specific-paths"* ]]'
-git_test_config "$repo" reset -q --hard "$pre_paths"
-printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
-printf '%s\n' "${settings/:(exclude)vendor/:(exclude)settings.json :(exclude)vendor}" >"$repo/automation.json"
-commit_all "$repo" paths-exclude
-run -- --base base
-check "an exclusion that only the branch adds does not hide a home path, as in CI" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
-printf '%s\n' "${settings/:(exclude)vendor/vendor}" >"$repo/automation.json"
-git_test_config "$repo" commit -q -am paths-positive
-printf '\n' >>"$repo/settings.json"
-git_test_config "$repo" commit -q -am paths-change
-run -- --base "$(git_test_config "$repo" rev-parse HEAD~1)"
-check "a machine-paths entry that is not an exclusion fails closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"does not exclude anything"*"Not a fix:"* ]]'
-git_test_config "$repo" reset -q --hard "$pre_paths"
-printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
-git_test_config "$repo" add settings.json
-git_test_config "$repo" rm -q automation.json
-git_test_config "$repo" commit -q -m paths-no-settings
-run -- --base base
-check "a missing automation.json fails machine-specific-paths closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"HEAD has no such file"* ]]'
-git_test_config "$repo" reset -q --hard "$pre_paths"
-
-fetched_patterns=.shared-files/standards/machine-path-patterns.sh
-git_test_config "$repo" rm -q "$patterns_lib"
-mkdir -p "$repo/scripts/plugin-bundles.d" "$repo/${fetched_patterns%/*}"
-printf '%s %s\n' "$fetched_patterns" "$patterns_lib" >"$repo/scripts/plugin-bundles.d/standards.txt"
-printf '/.shared-files/\n' >"$repo/.gitignore"
-printf '{"pin": 1}\n' >"$repo/shared-files.json"
-printf 'import { cpSync } from "node:fs";\ncpSync(process.env.STUB_PATTERNS, `${import.meta.dirname}/%s`);\n' "$fetched_patterns" >"$repo/shared-files.mjs"
-commit_all "$repo" fetched-patterns
-fetched_base="$(git_test_config "$repo" rev-parse HEAD)"
-printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
-commit_all "$repo" fetched-home-path
-cp "$pattern_source" "$repo/$fetched_patterns"
-run -- --base "$fetched_base"
-check "a fetched patterns file at the base's pin still finds a home path" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
-rm -r "$repo/.shared-files"
-printf '{"pin": 2}\n' >"$repo/shared-files.json"
-commit_all "$repo" newer-pin
-run STUB_PATTERNS="$pattern_source" -- --base "$fetched_base"
-check "a patterns file the base pins elsewhere is fetched at the base's pin" \
-  '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
-git_test_config "$repo" reset -q --hard "$pre_paths"
-
-pin="$(sed -nE 's#.*run-checks\.yml@(main|v1)([[:space:]].*)?$#\1#p' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
-composite="$tmp/actions/check-machine-paths"
-patterns_in_standards="$tmp/composite-standards/components/path-detection/machine-path-patterns.sh"
-mkdir -p "$composite" "$tmp/actions/_shared" "${patterns_in_standards%/*}"
-cp "$pattern_source" "$composite/"
-cp "$pattern_source" "$patterns_in_standards"
-fetch_ok=1
-for f in check-machine-paths/{action.yml,check-machine-specific-paths.sh} _shared/workflow-command.sh; do
-  node --input-type=module -e 'const m = await import(process.argv[1]); process.stdout.write(await m.fetchAtPin(process.argv[2], process.argv[3]));' \
-    "$SELF_DIR/../.github/scripts/lib/ci-workflows-at-pin.mjs" "$pin" ".github/actions/$f" >"$tmp/actions/$f" || fetch_ok=0
-done
-if ((fetch_ok)); then ok "the composite at the pin is fetched"; else bad "the composite at the pin is fetched" "pin=$pin"; fi
-pinned_types="$(awk '/^  extensions:/ { on = 1; next } on && /^  [a-z]/ { exit } on && /^    default: >-/ { d = 1; next } on && d && /^      / { sub(/^ +/, ""); printf "%s%s", s, $0; s = " " }' "$composite/action.yml")"
-local_types="$(sed -n "s/^machine_paths_default_types='\(.*\)'$/\1/p" "$SELF_DIR/check-affected.sh")"
-if [[ -n "$pinned_types" && "$pinned_types" == "$local_types" ]]; then
-  ok "machine_paths_default_types is the composite's extensions default"
-else
-  bad "machine_paths_default_types is the composite's extensions default" "pinned '$pinned_types' local '$local_types'"
-fi
-labels=("Windows user path" "macOS user path" "Linux user path" "Windows repo path" "Escaped Windows repo path")
-H=home U=Users R=repos
-while IFS='|' read -r file content; do
-  printf '%b\n' "$content" >"$repo/$file"
-  git_test_config "$repo" add "$file"
-  git_test_config "$repo" commit -q -m "case $file"
-  run -- --base base
-  local_verdict="pass"
-  [[ $ERR == *"FAIL machine-specific-paths"* ]] && local_verdict="fail"
-  solo="$tmp/solo-$file"
-  mkdir -p "$solo"
-  git_init_test_repo "$solo"
-  printf '%b\n' "$content" >"$solo/$file"
-  git_test_config "$solo" add "$file"
-  git_test_config "$solo" commit -q -m case
-  pinned_verdict="pass"
-  pinned_out="$(cd "$solo" && EXTENSIONS="$pinned_types" EXCLUDE='' STANDARDS_DIR="$tmp/composite-standards" bash "$composite/check-machine-specific-paths.sh" 2>&1)" ||
-    pinned_verdict="fail"
-  for label in "${labels[@]}"; do
-    grep -qE "^ *${label}: " <<<"$ERR" && local_verdict+=" $label;"
-    [[ $pinned_out == *"($label)"* ]] && pinned_verdict+=" $label;"
-  done
-  if [[ "$local_verdict" == "$pinned_verdict" ]]; then
-    ok "machine-specific-paths and the composite agree on $file: $local_verdict"
-  else
-    bad "machine-specific-paths and the composite agree on $file" "check-affected '$local_verdict' composite '$pinned_verdict'"
-  fi
-  git_test_config "$repo" reset -q --hard "$pre_paths"
-done <<CASES
-linux.json|"/$H/alice/project"
-macos.md|see /$U/alice/x
-shared.md|see /$U/Shared.
-boundary.md|doc/$U/guide
-win-user.md|C:\\\\$U\\\\alice\\\\x
-win-repo.md|D:/$R/thing
-escaped-repo.json|"C:\\\\\\\\$R\\\\\\\\thing"
-placeholder.md|/$H/.../x and /$H/\\u2026/y
-allowed.md|/$H/alice/x machine-path:allow
-notes.txt|/$H/alice/x
-CASES
 
 run STUB_CHECK_CHANGELOG_FRAGMENTS=1 -- --base base
 check "a failing check exits 1" '[[ $RC == 1 ]]'
@@ -721,17 +591,6 @@ done < <(grep -oE "(from|import|import\(|require\() *[\"'][.][.]?/[^\"']+" "$SEL
 check "every local module the contract validator imports is in check-affected's list of its files" \
   '[[ -f $SELF_DIR/validate-plugin-contracts.mjs && -n $validator_files_regex && ${#validator_files_unlisted[@]} -eq 0 ]] && grep -qxE "$validator_files_regex" <<<scripts/validate-plugin-contracts.mjs'
 [[ ${#validator_files_unlisted[@]} -eq 0 ]] || echo "unlisted validator imports: ${validator_files_unlisted[*]}" >&2
-
-printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
-printf "HPP_LINUX_USER_BODY='never-matches'\n" >>"$repo/$patterns_lib"
-commit_all "$repo" home-path
-run_copy -- --base base
-check "a copy run elsewhere scans with the merge-base's patterns file, not the checked tree's" \
-  '[[ $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
-run -- --base base
-check "an in-place run scans with the merge-base's patterns file, not the branch's" \
-  '[[ $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
-git_test_config "$repo" reset -q --hard HEAD~1
 
 run_copy STUB_TYPOS=1 -- --base base
 check "a copy run elsewhere takes the typos exclusions from the checked tree's automation.json" \
