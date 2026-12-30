@@ -76,9 +76,10 @@ describe("shallowCloneGitHubRepo", () => {
       });
       assert.equal(result, false);
     } finally {
-      names.forEach((name, i) =>
-        saved[i] === undefined ? delete process.env[name] : (process.env[name] = saved[i]),
-      );
+      for (const [i, name] of names.entries()) {
+        if (saved[i] === undefined) delete process.env[name];
+        else process.env[name] = saved[i];
+      }
     }
     assert.deepEqual(calls, []);
   });

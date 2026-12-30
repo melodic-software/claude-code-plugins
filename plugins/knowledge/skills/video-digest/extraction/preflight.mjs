@@ -39,11 +39,7 @@ try {
 
 if (dataProblem) {
   lines.push(`video-extraction deps: UNKNOWN - ${dataProblem}`);
-} else if (!data) {
-  lines.push(
-    'video-extraction deps: UNKNOWN - the plugin data directory was not passed. Run this script with --data-dir "${CLAUDE_PLUGIN_DATA}" as the skill shows it.',
-  );
-} else {
+} else if (data) {
   const installed = fs.existsSync(path.join(data, "node_modules", "@melodic", "video-digestion"));
   lines.push(
     installed
@@ -52,6 +48,10 @@ if (dataProblem) {
   );
   lines.push(
     `install target: ${path.join(data, "node_modules")} (relocate by passing a different --data-dir to setup-deps.mjs and run.mjs)`,
+  );
+} else {
+  lines.push(
+    'video-extraction deps: UNKNOWN - the plugin data directory was not passed. Run this script with --data-dir "${CLAUDE_PLUGIN_DATA}" as the skill shows it.',
   );
 }
 

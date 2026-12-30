@@ -38,7 +38,11 @@ function showinfoPtsTime(line) {
   if (!SHOWINFO_FRAME_NUMBER.exec(line)) return undefined;
   SHOWINFO_PTS_TIME.lastIndex = SHOWINFO_FRAME_NUMBER.lastIndex;
   let last;
-  for (let m; (m = SHOWINFO_PTS_TIME.exec(line)); ) last = m[1];
+  let match = SHOWINFO_PTS_TIME.exec(line);
+  while (match) {
+    last = match[1];
+    match = SHOWINFO_PTS_TIME.exec(line);
+  }
   return last;
 }
 

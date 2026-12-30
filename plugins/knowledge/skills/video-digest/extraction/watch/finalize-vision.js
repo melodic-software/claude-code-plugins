@@ -72,10 +72,10 @@ if (isMainModule(import.meta.url)) {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
   const sliceDir = args.find((a) => !a.startsWith("--"));
-  if (!sliceDir) {
+  if (sliceDir) {
+    process.exitCode = finalizeVision(sliceDir, { dryRun });
+  } else {
     writeStderr("Usage: node watch/finalize-vision.js [--dry-run] <slice-dir>");
     process.exitCode = 2;
-  } else {
-    process.exitCode = finalizeVision(sliceDir, { dryRun });
   }
 }
