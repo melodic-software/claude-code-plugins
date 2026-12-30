@@ -49,7 +49,7 @@ test("extracts turns, models, usage, cost, duration, stop-reason, credential, an
       PATH: process.env.PATH,
       GITHUB_OUTPUT: outFile,
       EXECUTION_FILE: execFile,
-      LANE: "on-mutation-tests",
+      LANE: "on-tidy-code",
       LEG_ID: "generate-subscription",
       JOB_ID: "leg",
       RUN_ATTEMPT: "2",
@@ -62,7 +62,7 @@ test("extracts turns, models, usage, cost, duration, stop-reason, credential, an
   assert.equal(run.status, 0, run.stderr);
   const kv = readOutputs(readFileSync(outFile, "utf8"));
   assert.deepEqual(kv, {
-    "lane-id": "on-mutation-tests",
+    "lane-id": "on-tidy-code",
     "leg-id": "generate-subscription",
     "task-result": "success",
     "failure-class": "",
@@ -80,8 +80,8 @@ test("extracts turns, models, usage, cost, duration, stop-reason, credential, an
     "cache-read-tokens": "4544",
     "cache-creation-tokens": "100030",
     "cost-usd": "0.019605200000000003",
-    "artifact-name": "automation-otel-on-mutation-tests-generate-subscription-2",
-    "file-stem": "on-mutation-tests-generate-subscription-2",
+    "artifact-name": "automation-otel-on-tidy-code-generate-subscription-2",
+    "file-stem": "on-tidy-code-generate-subscription-2",
   });
 
   const jsonlMeta = extractTelemetryMeta({

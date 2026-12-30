@@ -24,7 +24,6 @@ morning_brief:
     - on-simplify-code.yml
     - on-tidy-code.yml
     - on-scan-architecture.yml
-    - on-mutation-tests.yml
     - on-command-label.yml
     - pr-run-plugin-evals.yml
     - on-claude-code-release.yml

@@ -144,24 +144,6 @@
     },
     "work-admission": {
       "enabled": true
-    },
-    "mutation-testing": {
-      "setupCommand": "bash scripts/setup-env.sh",
-      "coveringTestCommand": "f=$(git diff --name-only HEAD | head -n 1); test -n \"$f\" || exit 0; bash scripts/run-covering-tests.sh \"$f\"; rc=$?; test \"$rc\" -eq 2 && exit 0; exit \"$rc\"",
-      "mutateGlobs": ["**/*.sh", "**/*.mjs", "**/*.js", "**/*.ts", "**/*.py"],
-      "excludePaths": [
-        "**/*.test.*",
-        "**/test_*.py",
-        "**/conftest.py",
-        "**/tests/**",
-        "**/evals/**",
-        "**/fixtures/**",
-        "**/vendor/**",
-        "scripts/skills/**",
-        "docs/conventions/**"
-      ],
-      "maxMutants": 7,
-      "timeoutMs": 115000
     }
   },
   "workAdmission": {

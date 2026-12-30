@@ -425,7 +425,7 @@ test("every lane with a workflow here has a gate that reads its block, or a reco
   }
 });
 
-test("the shipped lanes: every block is on, and parked needs-human items do not cap pr-unblock or on-mutation-tests; the scan caps per scan entry in its own gate", () => {
+test("the shipped lanes: every block is on, and parked needs-human items cap none of them; the scan caps per scan entry in its own gate", () => {
   const capped = {};
   for (const lane of Object.keys(CONFIG.lanes)) {
     const settings = laneSettings(CONFIG, lane);
@@ -531,7 +531,7 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
       ],
     ],
     [
-      `on-mutation-tests-failed-${sha2}`,
+      `on-tidy-code-failed-${sha2}`,
       [{ expired: false, workflow_run: { ...mainRun, head_repository_id: 9 } }],
     ],
   ]);
@@ -572,11 +572,8 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
   assert.equal(ignored.cause, null);
 
   const forkOnly = await gate({
-    settings: laneSettings(
-      { lanes: { "on-mutation-tests": { enabled: true } } },
-      "on-mutation-tests",
-    ),
-    workflow: "on-mutation-tests.yml",
+    settings: laneSettings({ lanes: { "on-tidy-code": { enabled: true } } }, "on-tidy-code"),
+    workflow: "on-tidy-code.yml",
     doneJob: "Audit Complete",
     failedHeadSha: sha2,
   });

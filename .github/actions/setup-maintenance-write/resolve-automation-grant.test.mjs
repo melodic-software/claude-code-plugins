@@ -278,7 +278,6 @@ test("canonical stage names disable mapped capability activities", () => {
       "code-simplification": { enabled: false },
       "code-tidying": { enabled: false },
       specVerify: { mode: "off" },
-      mutationTesting: { enabled: false },
     },
     capabilities: {
       explore: {
@@ -308,13 +307,6 @@ test("canonical stage names disable mapped capability activities", () => {
           "spec-verify": { enabled: true, effect: "read-only" },
         },
       },
-      "run-mutation-tests": {
-        enabled: true,
-        allowedEffects: ["issue-write"],
-        activities: {
-          "run-mutation-tests": { enabled: true, effect: "issue-write" },
-        },
-      },
     },
   });
   for (const [lane, activity] of [
@@ -323,7 +315,6 @@ test("canonical stage names disable mapped capability activities", () => {
     ["simplify-code", "simplify"],
     ["tidy-code", "tidy"],
     ["review-pull-request", "spec-verify"],
-    ["run-mutation-tests", "run-mutation-tests"],
   ]) {
     assert.deepEqual(
       resolveAutomationGrant({ basePath: dir, lane, activity }),

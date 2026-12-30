@@ -62,7 +62,6 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-command-label.yml': []
     '.github/workflows/on-issue-triage.yml': []
-    '.github/workflows/on-mutation-tests.yml': []
     '.github/workflows/on-pull-request-merge.yml': []
     '.github/workflows/on-pull-request-review.yml': []
     '.github/workflows/on-pull-request-unblock.yml':

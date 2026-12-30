@@ -94,10 +94,10 @@ pull would not ask for one of their `lane-transcript-` names. In the `ci-workflo
 `code-review-p03-primary`, sealed with this repository's `LANE_TRANSCRIPT_PUBLIC_KEY` variable,
 which a reusable reads from the calling repository, so no caller passes it. The list names
 `p01` to `p12` for the review's diff partitions, the review's
-`spec-verify-spec-verify-primary`, `pt01` for mutation survivor triage, and `p01` for every other
-stage. An architecture scan given its own partition list (`on-scan-architecture.yml`'s `partition`
-input, the only partition list a caller forwards to an agent stage) uploads under ids the list
-does not name, and the pull does not take those. Deterministic gate, verdict and merge jobs upload none.
+`spec-verify-spec-verify-primary`, and `p01` for every other stage. An architecture scan given its
+own partition list (`on-scan-architecture.yml`'s `partition` input, the only partition list a caller
+forwards to an agent stage) uploads under ids the list does not name, and the pull does not take
+those. Deterministic gate, verdict and merge jobs upload none.
 
 Each pull first lists the newest 100 runs of every workflow in `RUN_WORKFLOWS`, the workflows
 whose runs upload transcripts (a reusable's callers stand in for it, `TRANSCRIPT_CALLERS`), with

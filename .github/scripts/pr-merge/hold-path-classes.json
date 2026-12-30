@@ -425,7 +425,6 @@
   [".github/workflows/on-claude-code-release.yml", "gate"],
   [".github/workflows/on-command-label.yml", "gate"],
   [".github/workflows/on-issue-triage.yml", "gate"],
-  [".github/workflows/on-mutation-tests.yml", "gate"],
   [".github/workflows/on-pull-request-merge.yml", "gate"],
   [".github/workflows/on-pull-request-review.yml", "gate"],
   [".github/workflows/on-pull-request-unblock.yml", "gate"],

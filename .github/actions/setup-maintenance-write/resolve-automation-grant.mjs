@@ -70,7 +70,6 @@ const STAGE_KEYS_BY_ACTIVITY = Object.freeze({
   "tidy-code": Object.freeze(["code-tidying"]),
   "scan-architecture": Object.freeze(["scanArchitecture", "architecture-scanning"]),
   "file-architecture-findings": Object.freeze(["scanArchitecture", "architecture-scanning"]),
-  "run-mutation-tests": Object.freeze(["mutationTesting", "mutation-testing"]),
   "analyze-telemetry": Object.freeze(["telemetry-analysis"]),
 });
 
