@@ -468,7 +468,6 @@ function cabinet({ L, ga, glass, k, la, lc, on }: Paint): Part {
 
 function picture({ scr }: Paint): Part {
   let body = "";
-  body += `<g clip-path="url(#tv-cg)">`;
   if (scr === "tape") {
     body += `<g class="tv-pan">`;
     body += R([1126, 424, 164, 84], u("vs"));
@@ -584,8 +583,12 @@ function glare({ L, k, on, scr }: Paint): Part {
     body += E([1176, 452, 46, 22], u("hl"), ` transform="rotate(-14 1176 452)"${o(k(0.6, 1.6))}`);
     body += R([GX, GY, GW, GH], u("du"), o(k(0.06, 0.12)));
   }
-  body += `</g>`;
   return { body };
+}
+
+function screen(p: Paint): Part {
+  const { body } = joinParts([picture(p), display(p), consoleTitle(p), glare(p)]);
+  return { body: `<g clip-path="url(#tv-cg)">${body}</g>` };
 }
 
 function controls({ L, k, on, tail }: Paint): Part {
@@ -643,10 +646,7 @@ export function part(state: State): Part {
     recorder(p),
     cat(p),
     cabinet(p),
-    picture(p),
-    display(p),
-    consoleTitle(p),
-    glare(p),
+    screen(p),
     controls(p),
     bloom(p),
   ]);

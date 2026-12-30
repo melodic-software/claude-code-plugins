@@ -444,7 +444,7 @@ function sharedDefs({
   return { defs };
 }
 
-function daylightDefs({ L6 }: Paint): Part {
+function roomLightDefs({ L6 }: Paint): Part {
   let defs = "";
   if (L6) {
     defs +=
@@ -635,7 +635,7 @@ function daylightDefs({ L6 }: Paint): Part {
   return { defs };
 }
 
-function lampDefs({ L1, L6, L7 }: Paint): Part {
+function glowDefs({ L1, L6, L7 }: Paint): Part {
   let defs = "";
   if (L1) {
     defs +=
@@ -929,8 +929,8 @@ export function part(state: State = DEFAULT_STATE): Part {
   const p = paint(state);
   return joinParts([
     sharedDefs(p),
-    daylightDefs(p),
-    lampDefs(p),
+    roomLightDefs(p),
+    glowDefs(p),
     view(p),
     opening(p),
     sashes(p),
