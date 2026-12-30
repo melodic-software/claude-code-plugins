@@ -1,7 +1,11 @@
 ---
-bump: patch
+bump: minor
 ---
+
+### Added
+
+- `worktree-reap.sh` can remove or rename the clones of archived and renamed repositories. It does so only when `WORKTREE_RETIRED_CLONES_ROOT` names the folder of your clones, and only for a clone that GitHub can give back completely.
 
 ### Changed
 
-- The worktree cleanup comes from a newer commit of melodic-software/standards: it removes clones of archived and renamed repositories, and file watchers no longer count as use of a worktree.
+- File watchers no longer count as use of a worktree.
