@@ -24,7 +24,7 @@ source "$PLUGIN/lib/git-hooks-test-helpers.sh"
 
 SL='/'
 FAKE_GHP="ghp_$(printf 'A%.0s' {1..36})"
-FAKE_LINUX="${SL}home${SL}alice${SL}projects${SL}demo${SL}src${SL}main.sh"
+FAKE_LINUX="${SL}home${SL}jdoe${SL}projects${SL}demo${SL}src${SL}main.sh"
 
 n=0
 new_repo() {
@@ -53,7 +53,7 @@ expect "from the plugin folders, clean staged text passes" "0|" "$(check "$REPO"
 printf 'line one\ntoken=%s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "from the plugin folders, a token and a home path block" "1|notes.md:2: secret or credential pattern: GitHub PAT
-notes.md:3: machine-specific path (Linux user path detected)
+notes.md:3: machine-specific path (home folder of one person)
 $HINT" "$(check "$REPO")"
 
 new_repo
