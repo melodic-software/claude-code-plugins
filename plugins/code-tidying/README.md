@@ -174,7 +174,7 @@ bound convention home, else `docs/conventions`. Below the team file, an org base
 repository that `standards_repository` in `<home>/source-control.yaml` names, else from
 `<home>/comment-policy.org.yaml`, can set
 the policy keys for every repository at once; a team file may tighten its posture, lint level and
-doc-comment limits, never loosen them. [reference/config.md](reference/config.md) maps every key to its file.
+doc-comment scope, never loosen them. [reference/config.md](reference/config.md) maps every key to its file.
 `git_hooks_auto_refresh` is described in the [Options reference](#options-reference).
 `hard_exclusions` is `userConfig` only: it is the personal-posture channel of the exclusion override
 above, and loosening is its whole job:
@@ -222,11 +222,11 @@ detects and never edits; `/code-tidying:remove-comments` is the fix. Its files a
 engine that the publisher's CI runs too, so both judge a comment alike.
 Pointer: the engine's source is [`melodic-software/standards`](https://github.com/melodic-software/standards/tree/main/components/lefthook/comment-lint).
 
-Seven team-file settings drive it, all read from `<home>/comment-policy.yaml`, or `conventions.commentPolicy`
+Six team-file settings drive it, all read from `<home>/comment-policy.yaml`, or `conventions.commentPolicy`
 in the root `automation.json` where that sets the key, over the org baseline (the named
 standards repository's, else `<home>/comment-policy.org.yaml`), with no personal override and no `userConfig` option; the lists
-join both files' entries, and the team file may tighten the org `comment_lint`, `doc_scope` and
-`doc_max_lines`, never loosen them:
+join both files' entries, and the team file may tighten the org `comment_lint` and
+`doc_scope`, never loosen them:
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -235,7 +235,6 @@ join both files' entries, and the team file may tighten the org `comment_lint`, 
 | `comment_lint_exclude` | `[]` | Repository-relative path globs of files the lint skips, each skip named on stderr; no other check reads it. `*` and `?` match within one path segment, `**` spans segments (`**/` also matches none), and every other character is literal. For files whose comments are not the repository's own, such as vendored copies kept byte-identical; keep each entry as narrow as those files need and state its justification in a comment beside it. |
 | `comment_lint_keep_opening` | `[]` | Repository-relative path globs, in `comment_lint_exclude`'s syntax, of files whose opening comment block passes: the comment lines after an optional shebang and any blank or `set -` lines, up to the first other line. Every other comment in the file is judged as before. For a summary a person reads before running the file, such as an eval scaffold's; keep each entry as narrow as those files need and state its justification in a comment beside it. |
 | `doc_scope` | `all` | Which doc comments pass. `all`: every one. `public`: only those that code outside the repository relies on or a tool turns into docs or help. `none`: none but the text a program reads. |
-| `doc_max_lines` | none | Lines of text one doc comment may hold, 1 to 40, without markers, tags, help keywords and the lines on a parameter, a result, an error or an example. |
 
 The posture comes from `comment_posture` in the team file and its personal override. A git hook
 runs outside Claude Code, so a `userConfig` posture never reaches it; unset reads as `auto`, which
@@ -286,9 +285,9 @@ below` is judged. Under
    or job `permissions:` block other than `contents: read`: the reason zizmor's
    [`undocumented-permissions`](https://docs.zizmor.sh/audits/#undocumented-permissions) audit
    asks for.
-6. A structured doc comment within `doc_scope` and `doc_max_lines`: a docstring, `///`, `/** */`,
+6. A structured doc comment within `doc_scope`: a docstring, `///`, `/** */`,
    PowerShell comment-based help, a Go comment directly above an exported declaration. A script's
-   opening `#` header is not one. Text a program reads passes at any scope and length: help a
+   opening `#` header is not one. Text a program reads passes at any scope: help a
    script prints, and JSDoc types a type checker reads.
    Pointer: [what `public` keeps in each language](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments).
 7. A comment paragraph holding a URL or an RFC number, when it runs at most `class_c_max_lines`

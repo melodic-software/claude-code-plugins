@@ -15,7 +15,7 @@ is exhaustive over the file.
 - [Exempt surfaces](#exempt-surfaces)
 - [Outside-constraint keeps (`necessary`, shipped keep list)](#outside-constraint-keeps-necessary-shipped-keep-list)
 - [ADR pointers](#adr-pointers)
-- [Doc-comment limits](#doc-comment-limits)
+- [Doc-comment scope](#doc-comment-scope)
 - [Not exempt, but the highest-cost misclassification: route to class C](#not-exempt-but-the-highest-cost-misclassification-route-to-class-c)
 - [Path exclusions](#path-exclusions)
 - [Narrative staging: text is never silently destroyed](#narrative-staging-text-is-never-silently-destroyed)
@@ -193,31 +193,25 @@ finding that record is no ground for deletion. A pointer whose record is missing
 is class A in every posture. A comment that adds the record's reason to the pointer is ordinary
 rationale and is staged and deleted like any other.
 
-## Doc-comment limits
+## Doc-comment scope
 
-`doc_scope` and `doc_max_lines` say which doc comments may stay and how long one may be. The settings
-line prints both, from the team file and the org baseline only; no personal or per-run value changes
-them. Under `necessary` and `none` they win over the exempt list above and over the keep list, so the
-pass deletes what the comment lint would report; under `explanatory` the lint does not run and they do
-not apply. An unset `doc_scope` is `all` and an unset `doc_max_lines` is no limit: the exempt list then
-decides alone.
+`doc_scope` says which doc comments may stay. The settings line prints it, from the team file and
+the org baseline only; no personal or per-run value changes it. Under `necessary` and `none` it wins
+over the exempt list above and over the keep list, so the pass deletes what the comment lint would
+report; under `explanatory` the lint does not run and it does not apply. An unset `doc_scope` is
+`all`: the exempt list then decides alone.
 
 - `doc_scope: public`: a doc comment stays only on a name that code outside the repository can reach
   or that a tool turns into docs or help, such as an exported PowerShell function's. Code in a test
   folder has no such reader.
   Pointer: [what stays in each language](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments).
 - `doc_scope: none`: no doc comment stays.
-- `doc_max_lines`: a longer doc comment that may stay is cut to that many lines of text, its first
-  sentence kept and the rest staged. Markers, XML tags, help keywords and
-  the lines on a parameter, a result, an error or an example are not lines of text. A cut in a doc
-  comment that is a comment token is made behind COMMENT-ONLY. A cut in a Python docstring is always
-  a proposal: DOCSTRING-ONLY proves a removal, not new text.
-- Text a program reads stays at any scope and length: a docstring the file prints through `__doc__` or
+- Text a program reads stays at any scope: a docstring the file prints through `__doc__` or
   that a command-line library shows, the help of a PowerShell script that runs commands, and JSDoc
   types that a type checker reads.
 
-A doc comment that goes is deleted behind its usual proof. Making the name public, turning the text
-into an ordinary comment, or joining its lines into longer ones is not a fix.
+A doc comment that goes is deleted behind its usual proof. Making the name public or turning the text
+into an ordinary comment is not a fix.
 
 ## Not exempt, but the highest-cost misclassification: route to class C
 
