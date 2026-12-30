@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("http://127.0.0.1:__PORT__/");
@@ -18,7 +19,8 @@ async page => {
       const m = [...document.documentElement.lastElementChild.children].find((e) => !e.style.outline && e.textContent === "1");
       const c = [...document.querySelectorAll('[data-variant="A"] [data-testid="shipments-parcel-row"]')][2].children[1];
       if (!m) return { meets: false, why: "no marker 1" };
-      const a = m.getBoundingClientRect(), b = c.getBoundingClientRect();
+      const a = m.getBoundingClientRect();
+      const b = c.getBoundingClientRect();
       const meets = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       return { meets, marker: [a.left, a.top].map(Math.round).join(","), cell: [b.left, b.top, b.right, b.bottom].map(Math.round).join(",") };
     });
@@ -36,7 +38,9 @@ async page => {
     const tools = () => page.evaluate(() => [...document.querySelectorAll("#bar > button, #bar > .wrap > button")]
       .filter((b) => b.checkVisibility() && !b.dataset.edge)
       .map((b) => {
-        const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const r = b.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
         const side = r.left < 0 ? "start" : r.right > innerWidth ? "end" : "";
         return { id: b.id, side, disabled: b.disabled, hit: !side && document.elementFromPoint(x, y)?.closest("button") === b };
       }));
@@ -97,7 +101,8 @@ async page => {
     ok("tapping the start cue brings Pick back into view", Boolean((await tools()).find((t) => t.id === "pick")?.hit));
 
     const focused = () => page.evaluate(() => {
-      const b = document.activeElement, r = b.getBoundingClientRect();
+      const b = document.activeElement;
+      const r = b.getBoundingClientRect();
       return { id: b.id, inBar: !!b.closest("#bar"), hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("button") === b };
     });
     const walk = async (key, firstId) => {
@@ -111,7 +116,8 @@ async page => {
       }
       return seen;
     };
-    const forward = await walk("Tab", "pick"), back = await walk("Shift+Tab", "dock");
+    const forward = await walk("Tab", "pick");
+    const back = await walk("Shift+Tab", "dock");
     const bad = (seen) => all.filter((id) => !seen.get(id) && !(id === "vprev" || id === "vnext" || id === "view")).join();
     ok("Tab from Pick reaches every later tool and scrolls each into view uncovered", bad(forward) === "" && Boolean(forward.get("dock")), bad(forward));
     ok("Shift+Tab from Notes reaches every earlier tool and scrolls each into view uncovered", all.every((id) => Boolean(back.get(id))), all.filter((id) => !back.get(id)).join());

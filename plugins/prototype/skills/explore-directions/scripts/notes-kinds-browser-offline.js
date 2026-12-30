@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   let block = "";
   try {
     await page.waitForFunction(() => /No session/.test(document.getElementById("session").textContent), null, { timeout: 15000 });

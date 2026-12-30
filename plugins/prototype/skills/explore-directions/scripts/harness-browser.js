@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
   const base = "http://127.0.0.1:__PORT__/";
@@ -49,7 +50,8 @@ async page => {
     ok("Esc in the frame ends pick mode", pickOff);
 
     await frame.evaluate(() => {
-      const v = document.querySelector('[data-variant="B"]'), p = document.createElement("p");
+      const v = document.querySelector('[data-variant="B"]');
+      const p = document.createElement("p");
       v.dataset.testid = "shipments-cards";
       p.id = "plain";
       p.textContent = "no test id here";

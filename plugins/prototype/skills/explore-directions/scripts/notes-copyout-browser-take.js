@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + JSON.stringify(detail) + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + JSON.stringify(detail) + "]"));
   const A = "direction: A Ledger\ntest-ids: A: shipments-title, shipments-row; B: shipments-list";
   const B = "direction: B Cards\ntest-ids: A: shipments-title, shipments-row; B: shipments-list";
   const block = () => page.inputValue("#block");

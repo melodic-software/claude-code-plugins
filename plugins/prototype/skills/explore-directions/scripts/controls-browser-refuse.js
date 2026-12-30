@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + JSON.stringify(detail) + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + JSON.stringify(detail) + "]"));
   try {
     await page.goto("http://127.0.0.1:__PORT__/");
     await page.waitForFunction(() => !document.getElementById("pick").disabled, null, { timeout: 10000 });

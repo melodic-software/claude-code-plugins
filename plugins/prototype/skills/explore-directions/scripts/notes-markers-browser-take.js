@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("http://127.0.0.1:__PORT__/");
@@ -35,7 +36,8 @@ async page => {
     const at = await frame.evaluate(() => {
       const b = [...document.documentElement.lastElementChild.children].find((e) => e.textContent === "1").getBoundingClientRect();
       const n = document.querySelector('nav.vs [aria-label="Next variant"]').getBoundingClientRect();
-      const x = (Math.max(b.left, n.left) + Math.min(b.right, n.right)) / 2, y = (Math.max(b.top, n.top) + Math.min(b.bottom, n.bottom)) / 2;
+      const x = (Math.max(b.left, n.left) + Math.min(b.right, n.right)) / 2;
+      const y = (Math.max(b.top, n.top) + Math.min(b.bottom, n.bottom)) / 2;
       const inside = (r) => x > r.left && x < r.right && y > r.top && y < r.bottom;
       return { x, y, under: inside(b) && inside(n) && !!document.elementFromPoint(x, y)?.closest('[aria-label="Next variant"]') };
     });

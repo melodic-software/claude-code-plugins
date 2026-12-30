@@ -1,5 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
+  const R = [];
+  const ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail === undefined ? "" : "  [" + detail + "]"));
   const MARKUP = '<img src=x onerror="window.__xss=1">';
   const focused = () => page.evaluate(() => document.activeElement.dataset.key || document.activeElement.id);
   const states = () => page.$$eval("#notes li .state", (s) => s.map((e) => e.textContent));
