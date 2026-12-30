@@ -40,6 +40,12 @@
         ".github/scripts/github-api-client/retry-core.mjs",
         ".github/scripts/trusted-actors/trusted-actors-core.mjs"
       ]
+    },
+    {
+      "repository": "https://github.com/melodic-software/tools",
+      "commit": "5773be227e73afd070fad41bb84c2f0ead731c5e",
+      "to": ".shared-files/tools",
+      "paths": ["tools/prove-check/commands/prove-check.sh"]
     }
   ]
 }
