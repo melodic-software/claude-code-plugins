@@ -39,7 +39,6 @@ runs:
   - name: Set up Node
     if: steps.budget_scope.outputs.need_tools == 'true'
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with: { node-version-file: .node-version }
   - name: Install the pinned YAML reader
     if: steps.budget_scope.outputs.need_tools == 'true'
     shell: bash
@@ -61,7 +60,7 @@ runs:
     uses: actions/cache/restore@v6
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the locked biome and markdownlint-cli2 for the git hooks
     if: steps.budget_scope.outputs.need_tools == 'true'

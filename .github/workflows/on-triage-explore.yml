@@ -62,8 +62,6 @@ jobs:
             .github/scripts/lib
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
       - name: Resolve triage handoff
         id: handoff
         if: github.event_name == 'workflow_run'

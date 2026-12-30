@@ -111,8 +111,6 @@ runs:
       checkout: 'false'
   - name: Set up Node
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
   - name: Name the Playwright browser cache key
     id: playwright_key
     env:
@@ -179,7 +177,6 @@ runs:
           pyproject.toml
           uv.lock
           requirements*.txt
-          .node-version
           .npmrc
           .python-version
         skill_checker:

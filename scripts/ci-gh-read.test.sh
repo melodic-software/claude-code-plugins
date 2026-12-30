@@ -39,7 +39,7 @@ else
   fail "the step set the deadline '$got', want about '$want'"
 fi
 first_steps="$(grep -m4 '^      - name: ' <<<"$job")"
-want_first_steps=$'      - name: Resolve main\'s tip\n      - name: Check out main\'s Node pin and verdict reader\n      - name: Load the API budget library\n      - name: Write the rate-limit-aware read helper'
+want_first_steps=$'      - name: Resolve main\'s tip\n      - name: Check out main\'s verdict reader\n      - name: Load the API budget library\n      - name: Write the rate-limit-aware read helper'
 if [[ "$first_steps" == "$want_first_steps" ]]; then
   ok "ci-status checks out main's base helpers and installs gh_read before any other step runs"
 else
