@@ -22,11 +22,11 @@ try {
   process.exit(2);
 }
 if (help) {
-  console.log(HELP);
+  process.stdout.write(`${HELP}\n`);
   process.exit(0);
 }
 try {
-  console.log((await drivenAccount(session)).join("\n"));
+  process.stdout.write(`${(await drivenAccount(session)).join("\n")}\n`);
 } catch (err) {
   console.error(`account: ${err.message}`);
   process.exit(err.code === 2 ? 2 : 1);

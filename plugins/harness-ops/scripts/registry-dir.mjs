@@ -110,7 +110,7 @@ const errors = [];
 let result = DEFAULT;
 for (const layer of layers) {
   const path = home === null || !layer.path ? null : relative(project, layer.path);
-  layer.errors.forEach((e, i) => [KEY, null].includes(layer.error_keys[i]) && errors.push(e));
+  errors.push(...layer.errors.filter((_, i) => [KEY, null].includes(layer.error_keys[i])));
   const value = layer.values[KEY];
   let invalid = layer.error_keys.includes(KEY);
   let dir = null;
@@ -129,4 +129,5 @@ for (const layer of layers) {
   } else if (value !== undefined)
     result = { registry_dir: value, layer: layer.name, path, data_dir: dir };
 }
-console.log(JSON.stringify({ ...result, home, ...(skipped && { home_skipped: skipped }), errors }));
+const report = { ...result, home, ...(skipped && { home_skipped: skipped }), errors };
+process.stdout.write(`${JSON.stringify(report)}\n`);

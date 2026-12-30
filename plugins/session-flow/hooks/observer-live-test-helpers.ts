@@ -189,14 +189,14 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
   });
   on("store.get", ($: unknown, e: { key: string }) => {
     const gate = w.storeGate?.(e.key);
-    return gate ? gate.then(() => ({ value: w.store[e.key] })) : { value: w.store[e.key] };
+    return gate === undefined
+      ? { value: w.store[e.key] }
+      : gate.then(() => ({ value: w.store[e.key] }));
   });
-  on(
-    "store.set",
-    ($: unknown, e: { key: string; value: unknown }) => (
-      (w.store[e.key] = e.value), { value: undefined }
-    ),
-  );
+  on("store.set", ($: unknown, e: { key: string; value: unknown }) => {
+    w.store[e.key] = e.value;
+    return { value: undefined };
+  });
   on(
     "store.delete",
     ($: unknown, e: { key: string }) => (delete w.store[e.key], { value: undefined }),
@@ -246,6 +246,7 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
     return next(e);
   });
   on("turn.step", async function* ($: unknown, e: { turnId: string; index: number }) {
+    yield* [];
     return {
       turnId: e.turnId,
       index: e.index,

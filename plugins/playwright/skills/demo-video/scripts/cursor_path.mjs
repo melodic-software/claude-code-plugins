@@ -7,8 +7,8 @@ export function cursorPoint(from, to, bow, u) {
   u = Math.min(Math.max(u, 0), 1);
   const e = u < 0.5 ? 4 * u * u * u : 1 - ((-2 * u + 2) * (-2 * u + 2) * (-2 * u + 2)) / 2;
   const s = 1 - e;
-  const dx = to.x - from.x,
-    dy = to.y - from.y;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
   const [b0, b1] = bow ?? [0, 0];
   const p1 = { x: from.x + dx / 3 - b0 * dy, y: from.y + dy / 3 + b0 * dx };
   const p2 = { x: from.x + (2 * dx) / 3 - b1 * dy, y: from.y + (2 * dy) / 3 + b1 * dx };

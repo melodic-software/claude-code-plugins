@@ -6,12 +6,12 @@ import { FINDING } from "./observer-live-test-helpers.js";
 const HEAD = "finding: x\ncategory: process\nrule: r\n";
 const promptWith = (extra: Parameters<typeof buildPrompt>[5]) =>
   buildPrompt([], [], undefined, [], false, extra);
-const valueOf = (text: string, fieldMax?: number) => {
+const findingIn = (text: string, fieldMax?: number) => {
   const r = parseReply(text, fieldMax);
   return r.kind === "finding" ? r.value : r.kind;
 };
 const evidence = (tail: string) =>
-  ((v) => (typeof v === "string" ? v : v.evidence))(valueOf(HEAD + tail));
+  ((v) => (typeof v === "string" ? v : v.evidence))(findingIn(HEAD + tail));
 
 test("parseReply reads none, a finding, and rejects malformed or overlong replies", async () => {
   expect(parseReply("finding: none")).toEqual({ kind: "none" });
@@ -362,7 +362,7 @@ const BASE = "finding: x\ncategory: process\nrule: r\nevidence: e";
 
 test("parseReply reads an urgency line that opens with now, next or digest; any other value is invalid and an absent or empty one stays unset", () => {
   const urgency = (line: string) =>
-    ((v) => (typeof v === "string" ? v : v.urgency))(valueOf(`${BASE}\n${line}`));
+    ((v) => (typeof v === "string" ? v : v.urgency))(findingIn(`${BASE}\n${line}`));
   expect(urgency("urgency: Now.")).toBe("now");
   expect(urgency("urgency: next breakpoint")).toBe("next");
   expect(urgency("**urgency:** digest")).toBe("digest");
@@ -371,13 +371,13 @@ test("parseReply reads an urgency line that opens with now, next or digest; any 
   expect(urgency("urgency: nowhere")).toBe("invalid");
   expect(urgency(`urgency: ${"x".repeat(300)}`)).toBe("invalid");
   expect(urgency("urgency:")).toBeUndefined();
-  expect(valueOf(BASE)).toEqual({ finding: "x.", category: "process", rule: "r", evidence: "e" });
+  expect(findingIn(BASE)).toEqual({ finding: "x.", category: "process", rule: "r", evidence: "e" });
   expect(parseReply("finding: none\nurgency: now")).toEqual({ kind: "none" });
 });
 
 test("parseReply reads the source line: empty is absent, conversation in any case is conversation, and a long one is cut to the cap", () => {
   const source = (line: string, max?: number) =>
-    ((v) => (typeof v === "string" ? v : v.source))(valueOf(`${BASE}\n${line}`, max));
+    ((v) => (typeof v === "string" ? v : v.source))(findingIn(`${BASE}\n${line}`, max));
   expect(source("source: AGENTS.md > Boundaries and escalation")).toBe(
     "AGENTS.md > Boundaries and escalation",
   );
@@ -387,27 +387,31 @@ test("parseReply reads the source line: empty is absent, conversation in any cas
 });
 
 test("an evidence block ends at an urgency or source line, which is read as its own field", () => {
-  expect(valueOf(`${HEAD}evidence:\n"git push origin main"\nurgency: digest`)).toMatchObject({
-    evidence: "git push origin main",
-    urgency: "digest",
-  });
-  expect(valueOf(`${HEAD}evidence:\n\`\`\`\ngit push origin main\nurgency: digest`)).toMatchObject({
+  expect(findingIn(`${HEAD}evidence:\n"git push origin main"\nurgency: digest`)).toMatchObject({
     evidence: "git push origin main",
     urgency: "digest",
   });
   expect(
-    valueOf(`${HEAD}evidence:\ngit push origin main\nsource: AGENTS.md > Boundaries`),
+    findingIn(`${HEAD}evidence:\n\`\`\`\ngit push origin main\nurgency: digest`),
+  ).toMatchObject({
+    evidence: "git push origin main",
+    urgency: "digest",
+  });
+  expect(
+    findingIn(`${HEAD}evidence:\ngit push origin main\nsource: AGENTS.md > Boundaries`),
   ).toMatchObject({ evidence: "git push origin main", source: "AGENTS.md > Boundaries" });
 });
 
 test("urgency lines that disagree, such as one inside a quoted command and the reply's own, read as invalid; agreeing ones keep their value", () => {
   expect(
-    valueOf(`${HEAD}evidence:\n  git push origin main # note\n  urgency: digest\nurgency: now`),
+    findingIn(`${HEAD}evidence:\n  git push origin main # note\n  urgency: digest\nurgency: now`),
   ).toMatchObject({ urgency: "invalid" });
   expect(
-    valueOf(`${HEAD}evidence:\n\`\`\`\ngit push origin main\nurgency: next\n\`\`\`\nurgency: now`),
+    findingIn(
+      `${HEAD}evidence:\n\`\`\`\ngit push origin main\nurgency: next\n\`\`\`\nurgency: now`,
+    ),
   ).toMatchObject({ urgency: "now" });
-  expect(valueOf(`${BASE}\nurgency: Now.\nurgency: now`)).toMatchObject({ urgency: "now" });
+  expect(findingIn(`${BASE}\nurgency: Now.\nurgency: now`)).toMatchObject({ urgency: "now" });
 });
 
 test("ruleKey keys on the normalized source, else on the rule text", () => {

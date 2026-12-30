@@ -18,6 +18,8 @@ const MANIFEST = "manifest.json";
 const SCHEMA = "visual-compare-manifest/1";
 const HOST_FIELDS = ["os", "browser", "viewport", "scale"];
 
+const print = (line) => process.stdout.write(`${line}\n`);
+
 const stop = (msg) => {
   throw new Error(msg);
 };
@@ -48,7 +50,7 @@ async function probe(v) {
   const a = new PNG({ width: 1, height: 1 });
   if (pixelmatch(a.data, a.data, null, 1, 1, { threshold: THRESHOLD }) !== 0)
     stop("the probe compare failed");
-  console.log("ok");
+  print("ok");
   return 0;
 }
 
@@ -70,7 +72,7 @@ function manifest(v) {
   } catch (e) {
     stop(`${file}: ${e.code === "EEXIST" ? "exists; a baseline is never rewritten" : e.message}`);
   }
-  console.log(`manifest=${file} images=${names.length}`);
+  print(`manifest=${file} images=${names.length}`);
   return 0;
 }
 
@@ -120,13 +122,11 @@ async function compare(v) {
       stop(`--diff-dir must be outside ${d}`);
   }
   const { pixelmatch, PNG } = await loadDeps(v.deps);
-  console.log(`threshold=${THRESHOLD} tolerance=${tolerance} reason=${v.reason}`);
+  print(`threshold=${THRESHOLD} tolerance=${tolerance} reason=${v.reason}`);
   let failed = false;
   for (const name of Object.keys(base.images).sort()) {
     let differing;
-    if (!(name in after.images)) {
-      differing = "missing";
-    } else {
+    if (name in after.images) {
       const a = PNG.sync.read(readFileSync(join(v.baseline, name)));
       const same = base.images[name] === after.images[name];
       const b = same ? a : PNG.sync.read(readFileSync(join(v.after, name)));
@@ -144,17 +144,19 @@ async function compare(v) {
           writeFileSync(join(diffDir, name), PNG.sync.write(out));
         }
       }
+    } else {
+      differing = "missing";
     }
     const pass = typeof differing === "number" && differing <= tolerance;
     failed ||= !pass;
-    console.log(
+    print(
       `differing=${differing} tolerance=${tolerance} verdict=${pass ? "pass" : "fail"} name=${name}`,
     );
   }
   for (const name of Object.keys(after.images).sort()) {
     if (name in base.images) continue;
     failed = true;
-    console.log(`differing=extra tolerance=${tolerance} verdict=fail name=${name}`);
+    print(`differing=extra tolerance=${tolerance} verdict=fail name=${name}`);
   }
   return failed ? 1 : 0;
 }
