@@ -1,30 +1,39 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, snap, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, snap, joinAs } = require("./browser_harness");
 
 const SIZES = [[390, 844], [768, 1024], [1024, 768], [1440, 900], [2560, 1440]];
 const ZOOMED = [[720, 450, "1440x900 at 200%"], [640, 400, "1280x800 at 200%"]];
-const TOL = 1, MIN_HIT = 44, COMPOSER_GAP = 24;
+const TOL = 1;
+const MIN_HIT = 44;
+const COMPOSER_GAP = 24;
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 const DESK = { viewport: { width: 1440, height: 900 } };
 const PHONE_AND_DESK = [["390x844", PHONE], ["1440x900", DESK]];
-const CHOICE = "Which default payment method?", TEXT = "Where should the order summary sit?", GOAL = "Pick the checkout we launch with.";
+const CHOICE = "Which default payment method?";
+const TEXT = "Where should the order summary sit?";
+const GOAL = "Pick the checkout we launch with.";
 const q = (id, text, format) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format });
 const KB = 336;
 const keyboard = (page, up, { kb = KB, stale = false, pan: setPan = null, scale = 1 } = {}) => page.evaluate(async ([up, kb, stale, setPan, scale]) => {
-  const vv = window.visualViewport, lift = (o, k, v) => Object.defineProperty(o, k, { configurable: true, get: () => v });
+  const vv = window.visualViewport;
+  const lift = (o, k, v) => Object.defineProperty(o, k, { configurable: true, get: () => v });
   if (window.vvZoomed) { for (const [k, d] of Object.entries(window.vvZoomed)) Object.defineProperty(window, k, d); delete window.vvZoomed; delete vv.width; delete vv.scale; }
   if (up && scale !== 1) {
     window.vvZoomed = Object.fromEntries(["innerWidth", "innerHeight"].map(k => [k, Object.getOwnPropertyDescriptor(window, k) || Object.getOwnPropertyDescriptor(Window.prototype, k)]));
     for (const [k, v] of [["innerWidth", innerWidth / scale], ["innerHeight", innerHeight / scale]]) lift(window, k, v);
     lift(vv, "width", innerWidth); lift(vv, "scale", scale);
   }
-  const ih = innerHeight, h0 = vv.height, top0 = vv.offsetTop, h1 = up ? ih - kb / scale : ih;
+  const ih = innerHeight;
+  const h0 = vv.height;
+  const top0 = vv.offsetTop;
+  const h1 = up ? ih - kb / scale : ih;
   const set = (h, top) => { lift(vv, "height", h); lift(vv, "offsetTop", top); };
   let pan = 0;
   const f = document.activeElement;
   if (up && f && f !== document.body) {
-    const r = f.getBoundingClientRect(), space = (h1 - r.height) / 2;
+    const r = f.getBoundingClientRect();
+    const space = (h1 - r.height) / 2;
     pan = space > 0 ? r.top - space : Math.min(Math.max(top0, r.top - h1 / 2), r.top);
     pan = Math.min(Math.max(0, pan), document.documentElement.scrollHeight - h1);
   }
@@ -42,16 +51,25 @@ const keyboard = (page, up, { kb = KB, stale = false, pan: setPan = null, scale 
   return pan;
 }, [up, kb, stale, setPan, scale]);
 const fieldSeen = (page, label, field, button) => page.evaluate(([l, f, b]) => {
-  const vv = visualViewport, top = vv.offsetTop, bottom = vv.offsetTop + vv.height, out = [];
+  const vv = visualViewport;
+  const top = vv.offsetTop;
+  const bottom = vv.offsetTop + vv.height;
+  const out = [];
   const probe = (what, el, x, y) => {
     if (y < top + 0.5 || y > bottom - 0.5) return out.push(`${what} at y ${y.toFixed(0)} outside the visual viewport ${top.toFixed(0)}..${bottom.toFixed(0)}`);
     const hit = document.elementFromPoint(x, y);
     if (!el.contains(hit)) out.push(`${what} at y ${y.toFixed(0)} covered by ${hit ? `${hit.tagName.toLowerCase()}.${[...hit.classList].join(".")}` : "nothing"}`);
   };
-  const L = document.querySelector(l), F = document.querySelector(f), B = document.querySelector(b);
+  const L = document.querySelector(l);
+  const F = document.querySelector(f);
+  const B = document.querySelector(b);
   if (!L || !F || !B) return [`missing ${[!L && l, !F && f, !B && b].filter(Boolean).join(", ")}`];
-  const lr = L.getBoundingClientRect(), fr = F.getBoundingClientRect(), br = B.getBoundingClientRect(), cs = getComputedStyle(F);
-  const lh = parseFloat(cs.lineHeight) || 1.5 * parseFloat(cs.fontSize), pad = parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
+  const lr = L.getBoundingClientRect();
+  const fr = F.getBoundingClientRect();
+  const br = B.getBoundingClientRect();
+  const cs = getComputedStyle(F);
+  const lh = Number.parseFloat(cs.lineHeight) || 1.5 * Number.parseFloat(cs.fontSize);
+  const pad = Number.parseFloat(cs.paddingTop) + Number.parseFloat(cs.borderTopWidth);
   probe("label", L, lr.left + Math.min(20, lr.width / 2), lr.top + lr.height / 2);
   for (let i = 0; i < 3; i++) for (const x of [fr.left + 16, fr.right - 16]) probe(`field line ${i + 1}`, F, x, fr.top + pad + (i + 0.5) * lh);
   probe(B.textContent.trim() || "button", B, br.left + br.width / 2, br.top + br.height / 2);
@@ -65,7 +83,8 @@ async function show(page, view, keepChat = false) {
   const tabs = await page.locator(".vf-tabs").isVisible().catch(() => false);
   const tab = label => page.locator(".vf-tab", { hasText: label }).click({ timeout: 5000 });
   const seg = async label => {
-    const b = page.locator(".vf-bar .vf-seg-btn", { hasText: label }), more = page.locator(".vf-viewopts");
+    const b = page.locator(".vf-bar .vf-seg-btn", { hasText: label });
+    const more = page.locator(".vf-viewopts");
     if (label === "Focus" && (await page.evaluate(() => document.querySelector(".vf-center")?.dataset.mode)) === "focus") return;
     const expanded = !(await b.isVisible()) && (await more.isVisible()) && (await more.getAttribute("aria-expanded")) === "false";
     if (expanded) await more.click({ timeout: 5000 });
@@ -99,7 +118,8 @@ async function show(page, view, keepChat = false) {
 }
 
 const pastEdge = (page, { root, limitSel = "", checkLeft = false, skip }) => page.evaluate(([root, limitSel, checkLeft, skip, tol]) => {
-  const lim = limitSel ? document.querySelector(limitSel).getBoundingClientRect().left : innerWidth, out = [];
+  const lim = limitSel ? document.querySelector(limitSel).getBoundingClientRect().left : innerWidth;
+  const out = [];
   const inside = r => r.right <= lim + tol && (!checkLeft || r.left >= -tol);
   for (const el of document.querySelectorAll(`${root} *`)) {
     const r = el.getBoundingClientRect();
@@ -122,12 +142,13 @@ function addContrast() {
   const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const paint = colors => { cx.clearRect(0, 0, 1, 1); for (const c of colors) { cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const lum = rgb => { const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   window.__contrast = { paint, ratio };
 }
 
 const extents = page => page.evaluate(() => {
-  const s = document.scrollingElement, a = document.getElementById("app");
+  const s = document.scrollingElement;
+  const a = document.getElementById("app");
   const beyond = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (r.bottom > innerHeight + 1 || r.right > innerWidth + 1); };
   const past = [...a.querySelectorAll("*")].filter(el => beyond(el) && !(el.parentElement !== a && beyond(el.parentElement))).slice(0, 4)
     .map(c => { const r = c.getBoundingClientRect(); return `${c.tagName.toLowerCase()}.${[...c.classList].join(".")} ${r.left.toFixed(0)},${r.top.toFixed(0)} to ${r.right.toFixed(0)},${r.bottom.toFixed(0)}`; });
@@ -158,7 +179,7 @@ async function sweep(s, rec, A, { label, context, n }) {
 }
 
 const smallTargets = (page, min) => page.evaluate(min => {
-  const shown = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && !el.closest("[hidden], dialog:not([open])"); };
+  const shown = el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && !el.closest("[hidden], dialog:not([open])"); };
   const sel = "button, a[href], input:not([type=hidden]), select, textarea, [role=button], [tabindex='0']";
   const out = [];
   for (const el of document.querySelectorAll(sel)) {
@@ -175,7 +196,8 @@ const smallTargets = (page, min) => page.evaluate(min => {
 }, min);
 
 const sideScroll = (page, root) => page.evaluate(([tol, root]) => {
-  const out = [], top = document.querySelector(root);
+  const out = [];
+  const top = document.querySelector(root);
   for (const el of top ? [top, ...top.querySelectorAll("*")] : []) {
     const cs = getComputedStyle(el);
     if (!/auto|scroll/.test(cs.overflowX) || el.closest("[hidden], dialog:not([open])") || el.clientWidth <= 1) continue;
@@ -189,7 +211,8 @@ const composerGap = page => page.evaluate(() => {
   const parts = [".vf-qtext", ".vf-fmt-hint", ".vf-opts", ".vf-fmt-note"].map(s => document.querySelector(s)).filter(vis);
   const c = document.querySelector(".vf-composer");
   if (!parts.length || !vis(c)) return { missing: `${parts.length} question parts, composer ${vis(c) ? "shown" : "not shown"}` };
-  const qb = Math.max(...parts.map(p => p.getBoundingClientRect().bottom)), ct = c.getBoundingClientRect().top;
+  const qb = Math.max(...parts.map(p => p.getBoundingClientRect().bottom));
+  const ct = c.getBoundingClientRect().top;
   const inGap = el => { const r = el.getBoundingClientRect(); return vis(el) && r.height > 0 && r.top >= qb - 0.5 && r.bottom <= ct + 0.5; };
   const between = [...document.querySelectorAll(".vf-scroll *")].filter(el => inGap(el) && !inGap(el.parentElement)).slice(0, 4).map(el => { const r = el.getBoundingClientRect(); return `${el.tagName.toLowerCase()}.${[...el.classList].join(".")} ${r.top.toFixed(0)}-${r.bottom.toFixed(0)}`; });
   return { qb, ct, gap: ct - qb, between };
@@ -206,11 +229,11 @@ const docScrolls = async p => {
 };
 
 async function run(name, body) {
-  const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_layout.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
-  let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite(name), { ok } = s, rec = recorder(browser);
+  const browser = await launchBrowser("ui_layout.js");
+  if (!browser) return 0;
+  const s = suite(name);
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("layout");
     s.apply(A.dir, [{ op: "set-title", title: "Checkout layout" }, { op: "set-goal", goal: GOAL }, { op: "open-round", questions: [
@@ -339,9 +362,12 @@ const layout = async (s, rec, A) => {
     for (const [label, context] of PHONE_AND_DESK) {
       const g = await rec.open(A.localUrl, { context });
       await joinAs(g, `First ${label}`);
-      const card = await until(g, () => !document.querySelector(".vf-orient")?.hidden), still = await settled(g, { rects: true });
+      const card = await until(g, () => !document.querySelector(".vf-orient")?.hidden);
+      const still = await settled(g, { rects: true });
       const facts = await g.evaluate(() => {
-        const c = document.querySelector(".vf-orient"), b = c.querySelector(".vf-orient-start"), r = b.getBoundingClientRect();
+        const c = document.querySelector(".vf-orient");
+        const b = c.querySelector(".vf-orient-start");
+        const r = b.getBoundingClientRect();
         return { text: c.textContent, start: b.textContent, inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth };
       });
       ok(`${label}: a new guest's first view shows the goal, the host's ask and "Start here: question 1" without scrolling`,
@@ -360,10 +386,15 @@ const layout = async (s, rec, A) => {
       await until(pia, t => document.getElementById("app").dataset.theme === t, scheme);
       const bad = await pia.evaluate(() => {
         const { paint, ratio } = window.__contrast;
-        const app = document.getElementById("app"), bg = getComputedStyle(app).getPropertyValue("--bg"), out = [];
+        const app = document.getElementById("app");
+        const bg = getComputedStyle(app).getPropertyValue("--bg");
+        const out = [];
         for (let i = 1; i <= 10; i++) {
           const probe = document.createElement("span"); probe.className = "core-avatar"; probe.style.setProperty("--av", `var(--pc-c${i})`); app.append(probe);
-          const cs = getComputedStyle(probe), av = paint([cs.backgroundColor]), text = ratio(paint([cs.color]), av), page = ratio(av, paint([bg]));
+          const cs = getComputedStyle(probe);
+          const av = paint([cs.backgroundColor]);
+          const text = ratio(paint([cs.color]), av);
+          const page = ratio(av, paint([bg]));
           probe.remove();
           if (text < 4.5 || page < 3) out.push(`c${i}: initials ${text.toFixed(2)}:1, against the page ${page.toFixed(2)}:1`);
         }
@@ -377,10 +408,13 @@ const layout = async (s, rec, A) => {
     await pia.evaluate(() => window.Core.answerCiting("Q2", "Below the total.", []));
     await until(pia, () => document.querySelector("#vf-answer").value === "Below the total.");
     await pia.locator("#vf-answer").tap();
-    const sheet = await until(pia, () => !!document.querySelector(".vf-composer-sheet")), still = await settled(pia, { rects: true });
+    const sheet = await until(pia, () => !!document.querySelector(".vf-composer-sheet"));
+    const still = await settled(pia, { rects: true });
     const geo = await pia.evaluate(() => {
-      const c = document.querySelector(".vf-composer-sheet").getBoundingClientRect(), t = document.querySelector("#vf-answer").getBoundingClientRect();
-      const save = document.querySelector(".vf-sheetsave").getBoundingClientRect(), cancel = [...document.querySelectorAll(".vf-sheethead button")].find(b => b.textContent === "Cancel").getBoundingClientRect();
+      const c = document.querySelector(".vf-composer-sheet").getBoundingClientRect();
+      const t = document.querySelector("#vf-answer").getBoundingClientRect();
+      const save = document.querySelector(".vf-sheetsave").getBoundingClientRect();
+      const cancel = [...document.querySelectorAll(".vf-sheethead button")].find(b => b.textContent === "Cancel").getBoundingClientRect();
       const vv = visualViewport;
       return { full: c.top <= vv.offsetTop + 1 && c.bottom >= vv.offsetTop + vv.height - 1 && c.left <= 0 && c.right >= innerWidth - 1,
         cancelTop: cancel.bottom <= t.top, saveLow: save.top >= t.bottom - 1 && save.bottom <= vv.offsetTop + vv.height + 1 && save.height >= 44,
@@ -439,7 +473,8 @@ const layout = async (s, rec, A) => {
     const N = await s.start("qnum");
     s.apply(N.dir, [{ op: "set-title", title: "Numbers" }, { op: "open-round", questions: [
       q("Q1", "Card or cash?", { kind: "text" }), q("Q2", "Which header?", { kind: "text" }), q("Q12", "Anything else?", { kind: "text" })] }]);
-    const nb = N.localUrl.replace(/\/$/, ""), ntok = new URL(N.ownerUrl).hash.replace(/^#owner=/, "");
+    const nb = N.localUrl.replace(/\/$/, "");
+    const ntok = new URL(N.ownerUrl).hash.replace(/^#owner=/, "");
     const npost = (route, body, h) => fetch(nb + route, { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify(body) }).then(r => r.json());
     const ng = await npost("/api/join", { name: "Num", device: "computer", key: N.guestKey }, {});
     await npost("/api/answer", { qid: "Q2", text: "The slim one.", view: "focus" }, { "X-Session-Secret": ng.secret });
@@ -472,11 +507,15 @@ const layout = async (s, rec, A) => {
           await own.emulateMedia({ colorScheme: scheme });
           if (!(await settled(own))) bad.push(`${scheme}: the page did not settle`);
           bad.push(...await own.evaluate(scheme => {
-            const { paint, ratio } = window.__contrast, out = [];
+            const { paint, ratio } = window.__contrast;
+            const out = [];
             for (const b of document.querySelectorAll(".vf-round-cur .vf-q")) {
-              const m = b.querySelector(".vf-qstat"), layers = [];
+              const m = b.querySelector(".vf-qstat");
+              const layers = [];
               for (let e = m; e; e = e.parentElement) layers.unshift(getComputedStyle(e).backgroundColor);
-              const bg = paint(["#fff", ...layers]), fg = paint([...layers, getComputedStyle(m).color]), r = ratio(fg, bg);
+              const bg = paint(["#fff", ...layers]);
+              const fg = paint([...layers, getComputedStyle(m).color]);
+              const r = ratio(fg, bg);
               if (r < 4.5) out.push(`${scheme} ${b.dataset.stat || "open"}: ${r.toFixed(2)}:1`);
             }
             return out;

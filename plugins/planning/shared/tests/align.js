@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { encodePng, loadPlaywright, suite, settled, until } = require("./browser_harness");
+const { encodePng, launchBrowser, suite, settled, until } = require("./browser_harness");
 
 const PARTS = { a: [[390, 844]], b: [[1024, 768]], c: [[2560, 1440]], d: [[1440, 900]], e: [[768, 1024]] };
 const SIZES = Object.values(PARTS).flat();
@@ -14,7 +14,8 @@ const list = v => (v || "").split(",").map(x => x.trim()).filter(Boolean);
 function png(w, h, [r1, g1, b1], [r2, g2, b2]) {
   const raw = Buffer.alloc((w * 3 + 1) * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const o = y * (w * 3 + 1) + 1 + x * 3, c = ((x + y) >> 4) & 1 ? [r1, g1, b1] : [r2, g2, b2];
+    const o = y * (w * 3 + 1) + 1 + x * 3;
+    const c = ((x + y) >> 4) & 1 ? [r1, g1, b1] : [r2, g2, b2];
     raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2];
   }
   return encodePng(w, h, raw);
@@ -23,7 +24,8 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80"><rect 
 const q = (id, text, format = { kind: "text" }, extra = {}) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format, ...extra });
 
 async function seed(s, A) {
-  const base = A.localUrl.replace(/\/$/, ""), owner = new URL(A.ownerUrl).hash.replace(/^#owner=/, "");
+  const base = A.localUrl.replace(/\/$/, "");
+  const owner = new URL(A.ownerUrl).hash.replace(/^#owner=/, "");
   async function post(route, body, who) {
     const r = await fetch(base + route, { method: "POST", headers: { "Content-Type": "application/json", ...who.h }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -81,7 +83,7 @@ async function seed(s, A) {
   const res = s.apply(A.dir, [{ op: "result", qid: "Q1", kind: "research", used: [{ name: "discovery:research", type: "skill" }], why: "Outside comparison.",
     summary: "Four of five big shops keep the summary in a right column on desktop and collapse it on phones.", sources: [{ title: "Patterns", url: "https://example.com/p" }],
     report: "## Findings\n\nFour of five shops use a right column.\n\n" + "Detail line. ".repeat(40) }]).results[0];
-  await post("/api/request/act", { id: res.id, action: "publish" }, host).catch(e => console.log(`note: result not published (${e.message})`));
+  await post("/api/request/act", { id: res.id, action: "publish" }, host).catch(e => process.stdout.write(`note: result not published (${e.message})\n`));
   await post("/api/round/send", {}, host);
   s.apply(A.dir, [{ op: "ack-round", round: 1 }, { op: "open-round", questions: [
     q("Q9", "Anything to add before we decide?"),
@@ -93,7 +95,7 @@ async function seed(s, A) {
   ] }]);
   await post("/api/pick", { qid: "Q11", option: "opt-2", comment: "Clear progress helps.", ...at }, bea);
   await post("/api/pick", { qid: "Q11", option: "opt-1", comment: "", ...at }, chen);
-  await post("/api/pick", { qid: "Q12", option: "yes", comment: "", ...at }, dana).catch(e => console.log(`note: no confirm pick (${e.message})`));
+  await post("/api/pick", { qid: "Q12", option: "yes", comment: "", ...at }, dana).catch(e => process.stdout.write(`note: no confirm pick (${e.message})\n`));
   await ans(eli, "Q9", "Nothing from me.");
   await post("/api/propose", { text: "Ask about express checkout buttons (Apple Pay, Google Pay) above the fold." }, chen);
   await post("/api/propose", { text: "Should we test the new layout with five customers first? @Eli could run it." }, dana);
@@ -112,19 +114,21 @@ function partsProblem(part) {
 async function main() {
   const part = process.env.ALIGN_PART || "";
   const problem = partsProblem(part);
-  if (problem) { console.log(`FAIL: ${problem}`); return 1; }
-  const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: align.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
-  let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
+  if (problem) { process.stdout.write(`FAIL: ${problem}\n`); return 1; }
+  const browser = await launchBrowser("align.js");
+  if (!browser) return 0;
   const t0 = Date.now();
   process.env.SHARED_TEST_WRITE_INTERVAL = "0";
-  const s = suite("align"), shots = fs.mkdtempSync(path.join(os.tmpdir(), "align-shots-"));
+  const s = suite("align");
+  const shots = fs.mkdtempSync(path.join(os.tmpdir(), "align-shots-"));
   const sizes = list(process.env.ALIGN_SIZES).map(x => x.split("x").map(Number));
   const CFG = { sizes: sizes.length ? sizes : part ? PARTS[part] : SIZES, views: list(process.env.ALIGN_VIEWS) };
-  const results = [], details = [];
+  const results = [];
+  const details = [];
   try {
-    const A = await s.start("align"), E = await s.start("empty"), C = await s.start("crowd");
+    const A = await s.start("align");
+    const E = await s.start("empty");
+    const C = await s.start("crowd");
     await seeded(s, "seed the varied session", () => seed(s, A));
     await seeded(s, "seed the crowd session", () => crowd(s, C));
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
@@ -164,13 +168,13 @@ async function main() {
   } finally {
     await browser.close().catch(() => {});
   }
-  for (const d of details) console.log(d);
+  for (const d of details) process.stdout.write(`${d}\n`);
   const code = s.finish();
   const pass = results.filter(r => !r.fails).length;
-  if (details.length) console.log(`screenshots of failing states: ${shots}`);
+  if (details.length) process.stdout.write(`screenshots of failing states: ${shots}\n`);
   else fs.rmSync(shots, { recursive: true, force: true });
-  console.log(`runtime ${Math.round((Date.now() - t0) / 1000)} s`);
-  console.log(`PASS ${pass} / ${results.length}`);
+  process.stdout.write(`runtime ${Math.round((Date.now() - t0) / 1000)} s\n`);
+  process.stdout.write(`PASS ${pass} / ${results.length}\n`);
   return code || pass !== results.length || !results.length ? 1 : 0;
 }
 
@@ -328,7 +332,8 @@ function views(page, { clickIn, phone, more, mode, joinIfAsked }, CFG) {
 }
 
 const check = (page, theme) => page.evaluate(theme => {
-  const T = 0.5, out = [];
+  const T = 0.5;
+  const out = [];
   const app = document.getElementById("app");
   const vis = el => {
     if (!el.isConnected || el.closest("[hidden]")) return false;
@@ -350,8 +355,8 @@ const check = (page, theme) => page.evaluate(theme => {
     return [...rg.getClientRects()].find(r => r.width > 0) || null;
   };
   if (!app) return [{ rule: "setup", msg: "no #app on the page" }];
-  const raw = [document.title, document.documentElement.textContent, ...[...document.querySelectorAll("*")].flatMap(e => [...e.attributes].map(a => a.value)),
-    ...[...document.querySelectorAll("input, textarea")].map(e => e.value)].join("\n").match(/<@[A-Za-z0-9_-]{1,32}>/);
+  const raw = /<@[A-Za-z0-9_-]{1,32}>/.exec([document.title, document.documentElement.textContent, ...[...document.querySelectorAll("*")].flatMap(e => [...e.attributes].map(a => a.value)),
+    ...[...document.querySelectorAll("input, textarea")].map(e => e.value)].join("\n"));
   if (raw) fail("raw-token", `${raw[0]} shows on the page`);
   const shown = app.dataset.theme || document.documentElement.dataset.theme || app.closest("[data-theme]")?.dataset.theme;
   if (shown && shown !== theme) fail("theme", `page shows theme ${shown}, expected ${theme}`);
@@ -365,17 +370,20 @@ const check = (page, theme) => page.evaluate(theme => {
   const hScroller = el => { const cs = getComputedStyle(el); return /auto|scroll/.test(cs.overflowX) && el.scrollWidth > el.clientWidth; };
   for (const el of open) {
     if (el.tagName.toLowerCase() === "svg") continue;
-    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
     if (cs.position === "fixed" && (r.right <= 0 || r.left >= innerWidth)) continue;
     if (cs.clip !== "auto" || cs.clipPath !== "none") continue;
     if (r.right > innerWidth + T || r.left < -T) {
-      let p = el.parentElement, inScroller = false;
+      let p = el.parentElement;
+      let inScroller = false;
       while (p && p !== app) { if (hScroller(p)) { inScroller = true; break; } p = p.parentElement; }
       if (!inScroller) fail("overflow", `${name(el)} spans x ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside viewport ${innerWidth}`);
     }
     const clipsX = cs.overflowX !== "visible";
     if (!clipsX && cs.display !== "inline") {
-      const right = r.right - parseFloat(cs.borderRightWidth), left = r.left + parseFloat(cs.borderLeftWidth);
+      const right = r.right - Number.parseFloat(cs.borderRightWidth);
+      const left = r.left + Number.parseFloat(cs.borderLeftWidth);
       for (const t of ownText(el)) {
         const rg = document.createRange(); rg.selectNodeContents(t);
         const bad = [...rg.getClientRects()].find(q => q.width > 0 && (q.right > right + T || q.left < left - T));
@@ -388,8 +396,10 @@ const check = (page, theme) => page.evaluate(theme => {
     }
     const p = el.parentElement;
     if (p && p !== app && vis(p) && cs.position !== "absolute" && cs.position !== "fixed") {
-      const pr = p.getBoundingClientRect(), pcs = getComputedStyle(p);
-      const bleedL = Math.max(0, -parseFloat(cs.marginLeft)), bleedR = Math.max(0, -parseFloat(cs.marginRight));
+      const pr = p.getBoundingClientRect();
+      const pcs = getComputedStyle(p);
+      const bleedL = Math.max(0, -Number.parseFloat(cs.marginLeft));
+      const bleedR = Math.max(0, -Number.parseFloat(cs.marginRight));
       if (pcs.overflowX === "visible" && pcs.display !== "inline" && (r.right > pr.right + bleedR + T || r.left < pr.left - bleedL - T)) {
         fail("overflow", `${name(el)} x ${r.left.toFixed(1)}..${r.right.toFixed(1)} sticks out of parent ${name(p)} x ${pr.left.toFixed(1)}..${pr.right.toFixed(1)}`);
       }
@@ -406,9 +416,11 @@ const check = (page, theme) => page.evaluate(theme => {
       if (Math.abs(r.left - qr.left) > 1 || Math.abs(r.right - qr.right) > 1) fail("column", `${name(el)} x ${r.left.toFixed(1)}..${r.right.toFixed(1)} is not on the question's column x ${qr.left.toFixed(1)}..${qr.right.toFixed(1)}`);
     }
   }
-  const qnav = document.querySelector(".vf-focus .vf-qmeta > .vf-qnav"), qpos = qnav?.parentElement.firstElementChild;
+  const qnav = document.querySelector(".vf-focus .vf-qmeta > .vf-qnav");
+  const qpos = qnav?.parentElement.firstElementChild;
   if (qnav && vis(qnav) && qpos && vis(qpos)) {
-    const n = qnav.getBoundingClientRect(), p = qpos.getBoundingClientRect();
+    const n = qnav.getBoundingClientRect();
+    const p = qpos.getBoundingClientRect();
     if (n.top >= p.bottom - T || n.bottom <= p.top + T) fail("qnav-row", `${name(qnav)} y ${n.top.toFixed(1)}..${n.bottom.toFixed(1)} wrapped off the position's row y ${p.top.toFixed(1)}..${p.bottom.toFixed(1)}`);
   }
 
@@ -423,7 +435,10 @@ const check = (page, theme) => page.evaluate(theme => {
         const cs = getComputedStyle(el);
         if (cs.overflow !== "visible" || cs.textOverflow === "ellipsis") {
           const b = el.getBoundingClientRect();
-          const L = Math.max(r.left, b.left), R = Math.min(r.right, b.right), Tp = Math.max(r.top, b.top), B = Math.min(r.bottom, b.bottom);
+          const L = Math.max(r.left, b.left);
+          const R = Math.min(r.right, b.right);
+          const Tp = Math.max(r.top, b.top);
+          const B = Math.min(r.bottom, b.bottom);
           if (R - L < 2 || B - Tp < 2) continue;
           texts.push({ el, r: { left: L, right: R, top: Tp, bottom: B } });
         } else texts.push({ el, r });
@@ -432,12 +447,14 @@ const check = (page, theme) => page.evaluate(theme => {
   }
   const opaque = s => { const bg = getComputedStyle(s).backgroundColor.replace(/\s/g, ""); return /rgba?\(|color\(|oklch\(/.test(bg) && !/,0\)$|\/0\)$|^rgba\(0,0,0,0\)$|transparent/.test(bg); };
   for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
-    const a = texts[i], b = texts[j];
+    const a = texts[i];
+    const b = texts[j];
     if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
     const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
     const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (!(w > 1 && h > Math.min(a.r.bottom - a.r.top, b.r.bottom - b.r.top) * 0.35)) continue;
-    const cx = Math.max(a.r.left, b.r.left) + w / 2, cy = Math.max(a.r.top, b.r.top) + h / 2;
+    const cx = Math.max(a.r.left, b.r.left) + w / 2;
+    const cy = Math.max(a.r.top, b.r.top) + h / 2;
     const stack = document.elementsFromPoint(cx, cy);
     const covered = el => {
       const k = stack.findIndex(s => s === el || el.contains(s));
@@ -449,11 +466,12 @@ const check = (page, theme) => page.evaluate(theme => {
   }
 
   const STATE = /^(vf-(?:q-cur|tcur|col-cur|round-cur|rcur|fresh|ritem-fresh|on|pinned|mine|tgrey|tlocked|topen|bump|badge-pop|dim|edited|nunread|hl))$/;
-  const kindOf = el => `${el.tagName}|${[...el.classList].filter(c => !STATE.test(c)).sort().join(".")}`;
+  const kindOf = el => `${el.tagName}|${[...el.classList].filter(c => !STATE.test(c)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(".")}`;
   const ICON = "svg, .core-avatar, .vf-tstat, .vf-qstat, .vf-rstat, .vf-mp-stat, .vf-mr-stat, .vf-claude-av, .vf-switch";
   const lines = row => {
-    const tw = document.createTreeWalker(row, NodeFilter.SHOW_TEXT), res = [];
-    for (let n; (n = tw.nextNode());) {
+    const tw = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    const res = [];
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
       const el = n.parentElement;
       if (!n.textContent.trim() || !vis(el) || el.closest(ICON) || el.closest(".vf-tid")) continue;
       const rg = document.createRange(); rg.selectNodeContents(n);
@@ -491,16 +509,19 @@ const check = (page, theme) => page.evaluate(theme => {
       const have = sameCol.filter(p => p[k] && kindOf(p[k]) === kind);
       if (have.length < 2) continue;
       const boxXs = have.map(p => p[k].getBoundingClientRect().left);
-      const min = Math.min(...boxXs), max = Math.max(...boxXs);
+      const min = Math.min(...boxXs);
+      const max = Math.max(...boxXs);
       if (max - min > T) {
         const odd = have[boxXs.indexOf(Math.abs(boxXs[0] - min) > T ? min : max)];
         fail("row-align", `${where}: ${k} left x ranges ${min.toFixed(1)}..${max.toFixed(1)} across ${have.length} rows (odd: ${name(odd.r)})`);
       }
     }
   }
-  const pill = app.querySelector(".vf-top .vf-live"), trow = app.querySelector(".vf-top .vf-titlerow");
+  const pill = app.querySelector(".vf-top .vf-live");
+  const trow = app.querySelector(".vf-top .vf-titlerow");
   if (pill && trow && vis(pill) && vis(trow)) {
-    const pb = pill.getBoundingClientRect(), rb = trow.getBoundingClientRect();
+    const pb = pill.getBoundingClientRect();
+    const rb = trow.getBoundingClientRect();
     const before = [...trow.children].filter(k => k !== pill && vis(k)).map(k => k.getBoundingClientRect()).filter(b => b.right <= pb.left + T);
     const prevRight = before.length ? Math.max(...before.map(b => b.right)) : rb.left;
     const dy = (pb.top + pb.bottom) / 2 - (rb.top + rb.bottom) / 2;
@@ -524,16 +545,21 @@ const check = (page, theme) => page.evaluate(theme => {
   };
   const modalChat = app.querySelector('.vf-chat[aria-modal="true"]');
   if (toast && vis(toast) && modalChat && vis(modalChat)) {
-    const tb = toast.getBoundingClientRect(), mb = modalChat.getBoundingClientRect(), mid = (tb.left + tb.right) / 2;
+    const tb = toast.getBoundingClientRect();
+    const mb = modalChat.getBoundingClientRect();
+    const mid = (tb.left + tb.right) / 2;
     if (tb.left < mb.left || tb.right > mb.right || tb.top < mb.top || tb.bottom > mb.bottom) fail("toast", "toast is outside the open modal chat");
     if (Math.abs(mid - (mb.left + mb.right) / 2) > 1) fail("toast", `toast center x ${mid.toFixed(1)} vs chat center ${((mb.left + mb.right) / 2).toFixed(1)}`);
     toastClear(modalChat, ".vf-chat-head, .vf-mscroll, .vf-mtyping, .vf-mform, textarea", tb);
   } else if (toast && vis(toast)) {
-    const tb = toast.getBoundingClientRect(), mid = (tb.left + tb.right) / 2;
-    const cp = app.querySelector(".vf-center"), C = cp && vis(cp) ? cp.getBoundingClientRect() : { left: 0, right: innerWidth };
+    const tb = toast.getBoundingClientRect();
+    const mid = (tb.left + tb.right) / 2;
+    const cp = app.querySelector(".vf-center");
+    const C = cp && vis(cp) ? cp.getBoundingClientRect() : { left: 0, right: innerWidth };
     const chEl = [app.querySelector(".vf-chat"), app.querySelector(".vf-drawer")].find(e => e && vis(e) && !matchMedia("(max-width: 720px)").matches) || app.querySelector(".vf-chat");
     const ch = chEl && vis(chEl) ? chEl.getBoundingClientRect() : null;
-    const full = (C.left + C.right) / 2, narrowed = (C.left + (ch ? ch.left - 8 : 0)) / 2;
+    const full = (C.left + C.right) / 2;
+    const narrowed = (C.left + (ch ? ch.left - 8 : 0)) / 2;
     const ref = Math.abs(mid - full) <= 1 || !ch ? full : narrowed;
     if (ref === full && ch && ch.left < tb.right && ch.left > C.left + 200) fail("toast", "toast centered on the full pane runs under the open chat panel");
     if (Math.abs(mid - ref) > 1) fail("toast", `toast center x ${mid.toFixed(1)} vs center-pane center ${ref.toFixed(1)}`);
@@ -553,7 +579,8 @@ const check = (page, theme) => page.evaluate(theme => {
     if (Math.max(...ws) - Math.min(...ws) > T) fail("row-align", `tab cells differ in width: ${ws.map(w => w.toFixed(1)).join(", ")}`);
     const labels = tabCells.map(t => [...t.querySelectorAll("*")].filter(k => vis(k) && !k.matches(".vf-badge")));
     tabCells.forEach((t, i) => {
-      const bd = [...t.querySelectorAll(".vf-badge")].find(vis), nx = labels[i + 1]?.[0];
+      const bd = [...t.querySelectorAll(".vf-badge")].find(vis);
+      const nx = labels[i + 1]?.[0];
       if (bd && nx && bd.getBoundingClientRect().right > nx.getBoundingClientRect().left - 4 + T) fail("overflow", `${name(bd)} comes within 4px of the next tab's label`);
       if (bd && !nx && bd.getBoundingClientRect().right > t.getBoundingClientRect().right + T) fail("overflow", `${name(bd)} runs past the last tab`);
     });
@@ -575,10 +602,13 @@ const check = (page, theme) => page.evaluate(theme => {
     const pick = side.find(l => l.r.top < ib.bottom && l.r.bottom > ib.top) || side[0];
     const multi = pick.el.getBoundingClientRect().height > pick.r.height * 1.7;
     if (ib.height > 24 && multi) continue;
-    const cs = getComputedStyle(pick.el), lh = parseFloat(cs.lineHeight), eb = pick.el.getBoundingClientRect();
-    const top = eb.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop);
+    const cs = getComputedStyle(pick.el);
+    const lh = Number.parseFloat(cs.lineHeight);
+    const eb = pick.el.getBoundingClientRect();
+    const top = eb.top + Number.parseFloat(cs.borderTopWidth) + Number.parseFloat(cs.paddingTop);
     const blockLine = cs.display !== "inline" && lh > 0 && pick.r.top >= top - 0.5 && pick.r.bottom <= top + lh + 0.5;
-    const lineMid = blockLine ? top + lh / 2 : pick.r.top + pick.r.height / 2, iconMid = ib.top + ib.height / 2;
+    const lineMid = blockLine ? top + lh / 2 : pick.r.top + pick.r.height / 2;
+    const iconMid = ib.top + ib.height / 2;
     if (Math.abs(lineMid - iconMid) > 1) fail("icon-line", `${name(icon)} center y off the text line of ${name(pick.el)} by ${(iconMid - lineMid).toFixed(1)}px`);
   }
   for (const svg of app.querySelectorAll("svg")) {
@@ -593,7 +623,7 @@ const check = (page, theme) => page.evaluate(theme => {
   }
   const shownText = b => {
     const tw = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
-    for (let n; (n = tw.nextNode());) {
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
       const el = n.parentElement;
       if (!n.textContent.trim() || !vis(el) || el.closest("svg")) continue;
       if (el !== b && ["absolute", "fixed"].includes(getComputedStyle(el).position)) continue;
@@ -606,31 +636,42 @@ const check = (page, theme) => page.evaluate(theme => {
   const cands = new Set(named.flatMap(sel => [...app.querySelectorAll(sel)]));
   for (const b of app.querySelectorAll("button, [role=button]")) {
     if (!vis(b)) continue;
-    const r = b.getBoundingClientRect(), rad = parseFloat(getComputedStyle(b).borderTopLeftRadius) || 0;
+    const r = b.getBoundingClientRect();
+    const rad = Number.parseFloat(getComputedStyle(b).borderTopLeftRadius) || 0;
     if (rad >= Math.min(r.width, r.height) / 2 - 1) cands.add(b);
   }
   for (const b of cands) {
     if (!vis(b) || shownText(b)) continue;
     const icons = [...b.querySelectorAll("svg")].filter(s => vis(s) && !s.parentElement.closest("svg"));
     if (icons.length !== 1) continue;
-    const br = b.getBoundingClientRect(), ir = icons[0].getBoundingClientRect();
-    const dx = (ir.left + ir.right) / 2 - (br.left + br.right) / 2, dy = (ir.top + ir.bottom) / 2 - (br.top + br.bottom) / 2;
+    const br = b.getBoundingClientRect();
+    const ir = icons[0].getBoundingClientRect();
+    const dx = (ir.left + ir.right) / 2 - (br.left + br.right) / 2;
+    const dy = (ir.top + ir.bottom) / 2 - (br.top + br.bottom) / 2;
     if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) fail("icon-center", `${name(b)}${b.getAttribute("aria-label") ? ` [${b.getAttribute("aria-label")}]` : ""} icon center off the button center by x ${dx.toFixed(2)}, y ${dy.toFixed(2)}px (button ${br.width.toFixed(1)}x${br.height.toFixed(1)}, icon ${ir.width.toFixed(1)}x${ir.height.toFixed(1)})`);
   }
-  const K = 20, cv = document.createElement("canvas"), ink = cv.getContext("2d", { willReadFrequently: true });
+  const K = 20;
+  const cv = document.createElement("canvas");
+  const ink = cv.getContext("2d", { willReadFrequently: true });
   for (const b of app.querySelectorAll(".vf-q")) {
     const m = b.querySelector(".vf-qstat");
     if (!vis(b) || !m || !vis(m)) continue;
-    const n = m.querySelector(".vf-qnum"), t = n?.firstChild;
+    const n = m.querySelector(".vf-qnum");
+    const t = n?.firstChild;
     if (!t || n.textContent !== b.dataset.qid?.slice(1)) { fail("marker-number", `${name(b)} marker shows "${m.textContent}", not its id number`); continue; }
-    const cs = getComputedStyle(n), rg = document.createRange(); rg.selectNodeContents(t);
+    const cs = getComputedStyle(n);
+    const rg = document.createRange(); rg.selectNodeContents(t);
     const probe = document.createElement("span"); probe.style.cssText = "display:inline-block;inline-size:0;block-size:0"; n.append(probe);
     const base = probe.getBoundingClientRect().top; probe.remove();
-    const tr = rg.getClientRects()[0], size = parseFloat(cs.fontSize) * K;
+    const tr = rg.getClientRects()[0];
+    const size = Number.parseFloat(cs.fontSize) * K;
     cv.width = Math.ceil(tr.width * K + 2 * size); cv.height = 3 * size;
     ink.font = `${cs.fontWeight} ${size}px ${cs.fontFamily}`; ink.textBaseline = "alphabetic"; ink.fillText(t.textContent, size, 2 * size);
     const px = ink.getImageData(0, 0, cv.width, cv.height).data;
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    let x0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
     for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (px[(y * cv.width + x) * 4 + 3] > 127) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
     const mr = m.getBoundingClientRect();
     const dx = tr.left + ((x0 + x1) / 2 - size) / K - (mr.left + mr.right) / 2;

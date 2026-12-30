@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {
-  loadPlaywright,
+  launchBrowser,
   suite,
   recorder,
   until,
@@ -120,23 +120,11 @@ const pictureIs404 = (page, id) =>
   );
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_attach_paste.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_attach_paste"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_attach_paste.js");
+  if (!browser) return 0;
+  const s = suite("ui_attach_paste");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("attach-paste");
     s.apply(A.dir, [
@@ -329,8 +317,8 @@ async function main() {
     const sent = await until(
       ann,
       (want) => {
-        const s = window.Core.snapshot(),
-          has = (recs, id) => (recs || []).some((r) => (r.attachments || []).includes(id));
+        const s = window.Core.snapshot();
+        const has = (recs, id) => (recs || []).some((r) => (r.attachments || []).includes(id));
         return (
           has(s.cards.Q1, want.answer) &&
           has(s.myRequests, want.ask) &&
@@ -511,10 +499,10 @@ async function main() {
         const jpg = new Uint8Array(
           await (await new Promise((r) => c.toBlob(r, "image/jpeg", 0.95))).arrayBuffer(),
         );
-        const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0],
-          note = [...new TextEncoder().encode("GPS-SECRET-51.5N-0.1W")];
-        const body = [...new TextEncoder().encode("Exif\0\0"), ...tiff, ...note],
-          len = body.length + 2;
+        const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0];
+        const note = [...new TextEncoder().encode("GPS-SECRET-51.5N-0.1W")];
+        const body = [...new TextEncoder().encode("Exif\0\0"), ...tiff, ...note];
+        const len = body.length + 2;
         return [...jpg.slice(0, 2), 0xff, 0xe1, len >> 8, len & 255, ...body, ...jpg.slice(2)];
       }),
     );
@@ -692,12 +680,12 @@ async function main() {
         (id) => window.Core.snapshot().chat.some((m) => (m.attachments || []).includes(id)),
         oldPic,
       )) && (await snap(ann)).chat.find((m) => (m.attachments || []).includes(oldPic)).id;
-    const port = new URL(A.localUrl).port,
-      stFile = path.join(A.dir, "state.json");
+    const port = new URL(A.localUrl).port;
+    const stFile = path.join(A.dir, "state.json");
     s.share(A.dir, "stop");
-    const stj = JSON.parse(fs.readFileSync(stFile, "utf8")),
-      n0 = stj.session.seq.M,
-      t0 = stj.chat.at(-1).at;
+    const stj = JSON.parse(fs.readFileSync(stFile, "utf8"));
+    const n0 = stj.session.seq.M;
+    const t0 = stj.chat.at(-1).at;
     for (let i = 1; i <= 55; i++)
       stj.chat.push({ id: `M${n0 + i}`, pid: "host", text: `Later message ${i}`, at: t0 + i });
     stj.session.seq.M = n0 + 55;
@@ -721,13 +709,13 @@ async function main() {
         const li = [...document.querySelectorAll(".vf-mlist > .vf-msg")].find(
           (x) => x._m?.id === i,
         );
-        return !li
-          ? "gone"
-          : li.querySelector(".vf-uppic img[src^='data:']")
+        return li
+          ? li.querySelector(".vf-uppic img[src^='data:']")
             ? "tile"
             : /Waiting for the host/.test(li.querySelector(".vf-uppic-wait")?.textContent || "")
               ? "waiting"
-              : "none";
+              : "none"
+          : "gone";
       }, id);
     ok(
       "scrolled back, Bo sees its placeholder",

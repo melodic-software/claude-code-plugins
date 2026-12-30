@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -19,21 +19,11 @@ const shown = () => {
 };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_welcome.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_welcome"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_welcome.js");
+  if (!browser) return 0;
+  const s = suite("ui_welcome");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("welcome");
     s.apply(A.dir, [
@@ -55,10 +45,10 @@ async function main() {
 
     ok("a new guest's first view opens with the welcome card", await until(ann, shown));
     const card = await ann.evaluate(() => {
-      const c = document.querySelector(".vf-orient"),
-        lead = c.querySelector(".vf-orient-lead"),
-        h = c.querySelector(".vf-orient-h"),
-        skip = c.querySelector(".vf-orient-x");
+      const c = document.querySelector(".vf-orient");
+      const lead = c.querySelector(".vf-orient-lead");
+      const h = c.querySelector(".vf-orient-h");
+      const skip = c.querySelector(".vf-orient-x");
       const lines = [...c.querySelectorAll("p, h2")]
         .filter((e) => e.getClientRects().length && e.textContent.trim())
         .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
@@ -216,8 +206,8 @@ async function main() {
       ),
     );
     const ownerHost = async () => {
-      const b = owner.locator(".vf-bar .vf-seg-btn", { hasText: "Host" }),
-        more = owner.locator(".vf-viewopts");
+      const b = owner.locator(".vf-bar .vf-seg-btn", { hasText: "Host" });
+      const more = owner.locator(".vf-viewopts");
       if (!(await b.isVisible()) && (await more.isVisible())) await more.click();
       await b.click();
     };
@@ -334,7 +324,7 @@ async function main() {
           /^Keep this private: anyone with this link can answer, vote and chat as you\.$/.test(
             document
               .querySelector(".vf-devicepop")
-              .textContent.match(/Keep this private[^]*?you\./)?.[0] || "",
+              .textContent.match(/Keep this private[\s\S]*?you\./)?.[0] || "",
           ),
       ),
       await banner(),

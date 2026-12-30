@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 "use strict";
-const fs = require("fs"),
-  path = require("path");
-const { loadPlaywright, suite, recorder, until, snap, joinAs } = require("./browser_harness");
+const fs = require("fs");
+const path = require("path");
+const { launchBrowser, suite, recorder, until, snap, joinAs } = require("./browser_harness");
 
 const q = (id, text, purpose = "gather") => ({
   id,
@@ -70,23 +70,11 @@ const lockHtml = (page) =>
   page.evaluate(() => document.querySelector(".vf-lock")?.outerHTML.slice(0, 300));
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_pictures_display.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_pictures_display"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_pictures_display.js");
+  if (!browser) return 0;
+  const s = suite("ui_pictures_display");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("pictures-display");
     s.apply(A.dir, [
@@ -113,8 +101,8 @@ async function main() {
     await arrived(ann, old);
     const port = new URL(A.localUrl).port;
     s.share(A.dir, "stop");
-    const file = path.join(A.dir, "state.json"),
-      st = JSON.parse(fs.readFileSync(file, "utf8"));
+    const file = path.join(A.dir, "state.json");
+    const st = JSON.parse(fs.readFileSync(file, "utf8"));
     for (const u of st.uploads)
       if (u.id === old) {
         delete u.draft;
@@ -153,8 +141,8 @@ async function main() {
           d.className = dc;
           host.append(d);
           document.querySelector(".app").append(host);
-          const cs = getComputedStyle(d),
-            out = `${cs.width} ${cs.marginBlockStart}`;
+          const cs = getComputedStyle(d);
+          const out = `${cs.width} ${cs.marginBlockStart}`;
           host.remove();
           return out;
         },

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs, openClaude } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs, openClaude } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -10,16 +10,16 @@ const q = (id, text) => ({
   purpose: "decide",
   format: { kind: "text" },
 });
-const ASK1 = "Ann asks on Q1 for everyone",
-  ASK2 = "Ann asks just for herself",
-  ASK3 = "Bo asks something that fails";
-const ANS1 = "Everyone reads this answer.",
-  ANS2 = "Only Ann reads this answer.",
-  WHY = "No sources found.";
-const CHAT_ASK = "@Claude where do we stand overall?",
-  CHAT_ANS = "We stand halfway, with the copy open.";
-const DISC_ASK = "@Claude is the first payment common?",
-  DISC_ANS = "Cards come first almost everywhere.";
+const ASK1 = "Ann asks on Q1 for everyone";
+const ASK2 = "Ann asks just for herself";
+const ASK3 = "Bo asks something that fails";
+const ANS1 = "Everyone reads this answer.";
+const ANS2 = "Only Ann reads this answer.";
+const WHY = "No sources found.";
+const CHAT_ASK = "@Claude where do we stand overall?";
+const CHAT_ANS = "We stand halfway, with the copy open.";
+const DISC_ASK = "@Claude is the first payment common?";
+const DISC_ANS = "Cards come first almost everywhere.";
 const openChat = async (page) => {
   if (await page.evaluate(() => document.querySelector(".vf-chat").hidden))
     await page.click(".vf-fab");
@@ -85,21 +85,11 @@ const sees = (page, text) =>
   );
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_review.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_review"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_review.js");
+  if (!browser) return 0;
+  const s = suite("ui_review");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("review");
     s.apply(A.dir, [

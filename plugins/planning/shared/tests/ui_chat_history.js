@@ -2,31 +2,19 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
-const SEEDED = 120,
-  WINDOW = 50;
+const SEEDED = 120;
+const WINDOW = 50;
 const msgCount = (page) =>
   page.evaluate(() => document.querySelectorAll(".vf-mlist > .vf-msg").length);
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_chat_history.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_chat_history"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_chat_history.js");
+  if (!browser) return 0;
+  const s = suite("ui_chat_history");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("history");
     s.apply(A.dir, [{ op: "set-title", title: "History checks" }]);
@@ -36,8 +24,8 @@ async function main() {
     await first.close();
     const port = new URL(A.localUrl).port;
     s.share(A.dir, "stop");
-    const file = path.join(A.dir, "state.json"),
-      st = JSON.parse(fs.readFileSync(file, "utf8"));
+    const file = path.join(A.dir, "state.json");
+    const st = JSON.parse(fs.readFileSync(file, "utf8"));
     const t0 = Date.now() / 1000 - SEEDED * 30;
     st.chat = Array.from({ length: SEEDED }, (_, i) => ({
       id: `M${i + 1}`,
@@ -48,7 +36,8 @@ async function main() {
     st.chat[119].replyTo = { id: "M1", pid: "host", excerpt: "Seeded message 1" };
     st.session.seq.M = SEEDED;
     st.session.seq.N = (st.session.seq.N || 0) + 1;
-    (st.notifications[gusPid] ||= []).push({
+    st.notifications[gusPid] ||= [];
+    st.notifications[gusPid].push({
       id: `N${st.session.seq.N}`,
       kind: "mention",
       title: "mentioned you in chat.",
@@ -82,9 +71,9 @@ async function main() {
     await gus.locator(".vf-nitem", { hasText: "mentioned you in chat." }).click();
     const ringedM1 = () => {
       const li = [...document.querySelectorAll(".vf-mlist > .vf-msg")].find(
-          (x) => x._m?.id === "M1",
-        ),
-        box = document.querySelector(".vf-mscroll").getBoundingClientRect();
+        (x) => x._m?.id === "M1",
+      );
+      const box = document.querySelector(".vf-mscroll").getBoundingClientRect();
       const r = li?.getBoundingClientRect();
       return (
         !!li && li.classList.contains("vf-hl") && r.top >= box.top - 1 && r.bottom <= box.bottom + 1
@@ -95,9 +84,9 @@ async function main() {
       await until(gus, ringedM1),
       await gus.evaluate(() => {
         const li = [...document.querySelectorAll(".vf-mlist > .vf-msg")].find(
-            (x) => x._m?.id === "M1",
-          ),
-          box = document.querySelector(".vf-mscroll").getBoundingClientRect();
+          (x) => x._m?.id === "M1",
+        );
+        const box = document.querySelector(".vf-mscroll").getBoundingClientRect();
         return JSON.stringify({
           has: !!li,
           hl: li?.className,
@@ -164,8 +153,8 @@ async function main() {
     );
 
     const before = await gus.evaluate(async () => {
-      const box = document.querySelector(".vf-mscroll"),
-        frame = () => new Promise((r) => requestAnimationFrame(r));
+      const box = document.querySelector(".vf-mscroll");
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
       const top = () =>
         [...document.querySelectorAll(".vf-mlist > .vf-msg")]
           .find((x) => x.textContent.includes("Seeded message 21"))
@@ -209,8 +198,8 @@ async function main() {
               .find((x) => x.textContent.includes("Seeded message 21"))
               .getBoundingClientRect().top;
           const t0 = performance.now();
-          let last = top(),
-            since = t0;
+          let last = top();
+          let since = t0;
           const f = (now) => {
             const v = top();
             if (v !== last) {

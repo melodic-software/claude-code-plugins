@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, snap, joinAs, png } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, snap, joinAs, png } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -11,25 +11,15 @@ const q = (id, text) => ({
   format: { kind: "text" },
 });
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const FIRST = "Send does nothing on the payment question",
-  LINE = "It also happens after a reload";
+const FIRST = "Send does nothing on the payment question";
+const LINE = "It also happens after a reload";
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_myreports.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_myreports"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_myreports.js");
+  if (!browser) return 0;
+  const s = suite("ui_myreports");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("myreports");
     s.apply(A.dir, [

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
-const Q1T = "Where should the offsite be?",
-  Q2T = "Which hotel near the venue?",
-  Q3T = "Which week works?";
+const Q1T = "Where should the offsite be?";
+const Q2T = "Which hotel near the venue?";
+const Q3T = "Which week works?";
 const q1 = {
   id: "Q1",
   text: Q1T,
@@ -25,8 +25,8 @@ const q = (id, text, dependsOn = []) => ({
   purpose: "decide",
   format: { kind: "text" },
 });
-const REASON = "Too far for half the team",
-  BADGE = "Needs review: Q1 may be reopened";
+const REASON = "Too far for half the team";
+const BADGE = "Needs review: Q1 may be reopened";
 async function goQ(page, text) {
   const item = page.locator(".vf-q", { hasText: text }).first();
   if (!(await item.isVisible()))
@@ -45,21 +45,11 @@ const reopenRow = () =>
   );
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_reopen.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_reopen"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_reopen.js");
+  if (!browser) return 0;
+  const s = suite("ui_reopen");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("reopen");
     s.apply(A.dir, [

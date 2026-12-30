@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const FIELDS = [
   "sheet",
@@ -49,21 +49,11 @@ function fakeViewport() {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_kbreadout.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_kbreadout"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_kbreadout.js");
+  if (!browser) return 0;
+  const s = suite("ui_kbreadout");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("kbreadout");
     s.apply(A.dir, [

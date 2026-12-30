@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 const {
-  loadPlaywright,
+  launchBrowser,
   suite,
   recorder,
   until,
@@ -10,11 +10,11 @@ const {
   openClaude,
 } = require("./browser_harness");
 
-const ANN1 = "Should the summary stay pinned on phones?",
-  ANN1_EDIT = "Should the summary stay pinned on phones and tablets?";
-const OFF = "Unrelated: lunch at noon?",
-  BO_ASK = "@Claude what do the big shops do on phones?",
-  ANSWER = "Most keep a sticky total bar at the bottom.";
+const ANN1 = "Should the summary stay pinned on phones?";
+const ANN1_EDIT = "Should the summary stay pinned on phones and tablets?";
+const OFF = "Unrelated: lunch at noon?";
+const BO_ASK = "@Claude what do the big shops do on phones?";
+const ANSWER = "Most keep a sticky total bar at the bottom.";
 const q = (id, text) => ({
   id,
   text,
@@ -111,25 +111,15 @@ const commentBecame = (page, text, want) =>
   );
 const railQ = (page, qid) =>
   page.locator(".vf-q", { hasText: qid === "Q1" ? "Where should" : "Which default" }).first();
-const DRAFT = "@Claude a draft typed on Q1",
-  ANN_ASK = "@Claude is a sticky bar common?";
+const DRAFT = "@Claude a draft typed on Q1";
+const ANN_ASK = "@Claude is a sticky bar common?";
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_discussion.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_discussion"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_discussion.js");
+  if (!browser) return 0;
+  const s = suite("ui_discussion");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("discussion");
     s.apply(A.dir, [
@@ -150,7 +140,7 @@ async function main() {
     const bo = await rec.open(A.localUrl, { context: PHONE });
     await joinAs(bo, "Bo");
 
-    let h = await head(ann);
+    const h = await head(ann);
     ok(
       "the Discussion starts folded, reading No comments yet",
       h.open === "false" && h.body && h.count === "No comments yet" && !h.fresh,
@@ -193,7 +183,7 @@ async function main() {
     ok("  and stays folded", (await head(owner)).body);
     ok("Ann's own comments are not new to her", (await head(ann)).fresh === "");
     await openDisc(owner);
-    let rows = await shown(owner);
+    const rows = await shown(owner);
     ok(
       "opening shows both, each marked new",
       rows.length === 2 && rows.every((r) => r.isNew),
@@ -521,8 +511,8 @@ async function main() {
 
     const still = await settled(bo, { rects: true });
     const fit = await bo.evaluate(() => {
-      const r = document.querySelector(".vf-disc").getBoundingClientRect(),
-        hd = document.querySelector(".vf-disc-head").getBoundingClientRect();
+      const r = document.querySelector(".vf-disc").getBoundingClientRect();
+      const hd = document.querySelector(".vf-disc-head").getBoundingClientRect();
       return {
         left: r.left,
         right: r.right,

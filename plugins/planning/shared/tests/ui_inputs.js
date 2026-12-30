@@ -2,7 +2,15 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
+const {
+  launchBrowser,
+  loadPlaywright,
+  suite,
+  recorder,
+  until,
+  settled,
+  joinAs,
+} = require("./browser_harness");
 
 const web = path.resolve(__dirname, "..", "web");
 const DEVICES = [
@@ -28,28 +36,19 @@ const LONG = "Dictated text keeps going and going with no stop in sight ".repeat
 const WORD = "x".repeat(300);
 
 async function main() {
+  const chromium = await launchBrowser("ui_inputs.js");
+  if (!chromium) return 0;
   const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_inputs.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let chromium;
-  try {
-    chromium = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
   let webkit = null;
   try {
     webkit = await pw.webkit.launch();
   } catch {
-    console.log(
-      "NOTE: WebKit cannot launch on this machine; the iPhone profiles run in Chromium with the same device profile",
+    process.stdout.write(
+      "NOTE: WebKit cannot launch on this machine; the iPhone profiles run in Chromium with the same device profile\n",
     );
   }
-  const s = suite("ui_inputs"),
-    { ok } = s;
+  const s = suite("ui_inputs");
+  const { ok } = s;
   const recs = [recorder(chromium), ...(webkit ? [recorder(webkit)] : [])];
   try {
     const A = await s.start("inputs");
@@ -158,12 +157,12 @@ async function main() {
           const bad = (still ? [] : ["the page did not hold still"]).concat(
             await page.evaluate(
               ([f, sendSel]) => {
-                const out = [],
-                  el = document.querySelector(f),
-                  vv = window.visualViewport,
-                  T = 0.5;
-                const se = document.scrollingElement,
-                  app = document.getElementById("app");
+                const out = [];
+                const el = document.querySelector(f);
+                const vv = window.visualViewport;
+                const T = 0.5;
+                const se = document.scrollingElement;
+                const app = document.getElementById("app");
                 if (se.scrollWidth > innerWidth + 1 || app.scrollWidth > app.clientWidth + 1)
                   out.push(
                     `page overflows sideways (${se.scrollWidth}/${app.scrollWidth} > ${innerWidth})`,
@@ -172,17 +171,17 @@ async function main() {
                   out.push(`field content ${el.scrollWidth} wider than ${el.clientWidth}`);
                 if (document.activeElement !== el) out.push("field lost focus");
                 if (el.selectionEnd !== el.value.length) out.push("caret not at the end");
-                const cs = getComputedStyle(el),
-                  padB = parseFloat(cs.paddingBottom),
-                  padR = parseFloat(cs.paddingRight);
+                const cs = getComputedStyle(el);
+                const padB = Number.parseFloat(cs.paddingBottom);
+                const padR = Number.parseFloat(cs.paddingRight);
                 const left =
                   el.tagName === "TEXTAREA"
                     ? el.scrollHeight - el.scrollTop - el.clientHeight - padB
                     : el.scrollWidth - el.scrollLeft - el.clientWidth - padR;
                 if (left > 2) out.push(`caret scrolled out of view (${left.toFixed(0)} px below)`);
-                const r = el.getBoundingClientRect(),
-                  top = vv.offsetTop,
-                  bottom = vv.offsetTop + vv.height;
+                const r = el.getBoundingClientRect();
+                const top = vv.offsetTop;
+                const bottom = vv.offsetTop + vv.height;
                 if (
                   r.top < top - T ||
                   r.bottom > bottom + T ||
@@ -208,8 +207,8 @@ async function main() {
                 if (!b || !b.getClientRects().length)
                   out.push(`no visible send control ${sendSel}`);
                 else {
-                  const br = b.getBoundingClientRect(),
-                    svg = [...b.querySelectorAll("svg")].find((x) => x.getClientRects().length);
+                  const br = b.getBoundingClientRect();
+                  const svg = [...b.querySelectorAll("svg")].find((x) => x.getClientRects().length);
                   let cr;
                   if (svg) cr = svg.getBoundingClientRect();
                   else {
@@ -218,8 +217,8 @@ async function main() {
                     cr = [...rg.getClientRects()].find((x) => x.width > 0);
                   }
                   if (cr) {
-                    const dx = (cr.left + cr.right) / 2 - (br.left + br.right) / 2,
-                      dy = (cr.top + cr.bottom) / 2 - (br.top + br.bottom) / 2;
+                    const dx = (cr.left + cr.right) / 2 - (br.left + br.right) / 2;
+                    const dy = (cr.top + cr.bottom) / 2 - (br.top + br.bottom) / 2;
                     if (Math.abs(dx) > T || (svg && Math.abs(dy) > T))
                       out.push(
                         `send control's ${svg ? "icon" : "label"} off center by ${dx.toFixed(2)}, ${dy.toFixed(2)}`,

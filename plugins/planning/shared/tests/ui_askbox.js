@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -10,9 +10,9 @@ const q = (id, text) => ({
   purpose: "decide",
   format: { kind: "text" },
 });
-const PLAIN = "Which of these options did people in the chat lean to?",
-  WEB = "How do other checkouts place the summary?",
-  INLINE = "What do payment guidelines say about this?";
+const PLAIN = "Which of these options did people in the chat lean to?";
+const WEB = "How do other checkouts place the summary?";
+const INLINE = "What do payment guidelines say about this?";
 const installShown = () => {
   window.__shown = (sel) =>
     [...document.querySelectorAll(sel)].filter(
@@ -21,21 +21,11 @@ const installShown = () => {
 };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_askbox.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_askbox"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_askbox.js");
+  if (!browser) return 0;
+  const s = suite("ui_askbox");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("askbox");
     s.apply(A.dir, [

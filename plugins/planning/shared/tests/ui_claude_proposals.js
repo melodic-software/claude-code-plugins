@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadPlaywright, suite, recorder, until, snap, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, snap, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -25,23 +25,11 @@ async function post(base, route, body, headers = {}) {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_claude_proposals.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_claude_proposals"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_claude_proposals.js");
+  if (!browser) return 0;
+  const s = suite("ui_claude_proposals");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("proposals");
     s.apply(A.dir, [
@@ -75,8 +63,8 @@ async function main() {
 
     const first = await post(A.localUrl, "/api/join", { name: "Ann", key: A.guestKey });
     ok("the first Ann joins", first.status === 200, JSON.stringify(first.body));
-    const annPid = first.body.pid,
-      annHdr = { "X-Session-Secret": first.body.secret };
+    const annPid = first.body.pid;
+    const annHdr = { "X-Session-Secret": first.body.secret };
     ok(
       "  and says hello in chat",
       (await post(A.localUrl, "/api/chat", { text: "Hello from my laptop" }, annHdr)).status ===

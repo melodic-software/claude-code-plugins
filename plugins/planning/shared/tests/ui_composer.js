@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs, openClaude } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs, openClaude } = require("./browser_harness");
 
 const T = { q1: "Where should the order summary sit?", q2: "Which default should the cart use?", q3: "Which carrier should we use?",
   q4: "Which lunch spot this Friday?", q5: "Which payment methods should checkout offer?", q6: "Rank the delivery options",
@@ -10,11 +10,11 @@ const choice = labels => ({ kind: "choice", options: labels.map((label, i) => ({
 const DESK = { context: { viewport: { width: 1400, height: 900 } } };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_composer.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
-  let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite("ui_composer"), { ok } = s, rec = recorder(browser);
+  const browser = await launchBrowser("ui_composer.js");
+  if (!browser) return 0;
+  const s = suite("ui_composer");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("composer");
     s.apply(A.dir, [{ op: "set-title", title: "Composer checks" }, { op: "open-round", questions: [
@@ -155,7 +155,8 @@ async function main() {
     ok("on a pick-many question the comment box works before the pick", await bo.evaluate(() => !document.getElementById("vf-answer").disabled));
     await bo.fill("#vf-answer", "Both are common here", { timeout: 5000 }).catch(() => {});
     ok("  one primary button before the picks (sweep S20): the comment box has no send of its own, Save my picks carries it", await until(bo, () => {
-      const send = document.querySelector(".vf-composer .vf-sendbtn"), save = document.querySelector(".vf-fmt-save");
+      const send = document.querySelector(".vf-composer .vf-sendbtn");
+      const save = document.querySelector(".vf-fmt-save");
       return !!send && send.hidden && !!save?.offsetParent && [...document.querySelectorAll(".vf-focus .vf-btn-primary")].filter(b => b.offsetParent).length === 1;
     }), await bo.evaluate(() => [...document.querySelectorAll(".vf-focus .vf-btn-primary")].filter(b => b.offsetParent).map(b => b.textContent).join(" | ")));
     for (const label of ["Card", "PayPal"]) await bo.locator(".vf-check-row", { hasText: label }).locator("input").check();
@@ -163,7 +164,9 @@ async function main() {
     ok("  saving the picks sends the comment with them", await until(owner, () => (window.Core.snapshot().cards?.Q5 || []).some(c => JSON.stringify(c.picks) === '["opt-1","opt-2"]' && c.text === "Both are common here")), JSON.stringify(await myCard(bo, "Q5")));
     ok("  in one request", sends.join() === "/api/pick", sends.join());
 
-    const C7 = "Small boxes cost less to post", C8 = "The supplier has not confirmed yet", codes = [];
+    const C7 = "Small boxes cost less to post";
+    const C8 = "The supplier has not confirmed yet";
+    const codes = [];
     bo.on("response", r => { if (new URL(r.url()).pathname === "/api/pick") codes.push(r.status()); });
     await bo.waitForTimeout(1100);
     for (const [t, qid, comment, pickIt, picked] of [
@@ -198,8 +201,10 @@ async function main() {
     await small.keyboard.type("Reading the question first");
     await small.waitForTimeout(1200);
     const top = await small.evaluate(() => {
-      const f = document.getElementById("vf-ask-ta"), sc = f.closest(".vf-scroll"); sc.scrollTop = 0;
-      const r = f.getBoundingClientRect(), S = sc.getBoundingClientRect();
+      const f = document.getElementById("vf-ask-ta");
+      const sc = f.closest(".vf-scroll"); sc.scrollTop = 0;
+      const r = f.getBoundingClientRect();
+      const S = sc.getBoundingClientRect();
       return { top: sc.scrollTop, out: r.top >= S.bottom || r.bottom <= S.top };
     });
     ok("scrolled up to read, the Ask Claude field is out of view", top.top === 0 && top.out, JSON.stringify(top));
@@ -209,10 +214,11 @@ async function main() {
     const after = await small.evaluate(() => ({ top: (document.getElementById("vf-ask-ta").closest(".vf-scroll")).scrollTop, focused: document.activeElement?.id }));
     ok("scrolled up to read, a repaint leaves the page where the person put it, focus kept", after.top === 0 && after.focused === "vf-ask-ta", JSON.stringify(after));
     await small.keyboard.type(" more");
-    const typed = await small.evaluate(() => { const f = document.getElementById("vf-ask-ta"), r = f.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+    const typed = await small.evaluate(() => { const f = document.getElementById("vf-ask-ta"); const r = f.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
     ok("  and typing again brings the field back into view", typed);
 
-    const ASK = "Which carrier is cheapest for small parcels?", ANS = "Post: it is cheapest for parcels under 2 kg.";
+    const ASK = "Which carrier is cheapest for small parcels?";
+    const ANS = "Post: it is cheapest for parcels under 2 kg.";
     await ann.evaluate(t => window.Core.request("Q3", "ask", t), ASK);
     await answerAsk("Q3", ASK, ANS);
     await go(ann, T.q3);
@@ -232,7 +238,8 @@ async function main() {
     await until(owner, () => (window.Core.snapshot().cards?.Q3 || []).some(c => c.pick === "opt-2"));
     ok("others (Bo, once he picked) can back it like any own option", await until(bo, () => [...document.querySelectorAll(".vf-card, .vf-opt")].some(c => c.textContent.includes("Post, under 2 kg")
       && !!c.querySelector('[aria-label^="Back this option"]'))), await bo.evaluate(() => [...document.querySelectorAll(".vf-card, .vf-opt")].filter(c => c.textContent.includes("Post, under 2 kg")).map(c => c.className + ": " + [...c.querySelectorAll("button")].map(b => b.getAttribute("aria-label") || b.textContent).join("/")).join(" | ")));
-    const ASK2 = "Is a courier worth it?", ANS2 = "Only for same-day orders.";
+    const ASK2 = "Is a courier worth it?";
+    const ANS2 = "Only for same-day orders.";
     await bo.waitForTimeout(1100);
     await bo.evaluate(t => window.Core.request("Q3", "ask", t), ASK2);
     const rid2 = await answerAsk("Q3", ASK2, ANS2);
@@ -278,7 +285,8 @@ async function main() {
     await joinAs(di, "Di");
     await go(di, T.q4);
     await di.fill("#vf-answer", "First thought");
-    let release, held = false;
+    let release;
+    let held = false;
     const gate = new Promise(r => { release = r; });
     await di.route("**/api/pick", async r => { held = true; await gate; await r.continue(); });
     await di.locator(".vf-opt", { hasText: "Pizza" }).locator(".vf-optchoose").click();
@@ -312,7 +320,8 @@ async function main() {
     await owner.evaluate(() => window.Core.saveSettings({ uploads: true }));
     const pastePng = (p, name) => p.evaluate(async n => {
       const c = document.createElement("canvas"); c.width = 64; c.height = 40; c.getContext("2d").fillRect(0, 0, 64, 40);
-      const blob = await new Promise(r => c.toBlob(r, "image/png")), dt = new DataTransfer();
+      const blob = await new Promise(r => c.toBlob(r, "image/png"));
+      const dt = new DataTransfer();
       dt.items.add(new File([blob], n, { type: "image/png" }));
       document.getElementById("vf-answer").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     }, name);
@@ -398,7 +407,8 @@ async function main() {
     await jo.locator(".vf-check-row", { hasText: "Card" }).locator("input").check();
     await jo.click(".vf-fmt-save");
     await until(owner, p => (window.Core.snapshot().cards?.Q5 || []).some(c => c.pid === p && JSON.stringify(c.picks) === '["opt-1"]'), joPid);
-    const LONG_HEAD = "Card only: most shoppers here pay that way.", LONG = (LONG_HEAD + " " + "Details follow. ".repeat(128)).trim();
+    const LONG_HEAD = "Card only: most shoppers here pay that way.";
+    const LONG = (LONG_HEAD + " " + "Details follow. ".repeat(128)).trim();
     await askAndAnswer("Q5", "Which payment method do shoppers here use?", LONG);
     const boxOpen = await useAndReplace(LONG_HEAD);
     const inBox = await jo.inputValue("#vf-other");
@@ -434,7 +444,8 @@ async function main() {
     await hostTab.click(".vf-fab");
     await hostTab.waitForTimeout(500);
     ok("an owner tab that opens the guest link does not put the host's unsent chat in the guest's field", (await hostTab.inputValue(".vf-minput")) === "", await hostTab.inputValue(".vf-minput"));
-    const annSecret = await ann.evaluate(() => localStorage.getItem("secret")), boSecret = await bo.evaluate(() => localStorage.getItem("secret"));
+    const annSecret = await ann.evaluate(() => localStorage.getItem("secret"));
+    const boSecret = await bo.evaluate(() => localStorage.getItem("secret"));
     const annTab = await rec.open(`${A.localUrl}#me=${annSecret}`, DESK);
     await until(annTab, () => window.Core.snapshot()?.me?.name === "Ann");
     await annTab.click(".vf-fab");

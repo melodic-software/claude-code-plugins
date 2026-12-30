@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, settled, joinAs } = require("./browser_harness");
 
 const PHONE = {
   context: {
@@ -11,8 +11,8 @@ const PHONE = {
   },
 };
 const DESK = { context: { viewport: { width: 1440, height: 900 } } };
-const TOL = 1,
-  MIN_HIT = 44;
+const TOL = 1;
+const MIN_HIT = 44;
 const CHOICE = {
   kind: "choice",
   options: [
@@ -29,8 +29,8 @@ const q = (id, text, format = { kind: "text" }) => ({
   format,
 });
 const Q4 = "What should the receipt email say?";
-const IDEAS = ["Ask how refunds should work", "Ask which delivery slots matter"],
-  LATE = "Arrived after the confirm";
+const IDEAS = ["Ask how refunds should work", "Ask which delivery slots matter"];
+const LATE = "Arrived after the confirm";
 const LONG = "Bartholomew Fitzgerald-Montgomery";
 
 const railRows = async (page) => ({
@@ -39,9 +39,9 @@ const railRows = async (page) => ({
     [...document.querySelectorAll(".vf-round .vf-rtoggle")]
       .filter((t) => t.getClientRects().length)
       .map((t) => {
-        const slot = t.querySelector(".vf-rcheck"),
-          l = t.querySelector(".vf-rlabel"),
-          svg = slot?.querySelector("svg");
+        const slot = t.querySelector(".vf-rcheck");
+        const l = t.querySelector(".vf-rlabel");
+        const svg = slot?.querySelector("svg");
         return {
           label: l.textContent,
           x: l.getBoundingClientRect().left,
@@ -82,23 +82,11 @@ const header = async (page) => ({
 const sameRow = (a, b) => !!a && !!b && a.top < b.bottom - TOL && b.top < a.bottom - TOL;
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_rail_header.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_rail_header"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_rail_header.js");
+  if (!browser) return 0;
+  const s = suite("ui_rail_header");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("railhead");
     s.apply(A.dir, [
@@ -122,8 +110,8 @@ async function main() {
       ["title", "Rename this session", ".vf-title-input", "Renamed checks"],
       ["goal", "Add a goal", ".vf-goal-input", "Pick one carrier"],
     ]) {
-      const now = () => owner.evaluate((w) => window.Core.state[w] || "", what),
-        start = () => owner.getByRole("button", { name: open }).first().click();
+      const now = () => owner.evaluate((w) => window.Core.state[w] || "", what);
+      const start = () => owner.getByRole("button", { name: open }).first().click();
       await start();
       await owner.locator(input).fill("Dropped");
       await owner.locator(input).press("Escape");
@@ -244,8 +232,8 @@ async function main() {
     ok(
       "  with 7 it cannot, and says the round has room for 6",
       await until(owner, () => {
-        const b = document.querySelector(".vf-prop-all"),
-          why = document.querySelector(".vf-prop-all-why");
+        const b = document.querySelector(".vf-prop-all");
+        const why = document.querySelector(".vf-prop-all-why");
         return (
           b?.textContent === "Approve all 7" &&
           b.disabled &&
@@ -275,8 +263,8 @@ async function main() {
           ).length >= 2,
       );
       const { still, rows } = await railRows(page);
-      const xs = rows.map((r) => r.x),
-        spread = xs.length ? Math.max(...xs) - Math.min(...xs) : Infinity;
+      const xs = rows.map((r) => r.x);
+      const spread = xs.length ? Math.max(...xs) - Math.min(...xs) : Number.POSITIVE_INFINITY;
       ok(
         `${label}: every round's label in the rail starts at one x`,
         still && rows.length >= 2 && spread <= TOL,
@@ -349,8 +337,8 @@ async function main() {
       JSON.stringify(h),
     );
 
-    const B = await s.start("emptylink"),
-      host = await rec.open(B.ownerUrl, DESK);
+    const B = await s.start("emptylink");
+    const host = await rec.open(B.ownerUrl, DESK);
     await host.route("**/api/state*", async (r) => {
       const res = await r.fetch();
       if (res.status() !== 200) return r.fulfill({ response: res });

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
-const DELAY = 600,
-  FAST = 100;
+const DELAY = 600;
+const FAST = 100;
 const q = (id, text, format, purpose = "decide") => ({
   id,
   text,
@@ -17,10 +17,10 @@ const OPTS = [
   { id: "opt-2", label: "PayPal" },
   { id: "opt-3", label: "Cash" },
 ];
-const GATHER = "Owner gather idea",
-  DECIDE = "Owner decide answer",
-  HELLO = "Owner says hello",
-  MINE = "Gus writes back";
+const GATHER = "Owner gather idea";
+const DECIDE = "Owner decide answer";
+const HELLO = "Owner says hello";
+const MINE = "Gus writes back";
 
 function helpers() {
   window.__time = (act, done, ms = 8000, hold = 0) =>
@@ -58,21 +58,11 @@ function helpers() {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_snappy.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_snappy"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_snappy.js");
+  if (!browser) return 0;
+  const s = suite("ui_snappy");
+  const { ok } = s;
+  const rec = recorder(browser);
   const timings = [];
   try {
     const A = await s.start("snappy");
@@ -188,8 +178,8 @@ async function main() {
       await until(
         gus,
         (t) => {
-          const c = window.__card(t),
-            b = (r) => c.querySelector(`.vf-react[data-r=${r}]`);
+          const c = window.__card(t);
+          const b = (r) => c.querySelector(`.vf-react[data-r=${r}]`);
           return (
             b("heart").getAttribute("aria-pressed") === "false" &&
             b("thumbs").getAttribute("aria-pressed") === "true" &&
@@ -203,16 +193,16 @@ async function main() {
       ),
     );
 
-    const reacts = [],
-      onReact = (r) => {
-        if (r.request().method() === "POST" && new URL(r.url()).pathname === "/api/react")
-          reacts.push(
-            r.json().then(
-              (j) => [r.status(), j.reactions],
-              () => [r.status(), null],
-            ),
-          );
-      };
+    const reacts = [];
+    const onReact = (r) => {
+      if (r.request().method() === "POST" && new URL(r.url()).pathname === "/api/react")
+        reacts.push(
+          r.json().then(
+            (j) => [r.status(), j.reactions],
+            () => [r.status(), null],
+          ),
+        );
+    };
     gus.on("response", onReact);
     const revBefore = await owner.evaluate(() => window.Core.snapshot().rev);
     await gus.evaluate((t) => {
@@ -234,8 +224,8 @@ async function main() {
       JSON.stringify(answers),
     );
     const settled = (rev) => {
-      const s = window.Core.snapshot(),
-        r = s.cards.Q1.find((c) => c.ref === "p:host")?.reactions || {};
+      const s = window.Core.snapshot();
+      const r = s.cards.Q1.find((c) => c.ref === "p:host")?.reactions || {};
       return s.rev >= rev + 2 && r.thumbs === 1 && r.down + r.heart + r.idea === 0;
     };
     ok(
@@ -496,7 +486,9 @@ async function main() {
   } finally {
     await browser.close();
   }
-  console.log(`timings (click to visible, ${DELAY} ms per request): ${timings.join("; ")}`);
+  process.stdout.write(
+    `timings (click to visible, ${DELAY} ms per request): ${timings.join("; ")}\n`,
+  );
   return s.finish();
 }
 

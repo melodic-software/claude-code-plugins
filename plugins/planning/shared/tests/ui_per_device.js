@@ -1,26 +1,16 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const Q = "Which device do you use for checkout?";
 const Q2 = "How do you pay on this device?";
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_per_device.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_per_device"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_per_device.js");
+  if (!browser) return 0;
+  const s = suite("ui_per_device");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("per-device");
     s.apply(A.dir, [
@@ -169,8 +159,8 @@ async function main() {
         owner,
         (pid) => {
           const mine = (window.Core.snapshot()?.cards?.Q2 || []).filter((c) => c.pid === pid);
-          const ph = mine.find((c) => c.device === "phone"),
-            pc = mine.find((c) => c.device === "computer");
+          const ph = mine.find((c) => c.device === "phone");
+          const pc = mine.find((c) => c.device === "computer");
           return (
             mine.length === 2 &&
             ph?.pick === "opt-1" &&

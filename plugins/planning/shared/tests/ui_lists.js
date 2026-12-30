@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until } = require("./browser_harness");
 
 const GUESTS = 30;
 const PHONE = {
@@ -12,21 +12,11 @@ const PHONE = {
 const rows = (page, sel) => page.evaluate((q) => document.querySelectorAll(q).length, sel);
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_lists.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_lists"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_lists.js");
+  if (!browser) return 0;
+  const s = suite("ui_lists");
+  const { ok } = s;
+  const rec = recorder(browser);
   let beating = null;
   try {
     const A = await s.start("lists");
@@ -46,8 +36,8 @@ async function main() {
         ],
       },
     ]);
-    const base = A.localUrl,
-      owner = { "X-Owner-Token": new URL(A.ownerUrl).hash.replace(/^#owner=/, "") };
+    const base = A.localUrl;
+    const owner = { "X-Owner-Token": new URL(A.ownerUrl).hash.replace(/^#owner=/, "") };
     const api = async (path, body, h) => {
       const r = await fetch(base + path.slice(1), {
         method: "POST",
@@ -58,12 +48,12 @@ async function main() {
     };
     const guests = [];
     for (let i = 1; i <= GUESTS; i++) {
-      const ip = { "CF-Connecting-IP": `198.51.100.${i}` },
-        out = await api(
-          "/api/join",
-          { name: `Guest ${i}`, device: "computer", key: A.guestKey },
-          ip,
-        );
+      const ip = { "CF-Connecting-IP": `198.51.100.${i}` };
+      const out = await api(
+        "/api/join",
+        { name: `Guest ${i}`, device: "computer", key: A.guestKey },
+        ip,
+      );
       guests.push({ pid: out.pid, h: { ...ip, "X-Session-Secret": out.secret } });
     }
     const { id: hello } = await api("/api/chat", { text: "Hello all" }, owner);
@@ -125,8 +115,8 @@ async function main() {
     );
 
     const viewSeg = async (label) => {
-      const b = host.locator(".vf-bar .vf-seg-btn", { hasText: label }),
-        more = host.locator(".vf-viewopts");
+      const b = host.locator(".vf-bar .vf-seg-btn", { hasText: label });
+      const more = host.locator(".vf-viewopts");
       if (!(await b.isVisible()) && (await more.isVisible())) await more.click();
       await b.click({ timeout: 5000 });
     };
@@ -171,15 +161,15 @@ async function main() {
       ),
     );
     const row = await host.evaluate(() => {
-      const L = document.querySelector(".vf-hpeople"),
-        li = [...L.children].find((x) => x.querySelector(".vf-hp-more:not([hidden])"));
+      const L = document.querySelector(".vf-hpeople");
+      const li = [...L.children].find((x) => x.querySelector(".vf-hp-more:not([hidden])"));
       if (!li) return null;
-      const box = (sel) => li.querySelector(sel).getBoundingClientRect(),
-        parts = [".vf-hp-av", ".vf-hp-name", ".vf-hp-state", ".vf-hp-more"].map(box);
-      const h = li.getBoundingClientRect().height,
-        oneLine = parts.every(
-          (r) => r.height > 0 && r.top < parts[0].bottom && r.bottom > parts[0].top,
-        );
+      const box = (sel) => li.querySelector(sel).getBoundingClientRect();
+      const parts = [".vf-hp-av", ".vf-hp-name", ".vf-hp-state", ".vf-hp-more"].map(box);
+      const h = li.getBoundingClientRect().height;
+      const oneLine = parts.every(
+        (r) => r.height > 0 && r.top < parts[0].bottom && r.bottom > parts[0].top,
+      );
       L.classList.remove("vf-hpeople-compact");
       const full = li.getBoundingClientRect().height;
       L.classList.add("vf-hpeople-compact");

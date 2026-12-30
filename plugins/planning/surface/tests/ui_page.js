@@ -9,7 +9,8 @@ async page => {
   const pick = pickWith(untilPicked);
   const question = async id => (await state()).questions.questions.find(q => q.id === id) || {};
   const controls = () => page.evaluate(() => { const on = s => { const e = document.querySelector(s); return e ? !e.disabled : null; }; return {save: on("[data-save]"), ask: on('#talkRow [data-act="ask"]'), rephrase: on('#talkRow [data-act="rephrase"]'), research: on('#talkRow [data-research="research"]'), hint: document.getElementById("saveHint").textContent}; });
-  const QS_MOD = "Ctrl", QS_HINT = verb => QS_MOD + " + Enter to " + verb;
+  const QS_MOD = "Ctrl";
+  const QS_HINT = verb => QS_MOD + " + Enter to " + verb;
   const recRow = () => page.$eval("#choices .choice.rec .t", el => ({text: el.textContent, clipped: el.scrollHeight > el.clientHeight + 1})).catch(() => ({text: "", clipped: true}));
   try {
   if (PHASE === 1) {
@@ -37,7 +38,7 @@ async page => {
     await resize(1440, 900);
 
     await pick("Q1");
-    const rs = await page.evaluate(() => { const c = document.getElementById("roundRestate"), h = document.querySelector("#dscroll .dhead");
+    const rs = await page.evaluate(() => { const c = document.getElementById("roundRestate"); const h = document.querySelector("#dscroll .dhead");
       return {text: c ? c.textContent.replace(/\s+/g, " ").trim() : "", above: !!c && !!h && !!(c.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING), refs: c ? c.querySelectorAll("button.ref").length : 0}; });
     ok("G7: the round's restate card is above the first question, with its open branches", /Nothing is decided yet/.test(rs.text) && rs.above && rs.refs === 9, JSON.stringify(rs));
     await pick("Q2");
@@ -46,20 +47,20 @@ async page => {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       await resize(w, h);
       await pick("Q1");
-      const src = await page.evaluate(() => { const s = document.querySelector("#dscroll details.src"), r = document.querySelector("#dscroll .recbox"), m = document.querySelector("#dscroll #more");
+      const src = await page.evaluate(() => { const s = document.querySelector("#dscroll details.src"); const r = document.querySelector("#dscroll .recbox"); const m = document.querySelector("#dscroll #more");
         return {open: !!s && s.open, text: s ? s.textContent.replace(/\s+/g, " ").trim() : "", above: !!s && !!r && !!(s.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING), moreHasQuote: !!m && /weekday/.test(m.textContent), moreKeepsRest: !!m && /bars weekend/.test(m.textContent)}; });
       ok("Q1's Source text quote is open and above the recommendation at " + w + " px, with the rest of facts under Details", src.open && src.above && /^Source text ?Releases ship on a weekday\.$/.test(src.text) && !src.moreHasQuote && src.moreKeepsRest, JSON.stringify(src));
       await pick("Q2");
       const none = await page.evaluate(() => ({src: document.querySelectorAll("#dscroll details.src").length, more: document.querySelectorAll("#dscroll #more").length}));
       ok("Q2, with no source text, renders no Source text block at " + w + " px", none.src === 0 && none.more === 1, JSON.stringify(none));
       await pick("Q10");
-      const two = await page.evaluate(() => { const s = document.querySelector("#dscroll details.src"), m = document.querySelector("#dscroll #more");
+      const two = await page.evaluate(() => { const s = document.querySelector("#dscroll details.src"); const m = document.querySelector("#dscroll #more");
         return {src: s ? s.textContent.replace(/\s+/g, " ").trim() : "", more: m ? m.textContent.replace(/\s+/g, " ").trim() : ""}; });
       ok("Q10's two-paragraph Source quote stays whole, with only the rest under Details at " + w + " px", /^Source text ?First paragraph\. ?Second paragraph\.$/.test(two.src) && /Rest\./.test(two.more) && !/paragraph/.test(two.more), JSON.stringify(two));
     }
     await resize(1440, 900);
 
-    const details = () => page.evaluate(() => { const b = document.getElementById("moreBtn"), m = document.getElementById("more"); return {expanded: b && b.getAttribute("aria-expanded"), shown: !!m && !m.hidden}; });
+    const details = () => page.evaluate(() => { const b = document.getElementById("moreBtn"); const m = document.getElementById("more"); return {expanded: b && b.getAttribute("aria-expanded"), shown: !!m && !m.hidden}; });
     await pick("Q1");
     const d0 = await details();
     ok("#11014: Q1, unanswered, shows Details open with no stored choice", d0.expanded === "true" && d0.shown, JSON.stringify(d0));
@@ -68,7 +69,8 @@ async page => {
     ok("#11014: Details closed on Q1 stays closed when Q1 is picked again in the same load", d1.expanded === "false" && !d1.shown, JSON.stringify(d1));
     await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(300);
     await pick("Q1");
-    const d2 = await details(), stored = await page.evaluate(() => Object.keys(localStorage).filter(k => /:moreOpen$/.test(k)).map(k => localStorage.getItem(k)));
+    const d2 = await details();
+    const stored = await page.evaluate(() => Object.keys(localStorage).filter(k => /:moreOpen$/.test(k)).map(k => localStorage.getItem(k)));
     ok("#11014: after a reload with moreOpen stored false, Q1 shows Details open", stored.join() === "false" && d2.expanded === "true" && d2.shown, JSON.stringify({stored, d2}));
 
     await pick("Q1");
@@ -79,17 +81,21 @@ async page => {
     ok("the Rec choice shows every sentence of the recommendation at 390 px", /Roll back on the first new error/.test(narrow.text) && !narrow.clipped, JSON.stringify(narrow));
     await page.emulateMedia({colorScheme: "light"}); await page.waitForTimeout(100);
     const sizes = await page.evaluate(() => {
-      const want = ["Save", "Ask Claude", "Rephrase", "Research this", "Clear"], bs = [...document.querySelectorAll("button.act")];
+      const want = ["Save", "Ask Claude", "Rephrase", "Research this", "Clear"];
+      const bs = [...document.querySelectorAll("button.act")];
       return {buttons: want.map(w => { const b = bs.find(x => x.textContent.trim().replace(/^Save.*/, "Save") === w); return [w, b ? Math.round(b.getBoundingClientRect().height) : 0]; }), rows: [...document.querySelectorAll("#choices .choice")].map(r => Math.round(r.getBoundingClientRect().height))};
     });
     ok("at 390 px Save, Ask Claude, Rephrase, Research this and Clear are at least 44 px tall", sizes.buttons.every(b => b[1] >= 44), JSON.stringify(sizes.buttons));
     ok("at 390 px each Decide row is at least 44 px tall", sizes.rows.length > 0 && sizes.rows.every(h => h >= 44), JSON.stringify(sizes.rows));
     await page.click("#choices .choice.rec"); await page.waitForTimeout(150);
     const recRatio = await page.$eval("#choices .choice.rec.armed .t b", el => {
-      const rgb = s => s.match(/[\d.]+/g).map(Number), lum = c => { const v = c.slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
-      let b = el, bg = null;
+      const rgb = s => s.match(/[\d.]+/g).map(Number);
+      const lum = c => { const v = c.slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+      let b = el;
+      let bg = null;
       while (b && !bg) { const c = rgb(getComputedStyle(b).backgroundColor); if (c.length < 4 || c[3] > 0) bg = c; else b = b.parentElement; }
-      const l1 = lum(rgb(getComputedStyle(el).color)), l2 = lum(bg);
+      const l1 = lum(rgb(getComputedStyle(el).color));
+      const l2 = lum(bg);
       return (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05);
     }).catch(() => 0);
     ok("the Rec label in the selected Decide row has at least 4.5:1 contrast in the light theme", recRatio >= 4.5, String(recRatio));
@@ -104,7 +110,8 @@ async page => {
       await resize(w, w > 400 ? 900 : 844);
       if (w < 400 && await page.$eval("nav.rail", el => !el.offsetParent || el.getBoundingClientRect().width === 0).catch(() => true)) continue;
       const row = await page.$eval('.rail-list .qbtn[data-q="Q7"]', b => {
-        const ns = [...b.querySelectorAll(".needsrow .needs")], t = b.querySelector(".qtitle").getBoundingClientRect();
+        const ns = [...b.querySelectorAll(".needsrow .needs")];
+        const t = b.querySelector(".qtitle").getBoundingClientRect();
         return {rows: b.querySelectorAll(".needsrow").length, n: ns.length, lines: new Set(ns.map(n => Math.round(n.getBoundingClientRect().top))).size, below: ns.every(n => n.getBoundingClientRect().top >= t.bottom - 1), marks: ns.map(n => n.textContent + (n.querySelector(".metmark") ? " [" + n.querySelector(".metmark").getAttribute("aria-label") + "]" : ""))};
       }).catch(e => ({error: String(e)}));
       ok("Q7's five needs chips sit in one wrapped row under its title at " + w + " px", row.rows === 1 && row.n === 5 && row.lines < 5 && row.below, JSON.stringify(row));
@@ -117,9 +124,11 @@ async page => {
       await page.click('.strip [data-panel="' + panel + '"]'); await page.waitForTimeout(400);
       const hit = await page.evaluate(() => {
         const box = s => { const e = document.querySelector(s); if (!e || !e.offsetParent) return null; const r = e.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
-        const fly = box("aside.fly.open"), hits = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
-        const names = {note: "#note", ask: '#talkRow [data-act="ask"]', rephrase: '#talkRow [data-act="rephrase"]'}, out = {pinned: document.getElementById("layout").classList.contains("pinned"), fly: !!fly};
-        for (const k in names) { const b = box(names[k]); out[k] = !b ? "missing" : fly && hits(b, fly) ? "covered" : "clear"; }
+        const fly = box("aside.fly.open");
+        const hits = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+        const names = {note: "#note", ask: '#talkRow [data-act="ask"]', rephrase: '#talkRow [data-act="rephrase"]'};
+        const out = {pinned: document.getElementById("layout").classList.contains("pinned"), fly: !!fly};
+        for (const k in names) { const b = box(names[k]); out[k] = b ? fly && hits(b, fly) ? "covered" : "clear" : "missing"; }
         out.decideBar = Math.round(document.getElementById("answer").getBoundingClientRect().height);
         return out;
       });
@@ -129,7 +138,7 @@ async page => {
 
     const toggle = panel => page.evaluate(p => document.querySelector('.strip [data-panel="' + p + '"]').click(), panel);
     const onOneLine = () => page.evaluate(() => {
-      const lines = el => { const r = document.createRange(); r.selectNodeContents(el); let n = 0, bottom = -Infinity; for (const x of [...r.getClientRects()].sort((a, b) => a.top - b.top)) { if (x.top >= bottom - 1) n++; bottom = Math.max(bottom, x.bottom); } return n; };
+      const lines = el => { const r = document.createRange(); r.selectNodeContents(el); let n = 0; let bottom = Number.NEGATIVE_INFINITY; for (const x of [...r.getClientRects()].sort((a, b) => a.top - b.top)) { if (x.top >= bottom - 1) n++; bottom = Math.max(bottom, x.bottom); } return n; };
       const chips = [...document.querySelectorAll("aside.fly.open .ref b, aside.fly.open .rrange")];
       return {n: chips.length, split: chips.filter(c => lines(c) > 1).map(c => c.textContent), page: document.scrollingElement.scrollWidth - innerWidth};
     });
@@ -174,7 +183,9 @@ async page => {
     await resize(1568, 744, 300);
     await pick("Q1");
     const fit = await page.evaluate(() => {
-      const c = document.getElementById("choices"), a = document.getElementById("answer").getBoundingClientRect(), t = c.querySelector(".choice.rec .t");
+      const c = document.getElementById("choices");
+      const a = document.getElementById("answer").getBoundingClientRect();
+      const t = c.querySelector(".choice.rec .t");
       const seen = el => { const r = el.getBoundingClientRect(); return r.top >= a.top - 1 && r.bottom <= a.bottom + 1; };
       const want = [c.querySelector(".choice.rec"), ...[...c.querySelectorAll(".choice")].filter(r => /^\(\w+\)/.test(r.innerText.trim()))];
       return {inner: c.scrollHeight - c.clientHeight, alts: want.length - 1, unseen: want.filter(r => !seen(r)).map(r => r.innerText.slice(0, 24)), recWhole: t.scrollHeight <= t.clientHeight + 1 && /Ship it on Monday\..*Roll back on the first new error/.test(t.innerText)};
@@ -188,7 +199,11 @@ async page => {
     tab.on("pageerror", e => errors.push(String(e)));
     await tab.addInitScript(() => { window.EventSource = undefined; });
     await tab.route(base + "api/state*", async route => {
-      const res = await route.fetch(), s = await res.json(), qs = s.questions.questions, q1 = qs.find(q => q.id === "Q1"), q2 = qs.find(q => q.id === "Q2");
+      const res = await route.fetch();
+      const s = await res.json();
+      const qs = s.questions.questions;
+      const q1 = qs.find(q => q.id === "Q1");
+      const q2 = qs.find(q => q.id === "Q2");
       Object.assign(q1, {recommendation: REC, alternatives: ["a", "b", "c", "d"].map(k => ({key: k, text: "Hold the release until the next maintenance window opens and the on-call rota is staffed for the whole week (" + k + ")."}))});
       Object.assign(q2, {withheld: true, alternatives: []});
       await route.fulfill({response: res, json: s});
@@ -200,8 +215,8 @@ async page => {
       if (await tab.$eval('.rail-list .qbtn[data-q="' + id + '"]', el => !el.offsetParent).catch(() => false)) await tab.click('.sec:has(.qbtn[data-q="' + id + '"]) .sec-h');
       await tab.click('.rail-list .qbtn[data-q="' + id + '"]'); await tab.waitForTimeout(250);
     };
-    const cue = () => tab.evaluate(() => { const c = document.getElementById("choices"), s = getComputedStyle(c); return {rows: c.querySelectorAll(".choice").length, hidden: c.scrollHeight > c.clientHeight + 1, mask: s.maskImage || s.webkitMaskImage}; });
-    const recFit = () => tab.evaluate(() => { const c = document.getElementById("choices"), r = c.querySelector(".choice.rec"), t = r.querySelector(".t"), all = document.getElementById("recAll");
+    const cue = () => tab.evaluate(() => { const c = document.getElementById("choices"); const s = getComputedStyle(c); return {rows: c.querySelectorAll(".choice").length, hidden: c.scrollHeight > c.clientHeight + 1, mask: s.maskImage || s.webkitMaskImage}; });
+    const recFit = () => tab.evaluate(() => { const c = document.getElementById("choices"); const r = c.querySelector(".choice.rec"); const t = r.querySelector(".t"); const all = document.getElementById("recAll");
       return {row: Math.round(r.getBoundingClientRect().height), list: c.clientHeight, clamped: t.scrollHeight > t.clientHeight + 1, readAll: !!all && !all.hidden}; });
     await tpick("Q1");
     const rest = await cue();
@@ -218,7 +233,7 @@ async page => {
     await tab.click("#flyClose"); await tab.waitForTimeout(150);
     ok("#11649: at 1280x720 a Rec row at the 500-character cap fits the Decide list, with or without a side panel, and offers Read all", recAlone.clamped && recAlone.readAll && recAlone.row <= recAlone.list && recPanel.readAll && recPanel.row <= recPanel.list, JSON.stringify({recAlone, recPanel}));
     await tab.click("#recAll"); await tab.waitForTimeout(150);
-    const read = await tab.evaluate(want => { const d = document.getElementById("recDlg"), r = d.getBoundingClientRect(); return {open: d.open, whole: document.getElementById("recBody").textContent === want, scrolls: d.scrollHeight > d.clientHeight + 1, inView: r.top >= 0 && r.bottom <= innerHeight}; }, REC);
+    const read = await tab.evaluate(want => { const d = document.getElementById("recDlg"); const r = d.getBoundingClientRect(); return {open: d.open, whole: document.getElementById("recBody").textContent === want, scrolls: d.scrollHeight > d.clientHeight + 1, inView: r.top >= 0 && r.bottom <= innerHeight}; }, REC);
     await tab.keyboard.press("Escape"); await tab.waitForTimeout(150);
     const shut = await tab.$eval("#recDlg", d => !d.open);
     ok("#11649: Read all shows the whole recommendation in a dialog read without scrolling, and Escape closes it", read.open && read.whole && !read.scrolls && read.inView && shut, JSON.stringify({read, shut}));
@@ -270,7 +285,8 @@ async page => {
   if (PHASE === 5) {
     await settle(6000);
     const inShow = async v => { await page.selectOption("#filter", v); await page.waitForTimeout(100); return !!(await page.$('.rail-list .qbtn[data-q="Q3"]')); };
-    const underReview = await inShow("review"), underOpen = await inShow("open");
+    const underReview = await inShow("review");
+    const underOpen = await inShow("open");
     ok("#11584: a revision that sets the accept aside moves Q3 from Show: Review to Show: Open", !underReview && underOpen, JSON.stringify({underReview, underOpen}));
     await pick("Q3");
     const cs = await page.$$eval("#choices .choice", els => els.map(e => e.textContent));
@@ -301,7 +317,11 @@ async page => {
     await resize(1280, 800);
     await pick("Q2");
     const body = () => page.evaluate(() => {
-      const d = document.querySelector("main.detail").getBoundingClientRect(), s = document.getElementById("dscroll"), b = s.getBoundingClientRect(), r = s.querySelector(".recbox"), rr = r && r.getBoundingClientRect();
+      const d = document.querySelector("main.detail").getBoundingClientRect();
+      const s = document.getElementById("dscroll");
+      const b = s.getBoundingClientRect();
+      const r = s.querySelector(".recbox");
+      const rr = r && r.getBoundingClientRect();
       return {share: +(b.height / d.height).toFixed(2), top: s.scrollTop, rec: !!rr && rr.top >= b.top && rr.top + 20 <= b.bottom};
     });
     const short = await body();
@@ -309,7 +329,7 @@ async page => {
     const long = await body();
     ok("a 600-word note leaves the question body the share it had, with the recommendation in view", long.share >= short.share - 0.02 && long.top === 0 && long.rec, JSON.stringify({short, long}));
     await resize(1280, 560);
-    const panel = await page.evaluate(() => { const a = document.getElementById("answer"); const s = a.querySelector("[data-save]"); if (!s) return {save: false}; s.scrollIntoView({block: "nearest"}); const b = a.getBoundingClientRect(), r = s.getBoundingClientRect(); return {save: true, scrollH: a.scrollHeight, clientH: a.clientHeight, overflowY: getComputedStyle(a).overflowY, panel: [b.top, b.bottom], btn: [r.top, r.bottom]}; });
+    const panel = await page.evaluate(() => { const a = document.getElementById("answer"); const s = a.querySelector("[data-save]"); if (!s) return {save: false}; s.scrollIntoView({block: "nearest"}); const b = a.getBoundingClientRect(); const r = s.getBoundingClientRect(); return {save: true, scrollH: a.scrollHeight, clientH: a.clientHeight, overflowY: getComputedStyle(a).overflowY, panel: [b.top, b.bottom], btn: [r.top, r.bottom]}; });
     ok("the answer panel scrolls inside its limit and Save is reachable in it", panel.save && panel.scrollH > panel.clientH && ["auto", "scroll"].includes(panel.overflowY) && panel.btn[0] >= panel.panel[0] - 1 && panel.btn[1] <= panel.panel[1] + 1, JSON.stringify(panel));
     await resize(1280, 800);
     await page.evaluate(() => { const c = document.getElementById("conflict"); c.hidden = false; c.innerHTML = "<p>" + "The question changed while you answered. ".repeat(60) + "</p>"; });
@@ -337,7 +357,9 @@ async page => {
     const badge = await page.$eval("#actBadge", b => b.hidden ? 0 : +b.textContent.trim() || 0).catch(() => -1);
     await page.click("#qhead"); await page.keyboard.press("l"); await page.waitForSelector("#actNeeds", {state: "visible", timeout: 5000});
     const split = await page.evaluate(() => {
-      const h = document.getElementById("actNeeds"), n = h.nextElementSibling, log = document.getElementById("actLog");
+      const h = document.getElementById("actNeeds");
+      const n = h.nextElementSibling;
+      const log = document.getElementById("actLog");
       return {needs: (n ? n.textContent : "").replace(/\s+/g, " "), log: (log ? log.textContent : "").replace(/\s+/g, " "), count: +(h.textContent.match(/\((\d+)\)/) || [0, -1])[1], rows: n && n.matches("ol") ? n.children.length : 0, unseen: n && n.matches("ol") ? n.querySelectorAll("li.unseen").length : 0};
     });
     ok("#7751: added, revised and note-saved entries are in the log, not under Needs you", !/Added Q9|Revised Q|revised Q|added Q9/i.test(split.needs) && /Added Q9/.test(split.log) && /evised Q/.test(split.log), JSON.stringify(split));
@@ -357,30 +379,33 @@ async page => {
     const near = await page.$eval("#noteCount", el => ({text: el.textContent, shown: el.getClientRects().length > 0}));
     ok("the counter is hidden below three quarters of the limit and shows the count from there", below.text === "" && !below.shown && near.text === "15000 / 20000" && near.shown, JSON.stringify({below, near}));
     await page.fill("#note", Array.from({length: 60}, (_, i) => "line " + i).join("\n")); await page.waitForTimeout(150);
-    const grown = await page.evaluate(() => { const t = document.getElementById("note"), p = document.querySelector("main.detail"); return {h: t.offsetHeight, pane: p.clientHeight, over: getComputedStyle(t).overflowY, line: parseFloat(getComputedStyle(t).lineHeight)}; });
+    const grown = await page.evaluate(() => { const t = document.getElementById("note"); const p = document.querySelector("main.detail"); return {h: t.offsetHeight, pane: p.clientHeight, over: getComputedStyle(t).overflowY, line: Number.parseFloat(getComputedStyle(t).lineHeight)}; });
     ok("a long note grows up to 40% of the question pane, then scrolls inside", grown.h > 3 * grown.line && grown.h <= grown.pane * 0.4 + 2 && grown.over === "auto", JSON.stringify(grown));
     await page.fill("#note", ""); await page.click("#qhead"); await page.keyboard.press("1");
     await page.click("#note"); await page.keyboard.type("Fine by me."); const n0 = (await events()).length;
     await page.keyboard.press("Control+Enter"); await waitSaved();
-    const ev = await events(), last = ev[ev.length - 1] || {};
+    const ev = await events();
+    const last = ev[ev.length - 1] || {};
     ok("Ctrl+Enter in the note saves the armed choice once, with the note", ev.length === n0 + 1 && last.id === "Q10" && last.text === "Fine by me.", JSON.stringify({n0, n: ev.length, last}));
     await page.click("#qhead"); await page.keyboard.press("m"); await page.waitForSelector("#rv-comment-text");
     const panelHint = await page.evaluate(() => document.getElementById("rv-comment-text").closest(".rv-comment").nextElementSibling.querySelector(".kbd").textContent);
     const nc0 = await page.$$eval(".nthread .nmsg", els => els.length);
     await page.click("#rv-comment-text"); await page.keyboard.type("A note from the composer check."); const m0 = (await events()).length;
     await page.keyboard.press("Control+Enter"); await until(n => document.querySelectorAll(".nthread .nmsg").length > n && /Sent\./.test(document.getElementById("noteToast")?.textContent || ""), nc0, 10000);
-    const mv = await events(), ml = mv[mv.length - 1] || {};
+    const mv = await events();
+    const ml = mv[mv.length - 1] || {};
     ok("Ctrl+Enter in the Notes panel sends one note, and the panel names the key the composer's way", mv.length === m0 + 1 && ml.kind === "note" && ml.text === "A note from the composer check." && panelHint === QS_HINT("send"), JSON.stringify({m0, n: mv.length, ml, panelHint}));
     await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await until(() => !document.getElementById("fly").classList.contains("open"), null, 4000);
     await resize(390, 844, 300);
     await pick("Q1"); await page.click("#note"); await page.waitForTimeout(100);
-    const pin = await page.evaluate(() => { const a = document.querySelector(".app"), cs = getComputedStyle(a); return {pos: cs.position, h: Math.round(a.getBoundingClientRect().height), vv: Math.round(visualViewport.height), page: document.scrollingElement.scrollHeight - innerHeight, scrolls: a.scrollHeight > a.clientHeight}; });
+    const pin = await page.evaluate(() => { const a = document.querySelector(".app"); const cs = getComputedStyle(a); return {pos: cs.position, h: Math.round(a.getBoundingClientRect().height), vv: Math.round(visualViewport.height), page: document.scrollingElement.scrollHeight - innerHeight, scrolls: a.scrollHeight > a.clientHeight}; });
     ok("at 390 px the page is pinned to the visual viewport and scrolls inside it, not the document", pin.pos === "fixed" && Math.abs(pin.h - pin.vv) <= 1 && pin.page <= 1 && pin.scrolls, JSON.stringify(pin));
     const kb = await page.evaluate(async () => {
       const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       Object.defineProperty(visualViewport, "height", {configurable: true, get: () => 400});
       window.QuestionShape.fitViewport(); await frame();
-      const a = document.querySelector(".app").getBoundingClientRect(), n = document.getElementById("note").getBoundingClientRect();
+      const a = document.querySelector(".app").getBoundingClientRect();
+      const n = document.getElementById("note").getBoundingClientRect();
       const out = {kb: getComputedStyle(document.documentElement).getPropertyValue("--kb").trim(), dataKb: "kb" in document.documentElement.dataset, app: Math.round(a.height), noteTop: Math.round(n.top), noteBottom: Math.round(n.bottom), focused: document.activeElement.id};
       delete visualViewport.height; window.QuestionShape.fitViewport(); await frame();
       return out;
@@ -427,7 +452,8 @@ async page => {
     ok("#9709: Go to opens the open prerequisite and saves nothing", at === "Q11" && (await events()).length === n0, at);
     await pick("Q12"); await page.click("#choices .choice.rec"); await page.click("[data-save]"); await page.waitForSelector("#dlg[open]");
     await page.click("#dlgAlt"); await waitSaved();
-    const ev = await events(), last = ev[ev.length - 1] || {};
+    const ev = await events();
+    const last = ev[ev.length - 1] || {};
     ok("#9709: Answer anyway saves the decision with outOfOrder naming the open prerequisite", ev.length === n0 + 1 && last.id === "Q12" && last.kind === "accept" && JSON.stringify(last.outOfOrder) === '["Q11"]', JSON.stringify(last));
   }
   if (PHASE === 14) {
@@ -441,10 +467,12 @@ async page => {
     const d2 = await dialog();
     ok("#9709: Ctrl+Enter under hard offers Go to and no Answer anyway, and sends nothing", d2.title === "Q12 depends on Q11, which is still open." && d2.ok === "Go to Q11" && d2.alt === null && (await events()).length === n0, JSON.stringify(d2));
     await page.click("#dlgCancel"); await until(() => !document.getElementById("dlg").open, null, 4000);
-    const res = await post({id: "Q12", kind: "accept", alt: null, text: "", outOfOrder: ["Q11"]}), body = await res.json();
+    const res = await post({id: "Q12", kind: "accept", alt: null, text: "", outOfOrder: ["Q11"]});
+    const body = await res.json();
     ok("#9709: under hard the server answers a decision ahead of an open prerequisite 409 blocked", res.status() === 409 && body.error === "blocked" && JSON.stringify(body.waitsOn) === '["Q11"]', res.status() + " " + JSON.stringify(body));
     await page.click('#talkRow [data-act="ask"]'); await waitSaved();
-    const ev = await events(), last = ev[ev.length - 1] || {};
+    const ev = await events();
+    const last = ev[ev.length - 1] || {};
     ok("#9709: Ask still sends under hard", ev.length === n0 + 1 && last.id === "Q12" && last.kind === "ask", JSON.stringify(last));
     await post({id: "Q11", kind: "accept", alt: null, text: ""}); await settle(6000);
     const q12 = await question("Q12");
@@ -454,7 +482,9 @@ async page => {
     await reloadReady();
     await showAll();
     await post({id: "Q11", kind: "alt", alt: "a", text: ""}); await settle(6000);
-    const qs = (await state()).questions.questions, q13 = qs.find(q => q.id === "Q13") || {}, q12 = qs.find(q => q.id === "Q12") || {};
+    const qs = (await state()).questions.questions;
+    const q13 = qs.find(q => q.id === "Q13") || {};
+    const q12 = qs.find(q => q.id === "Q12") || {};
     ok("#9714: a changed answer marks the undecided dependent upstream-changed and keeps the decided one stale", q13.state === "upstream-changed" && JSON.stringify(q13.changedBy) === '["Q11"]' && q12.state === "stale", q13.state + " " + JSON.stringify(q13.changedBy) + " / " + q12.state);
     const chip = await page.$eval('.qbtn[data-q="Q13"] .qmeta', el => ({text: el.textContent, lock: !!el.querySelector(".upchip svg.padlock")})).catch(e => ({error: String(e)}));
     ok("#9714: the dependent's rail card says the upstream change is not handled yet, with a padlock", chip.lock && /Upstream changed, not handled yet/.test(chip.text), JSON.stringify(chip));
@@ -468,7 +498,8 @@ async page => {
     await page.click("#note"); await page.keyboard.press("Control+Enter"); await until(() => /^Not saved:/.test(document.getElementById("toast")?.textContent || ""), null, 4000);
     const t = await text("#toast");
     ok("#9714: Ctrl+Enter sends nothing and says why", (await events()).length === n0 && /^Not saved: The answer to Q11 changed or was reopened/.test(t) && !(await page.evaluate(() => document.getElementById("dlg").open)), t);
-    const res = await post({id: "Q13", kind: "accept", alt: null, text: ""}), body = await res.json();
+    const res = await post({id: "Q13", kind: "accept", alt: null, text: ""});
+    const body = await res.json();
     ok("#9714: the server answers a decision on it 409 upstream-changed, naming the changed question", res.status() === 409 && body.error === "upstream-changed" && JSON.stringify(body.changedBy) === '["Q11"]', res.status() + " " + JSON.stringify(body));
   }
   if (PHASE === 16) {
@@ -492,7 +523,8 @@ async page => {
     ok("#9694: a proposed question renders a card containing Claude proposes adding: with Accept, Edit and Not this and no Decide list", /Claude proposes adding: Should the rollout pause on a failed health check\?/.test(card.text) && JSON.stringify(card.buttons) === '["Accept","Edit","Not this"]' && !card.decide && /Proposed/.test(chip), JSON.stringify(card) + " " + chip);
     let n0 = (await events()).length;
     await page.click('#proposal [data-proposal="accept"]'); await until(() => !document.getElementById("proposal") && !document.getElementById("answer").hidden, null, 10000);
-    let ev = await events(), last = ev[ev.length - 1] || {};
+    let ev = await events();
+    let last = ev[ev.length - 1] || {};
     ok("#9694: Accept posts one proposal event, the question becomes open and the Decide list returns", ev.length === n0 + 1 && last.id === "Q14" && last.kind === "proposal" && last.alt === "accept" && await stateOf("Q14") === "open" && !(await page.$("#proposal")) && await page.$eval("#answer", el => !el.hidden), JSON.stringify(last));
     await pick("Q15"); await page.click('#proposal [data-proposal="open-edit"]'); await page.waitForSelector("#propText", {state: "visible", timeout: 5000});
     await page.evaluate(async () => { window.__propBox = document.getElementById("propText"); const data = await (await window.__io.fetch("/api/state", {cache: "no-store"})).text(); window.__io.es.dispatchEvent(new MessageEvent("state", {data})); });
@@ -514,7 +546,8 @@ async page => {
     ok("gap G10: a page from the build its server started from shows no old-server banner", same.hidden && !same.shown, JSON.stringify(same));
     const isPage = u => u.pathname === "/";
     await page.route(isPage, async route => {
-      const res = await route.fetch(), headers = res.headers();
+      const res = await route.fetch();
+      const headers = res.headers();
       delete headers["content-length"];
       await route.fulfill({status: res.status(), headers, body: (await res.text()).replace(/<meta name="interview-build" content="[^"]*">/, '<meta name="interview-build" content="0.0.0-newer 0">')});
     });
@@ -551,7 +584,9 @@ async page => {
     await reloadReady();
     await showAll();
     await pick("Q20");
-    const card = await text("#roundRestate"), rec = await text("#reconciles"), head = await text("#dscroll .dids");
+    const card = await text("#roundRestate");
+    const rec = await text("#reconciles");
+    const head = await text("#dscroll .dids");
     ok("#9695: the sweep round's card is labeled Sweep: reconciling earlier answers", /^Sweep: reconciling earlier answers \(round 4\)/.test(card) && /Sweep/.test(head), card + " | " + head);
     ok("#9695: Q1's decision text shows beside Q20, which reconciles it", /^Earlier answers this reconciles\s*Q1.*Ship on Wednesday after the code freeze\./.test(rec), rec);
   }

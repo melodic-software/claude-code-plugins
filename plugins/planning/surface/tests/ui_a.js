@@ -22,12 +22,15 @@ async page => {
   ok("needs connector on N2", /needs N1/.test(await page.textContent('.qbtn[data-q="N2"]')));
   await page.setViewportSize({width: 510, height: 860});
   if (!(await page.isVisible('.qbtn[data-q="Q7"]'))) await page.click('.sec[data-key="g:realtime"] .sec-h');
-  const n4 = await page.evaluate(() => { const b = document.querySelector('.qbtn[data-q="Q7"]'), q = b.querySelector(".qid"), r = document.createRange(); r.selectNodeContents(q); return {idW: q.getBoundingClientRect().width, textW: r.getBoundingClientRect().width, idRight: q.getBoundingClientRect().right, tLeft: b.querySelector(".qtitle").getBoundingClientRect().left}; });
+  const n4 = await page.evaluate(() => { const b = document.querySelector('.qbtn[data-q="Q7"]'); const q = b.querySelector(".qid"); const r = document.createRange(); r.selectNodeContents(q); return {idW: q.getBoundingClientRect().width, textW: r.getBoundingClientRect().width, idRight: q.getBoundingClientRect().right, tLeft: b.querySelector(".qtitle").getBoundingClientRect().left}; });
   const w4 = await page.$$eval(".qbtn .qid", els => els.filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().width)));
   ok("every rail card has the same fixed id column, wide enough for its id", new Set(w4).size === 1 && n4.idW >= n4.textW && n4.tLeft >= n4.idRight, JSON.stringify([w4, n4]));
   for (const id of ["Q8", "Q9", "Q7", "Q11"]) if (!(await page.isVisible('.qbtn[data-q="' + id + '"]'))) await page.evaluate(i => document.querySelector('.qbtn[data-q="' + i + '"]').closest(".sec").querySelector(".sec-h").click(), id);
   const lay = await page.evaluate(() => ["Q8", "Q9", "Q7", "Q11"].map(id => {
-    const b = document.querySelector('.qbtn[data-q="' + id + '"]'), t = b.querySelector(".qtitle").getBoundingClientRect(), qid = b.querySelector(".qid").getBoundingClientRect(), ns = [...b.querySelectorAll(".needs")];
+    const b = document.querySelector('.qbtn[data-q="' + id + '"]');
+    const t = b.querySelector(".qtitle").getBoundingClientRect();
+    const qid = b.querySelector(".qid").getBoundingClientRect();
+    const ns = [...b.querySelectorAll(".needs")];
     return {id, n: ns.length, col2: t.left >= qid.right && t.top < qid.bottom, rows: b.querySelectorAll(".needsrow").length, tops: ns.map(n => Math.round(n.getBoundingClientRect().top)), below: ns.every(n => n.getBoundingClientRect().top >= t.bottom - 1), over: [b, ...b.querySelectorAll("*")].filter(e => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow !== "ellipsis").map(e => e.className || e.tagName)};
   }));
   ok("cards with 0, 1, 2 and 4 dependsOn put the title in column 2 on row 1", lay.map(l => l.n).join() === "0,1,2,4" && lay.every(l => l.col2), JSON.stringify(lay));
@@ -39,7 +42,8 @@ async page => {
     await pick(id);
     return page.evaluate(() => { const c = document.querySelector("#dscroll section.blk > h4 .chip.basis"); return c ? c.className + "|" + c.textContent : ""; });
   };
-  const jChip = await basisChip("Q2"), vChip = await basisChip("Q4");
+  const jChip = await basisChip("Q2");
+  const vChip = await basisChip("Q4");
   ok("I4: a basis ending Judgment renders a basis-judgment chip", /chip basis basis-judgment\|Judgment$/.test(jChip), jChip);
   ok("I4: a basis ending Verified: <source> renders a basis-verified chip", /chip basis basis-verified\|Verified$/.test(vChip), vChip);
 
@@ -96,7 +100,7 @@ async page => {
 
   await page.keyboard.press("v"); await page.waitForTimeout(250);
   ok("v opens the Visuals tab", await page.evaluate(() => document.getElementById("fly").classList.contains("open") && document.getElementById("flyTitle").textContent.startsWith("Visuals")));
-  const flyBox = await page.evaluate(() => { const f = document.getElementById("fly").getBoundingClientRect(), m = document.querySelector("main.detail").getBoundingClientRect(); return {overlay: getComputedStyle(document.getElementById("fly")).position === "absolute", vw: innerWidth, mainW: Math.round(m.width), flyL: Math.round(f.left), mainR: Math.round(m.right)}; });
+  const flyBox = await page.evaluate(() => { const f = document.getElementById("fly").getBoundingClientRect(); const m = document.querySelector("main.detail").getBoundingClientRect(); return {overlay: getComputedStyle(document.getElementById("fly")).position === "absolute", vw: innerWidth, mainW: Math.round(m.width), flyL: Math.round(f.left), mainR: Math.round(m.right)}; });
   ok("unpinned flyout floats beside the answer pane without covering it from 1100px", flyBox.overlay && (flyBox.vw < 1100 || flyBox.flyL >= flyBox.mainR), JSON.stringify(flyBox));
   await page.click('#tabs [data-panel="notes"]'); await page.waitForTimeout(200);
   ok("Notes tab", await page.textContent("#flyTitle") === "Notes to Claude" && !!(await page.$("#rv-comment-text")));
@@ -156,8 +160,8 @@ async page => {
     ok("a long thread folds an older note to one line (" + tag + ")", await page.evaluate(() => { const b = document.querySelector('[data-notetoggle][aria-expanded="false"]'); return !!b && b.nextElementSibling.getClientRects().length === 0 && !document.querySelector("#noteNewest [data-notetoggle]"); }));
     await page.evaluate(() => { document.getElementById("fbody").scrollTop = 0; });
     await page.waitForSelector("[data-notenewest]", {state: "visible", timeout: 5000});
-    await page.focus("[data-notenewest]"); await page.keyboard.press("Enter"); await until(() => { const r = document.getElementById("noteNewest")?.getBoundingClientRect(), p = document.getElementById("fbody")?.getBoundingClientRect(); return !!r && !!p && r.top < p.bottom && r.bottom > p.top; }, null, 4000);
-    ok("the jump control, from the keyboard, brings the newest note into the panel (" + tag + ")", await page.evaluate(() => { const r = document.getElementById("noteNewest").getBoundingClientRect(), p = document.getElementById("fbody").getBoundingClientRect(); return r.top < p.bottom && r.bottom > p.top; }));
+    await page.focus("[data-notenewest]"); await page.keyboard.press("Enter"); await until(() => { const r = document.getElementById("noteNewest")?.getBoundingClientRect(); const p = document.getElementById("fbody")?.getBoundingClientRect(); return !!r && !!p && r.top < p.bottom && r.bottom > p.top; }, null, 4000);
+    ok("the jump control, from the keyboard, brings the newest note into the panel (" + tag + ")", await page.evaluate(() => { const r = document.getElementById("noteNewest").getBoundingClientRect(); const p = document.getElementById("fbody").getBoundingClientRect(); return r.top < p.bottom && r.bottom > p.top; }));
     await page.evaluate(() => { document.getElementById("fbody").scrollTop = 0; });
     await page.click('[data-notetoggle][aria-expanded="false"]'); await until(() => document.querySelector("[data-notetoggle]")?.getAttribute("aria-expanded") === "true", null, 4000);
     ok("clicking a folded note expands it (" + tag + ")", await page.evaluate(() => { const b = document.querySelector("[data-notetoggle]"); return b.getAttribute("aria-expanded") === "true" && b.nextElementSibling.getClientRects().length > 0; }));
@@ -190,15 +194,19 @@ async page => {
   await pick("N2");
   for (const [w, h] of [[1440, 900], [1000, 800], [1000, 640], [860, 640]]) {
     await page.setViewportSize({width: w, height: h}); await page.waitForTimeout(250);
-    const m = await page.evaluate(() => { const c = document.getElementById("choices"), d = document.getElementById("dscroll"), main = document.querySelector("main.detail"), save = document.querySelector("[data-save]").getBoundingClientRect(), dock = document.getElementById("answer").getBoundingClientRect();
+    const m = await page.evaluate(() => { const c = document.getElementById("choices"); const d = document.getElementById("dscroll"); const main = document.querySelector("main.detail"); const save = document.querySelector("[data-save]").getBoundingClientRect(); const dock = document.getElementById("answer").getBoundingClientRect();
       return {choicesScroll: c.scrollHeight > c.clientHeight + 1, detail: d.clientHeight, main: main.clientHeight, saveShown: save.top >= dock.top && save.bottom <= dock.bottom + 1}; });
     ok("at " + w + "x" + h + " the question keeps at least 40% of the pane and Save is in view" + (w === 1440 ? ", with every choice shown unscrolled" : ""), (w !== 1440 || !m.choicesScroll) && m.detail >= 0.4 * m.main && m.saveShown, JSON.stringify(m));
     const bad = await page.evaluate(() => {
-      const a = document.getElementById("answer"), c = document.getElementById("choices"), out = [];
+      const a = document.getElementById("answer");
+      const c = document.getElementById("choices");
+      const out = [];
       const check = when => {
         const s = document.getElementById("decideRow").getBoundingClientRect();
         document.querySelectorAll("#choices .choice").forEach((el, i) => {
-          let r = el.getBoundingClientRect(), top = r.top, bot = r.bottom;
+          const r = el.getBoundingClientRect();
+          let top = r.top;
+          let bot = r.bottom;
           for (const p of [c, a]) { const b = p.getBoundingClientRect(); top = Math.max(top, b.top); bot = Math.min(bot, b.bottom); }
           if (bot - top <= 0.5) return;
           if (top < s.bottom - 0.5 && bot > s.top + 0.5) out.push(when + " #" + (i + 1) + " behind Save [" + Math.round(top) + "," + Math.round(bot) + "] vs [" + Math.round(s.top) + "," + Math.round(s.bottom) + "]");

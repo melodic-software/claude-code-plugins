@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, snap, joinAs, png } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, snap, joinAs, png } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -14,8 +14,8 @@ const q = (id, text) => ({
 const headAvatar = (page, pid) =>
   page.evaluate((p) => {
     const a = document.querySelector(`.vf-people .vf-person[data-pid="${p}"] .core-avatar`);
-    const img = a?.querySelector(":scope > img.core-avatar-img"),
-      cs = img && getComputedStyle(img);
+    const img = a?.querySelector(":scope > img.core-avatar-img");
+    const cs = img && getComputedStyle(img);
     return {
       found: !!a,
       kind: (img?.getAttribute("src") || "").match(/^data:(image\/[a-z]+);/)?.[1] || "",
@@ -49,21 +49,11 @@ const noPic = (page, pid) =>
   );
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log("SKIP: ui_avatars.js needs playwright-core (npm ci, or playwright-cli on PATH)");
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_avatars"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_avatars.js");
+  if (!browser) return 0;
+  const s = suite("ui_avatars");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("avatars");
     s.apply(A.dir, [
@@ -73,8 +63,8 @@ async function main() {
     const owner = await rec.open(A.ownerUrl);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     await owner.evaluate(() => window.Core.saveSettings({ uploads: true, showNames: true }));
-    const ann = await rec.open(A.localUrl),
-      annPid = await joinAs(ann, "Ann");
+    const ann = await rec.open(A.localUrl);
+    const annPid = await joinAs(ann, "Ann");
     const bo = await rec.open(A.localUrl);
     await joinAs(bo, "Bo");
     await until(ann, () => Object.is(window.Core.state.settings.uploads, true));

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({
   id,
@@ -28,23 +28,11 @@ const pairCode = async (page) => {
 };
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_personal_link.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_personal_link"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_personal_link.js");
+  if (!browser) return 0;
+  const s = suite("ui_personal_link");
+  const { ok } = s;
+  const rec = recorder(browser);
   try {
     const A = await s.start("personal-link");
     s.apply(A.dir, [
@@ -356,10 +344,10 @@ async function main() {
     const owner = await rec.open(B.ownerUrl);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     await owner.evaluate(() => window.Core.saveSettings({ names: "someone" }));
-    const sam1 = await rec.open(B.localUrl),
-      sam1Pid = await joinAs(sam1, "Sam");
-    const sam2 = await rec.open(B.localUrl),
-      sam2Pid = await joinAs(sam2, "Sam");
+    const sam1 = await rec.open(B.localUrl);
+    const sam1Pid = await joinAs(sam1, "Sam");
+    const sam2 = await rec.open(B.localUrl);
+    const sam2Pid = await joinAs(sam2, "Sam");
     await owner.locator(".vf-seg .vf-seg-btn", { hasText: "Host" }).click();
     const nameOf = (page, pid) =>
       page.evaluate(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/shared/tests/align-run.sh plugins/planning/shared/tests/align.js
+# test-scope: plugins/planning/shared/tests/align-run.sh plugins/planning/shared/tests/align.js plugins/planning/shared/tests/browser_harness.js
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tmp=$(mktemp -d)
@@ -17,9 +17,29 @@ check() {
 }
 run() { env -u CI "$@" "$BASH" "$tmp/align-run.sh" a >/dev/null 2>&1; }
 
-mapfile -t skips < <(grep -oE 'SKIP: [^"`$\\]*' "$here/align.js")
-((${#skips[@]} > 0))
-check "align.js prints at least one SKIP line" 0 $?
+mkdir -p "$tmp/bare"
+ln -s "$BASH" "$tmp/bare/bash"
+skip_line() {
+  PATH="$tmp/bare" "$node" -e '
+    const Module = require("node:module");
+    const load = Module._load;
+    const stub = { chromium: { launch: () => Promise.reject(new Error("stub")) } };
+    Module._load = (name, ...rest) => {
+      if (!/^playwright/.test(name)) return load(name, ...rest);
+      if (process.argv[2] === "no-browser") return stub;
+      throw new Error("not installed");
+    };
+    void require(process.argv[1]).launchBrowser("align.js");
+  ' "$here/browser_harness.js" "$1"
+}
+node=$(command -v node)
+skips=("$(skip_line no-playwright)" "$(skip_line no-browser)")
+rc=0
+[[ ${skips[0]} == "SKIP: align.js needs playwright-core"* ]] || rc=1
+check "without playwright-core, the harness prints a SKIP line" 0 "$rc"
+rc=0
+[[ ${skips[1]} == "SKIP: no Chromium to launch (stub)" ]] || rc=1
+check "without a browser, the harness prints a SKIP line" 0 "$rc"
 
 for line in "${skips[@]}"; do
   echo "console.log(\"$line\");" >"$tmp/align.js"

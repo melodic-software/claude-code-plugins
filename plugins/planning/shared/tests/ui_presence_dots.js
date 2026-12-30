@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { launchBrowser, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const OFFLINE_AFTER = 90;
 const text = (id, t) => ({
@@ -42,14 +42,14 @@ function measure(scope) {
     }
     return [255, 255, 255, 255];
   };
-  const root = document.querySelector(".app"),
-    was = root.dataset.theme;
+  const root = document.querySelector(".app");
+  const was = root.dataset.theme;
   const out = ["dark", "light"].flatMap((theme) => {
     root.dataset.theme = theme;
     return [...document.querySelectorAll(`${scope} .vf-pres`)].map((d) => {
-      const av = d.parentElement,
-        st = av.dataset.presence,
-        cs = getComputedStyle(d);
+      const av = d.parentElement;
+      const st = av.dataset.presence;
+      const cs = getComputedStyle(d);
       const dot = rgb(st === "offline" ? cs.borderTopColor : cs.backgroundColor);
       const ring = rgb(cs.boxShadow.match(/^(\w+\([^)]*\)|#\w+)/)?.[1] || "transparent");
       const surf = surface(av.parentElement);
@@ -77,23 +77,11 @@ function measure(scope) {
 }
 
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) {
-    console.log(
-      "SKIP: ui_presence_dots.js needs playwright-core (npm ci, or playwright-cli on PATH)",
-    );
-    return 0;
-  }
-  let browser;
-  try {
-    browser = await pw.chromium.launch();
-  } catch (e) {
-    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
-    return 0;
-  }
-  const s = suite("ui_presence_dots"),
-    { ok } = s,
-    rec = recorder(browser);
+  const browser = await launchBrowser("ui_presence_dots.js");
+  if (!browser) return 0;
+  const s = suite("ui_presence_dots");
+  const { ok } = s;
+  const rec = recorder(browser);
   let owner;
   const good = async (what, scope) => {
     const rows = await owner.evaluate(measure, scope);
@@ -105,7 +93,7 @@ async function main() {
       ([st, rs]) =>
         `${st} ${Math.min(...rs.map((r) => Math.min(r.vsRing, r.vsSurface))).toFixed(2)}`,
     );
-    console.log(`  lowest contrast, ${what.trim().split(" ")[1]}: ${low.join(", ")}`);
+    process.stdout.write(`  lowest contrast, ${what.trim().split(" ")[1]}: ${low.join(", ")}\n`);
   };
   try {
     const A = await s.start("dots");
@@ -116,14 +104,14 @@ async function main() {
       await until(owner, () => document.querySelector(".vf-here")?.textContent === "Only you here"),
       await owner.evaluate(() => document.querySelector(".vf-here")?.textContent),
     );
-    const fay = await rec.open(A.localUrl),
-      fayPid = await joinAs(fay, "Fay");
-    const eve = await rec.open(A.localUrl),
-      evePid = await joinAs(eve, "Eve");
-    const bo = await rec.open(A.localUrl),
-      boPid = await joinAs(bo, "Bo");
-    const cai = await rec.open(A.localUrl),
-      caiPid = await joinAs(cai, "Cai");
+    const fay = await rec.open(A.localUrl);
+    const fayPid = await joinAs(fay, "Fay");
+    const eve = await rec.open(A.localUrl);
+    const evePid = await joinAs(eve, "Eve");
+    const bo = await rec.open(A.localUrl);
+    const boPid = await joinAs(bo, "Bo");
+    const cai = await rec.open(A.localUrl);
+    const caiPid = await joinAs(cai, "Cai");
     await cai.evaluate(() => window.Core.setAway(true));
     await fay.context().close();
     const leftAt = Date.now();
@@ -222,8 +210,8 @@ async function main() {
     );
     const rows = await owner.evaluate(() =>
       [...document.querySelectorAll(".vf-hpeople .vf-hperson")].map((li) => {
-        const a = li.querySelector(".vf-hp-av .core-avatar"),
-          nm = li.querySelector(".vf-hp-name");
+        const a = li.querySelector(".vf-hp-av .core-avatar");
+        const nm = li.querySelector(".vf-hp-name");
         const dim = (e) => {
           for (let x = e; x && x !== li.parentElement; x = x.parentElement) {
             const cs = getComputedStyle(x);
