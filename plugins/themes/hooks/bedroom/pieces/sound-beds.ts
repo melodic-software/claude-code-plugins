@@ -66,7 +66,7 @@ export function eveningOf(ctx: Ctx, now: number): { share: number; leftMs: numbe
   const span = EVENING_FADE_MS / 60_000;
   const gone = Math.min(
     span,
-    (minuteOfDay(now) - rowStarts(...sunTimes(ctx))[EVENING]! + 1440) % 1440,
+    (minuteOfDay(now) - rowStarts(...sunTimes(ctx))[EVENING] + 1440) % 1440,
   );
   return { share: gone / span, leftMs: (span - gone) * 60_000 };
 }
@@ -74,7 +74,7 @@ export function eveningOf(ctx: Ctx, now: number): { share: number; leftMs: numbe
 export function afternoonOf(ctx: Ctx, now: number): { share: number; leftMs: number } | undefined {
   if (ctx.setting("time") !== "auto") return undefined;
   const [sunrise, sunset] = sunTimes(ctx);
-  const golden = rowStarts(sunrise, sunset)[GOLDEN]!;
+  const golden = rowStarts(sunrise, sunset)[GOLDEN];
   const from = sunset - BUILD_FROM_MIN;
   const minute = minuteOfDay(now);
   if (minute < from) return undefined;

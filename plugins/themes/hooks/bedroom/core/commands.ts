@@ -244,7 +244,7 @@ async function turnSwitch(
     return true;
   }
   if (belief === isOn) return false;
-  if (isShaderRunning()) {
+  if (isShaderRunning() && !isDirection(key)) {
     await save();
     noteAsked();
     extra[key] =
