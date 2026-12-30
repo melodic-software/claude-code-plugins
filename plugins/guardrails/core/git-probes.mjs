@@ -102,25 +102,17 @@ function readToplevelOrGitDir(locatingOpts, run) {
   return "";
 }
 
-export function defaultReadLocalSourceState(
-  chdirOpts,
-  sourcePath,
-  locatingOpts,
-  run = spawnSync,
-  sub = "",
-) {
-  let baseOpts = chdirOpts;
-  if (sub !== "clone" && !sourcePath.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(sourcePath)) {
-    const top = readToplevelOrGitDir(locatingOpts, run);
-    if (top) baseOpts = ["-C", top];
-  }
-  const prefix = [...baseOpts, "-C", sourcePath];
-  const srcCommon = readCommonDir(prefix, run);
-  if (!srcCommon) return "";
-  if (sub !== "clone" && readCommonDir(locatingOpts, run) === srcCommon) return "";
-  const shallowRes = defaultGitRun([...prefix, "rev-parse", "--is-shallow-repository"], run);
-  const shallow = shallowRes.status === 0 && stdoutText(shallowRes) === "true";
-  const configRes = defaultGitRun(
+function isPartialCloneSetting(raw) {
+  const line = raw.replace(/\r$/, "");
+  if (!line) return false;
+  const sp = line.indexOf(" ");
+  const key = sp >= 0 ? line.slice(0, sp) : line;
+  const val = sp >= 0 ? line.slice(sp + 1) : "";
+  return key === "extensions.partialclone" ? val !== "" : TRUE_CONFIG_VALUES.has(val.toLowerCase());
+}
+
+function isPartialClone(prefix, run) {
+  const res = defaultGitRun(
     [
       ...prefix,
       "config",
@@ -130,25 +122,37 @@ export function defaultReadLocalSourceState(
     ],
     run,
   );
-  let partial = false;
-  if (configRes.status === 0) {
-    for (const raw of String(configRes.stdout ?? "").split("\n")) {
-      const line = raw.replace(/\r$/, "");
-      if (!line) continue;
-      const sp = line.indexOf(" ");
-      const key = sp >= 0 ? line.slice(0, sp) : line;
-      const val = sp >= 0 ? line.slice(sp + 1) : "";
-      if (key === "extensions.partialclone") {
-        if (val) partial = true;
-      } else if (TRUE_CONFIG_VALUES.has(val.toLowerCase())) {
-        partial = true;
-      }
-    }
+  return (
+    res.status === 0 &&
+    String(res.stdout ?? "")
+      .split("\n")
+      .some(isPartialCloneSetting)
+  );
+}
+
+const isAbsoluteSource = (sourcePath) =>
+  sourcePath.startsWith("/") || /^[A-Za-z]:[\\/]/.test(sourcePath);
+
+export function defaultReadLocalSourceState(
+  chdirOpts,
+  sourcePath,
+  locatingOpts,
+  run = spawnSync,
+  sub = "",
+) {
+  let baseOpts = chdirOpts;
+  if (sub !== "clone" && !isAbsoluteSource(sourcePath)) {
+    const top = readToplevelOrGitDir(locatingOpts, run);
+    if (top) baseOpts = ["-C", top];
   }
-  if (shallow && partial) return "shallow and partial";
-  if (shallow) return "shallow";
-  if (partial) return "partial";
-  return "";
+  const prefix = [...baseOpts, "-C", sourcePath];
+  const srcCommon = readCommonDir(prefix, run);
+  if (!srcCommon) return "";
+  if (sub !== "clone" && readCommonDir(locatingOpts, run) === srcCommon) return "";
+  const shallowRes = defaultGitRun([...prefix, "rev-parse", "--is-shallow-repository"], run);
+  const shallow = shallowRes.status === 0 && stdoutText(shallowRes) === "true";
+  const partial = isPartialClone(prefix, run);
+  return [shallow && "shallow", partial && "partial"].filter(Boolean).join(" and ");
 }
 
 export function defaultReadRemoteUrl(locatingOpts, name, run = spawnSync) {
@@ -188,31 +192,12 @@ export function defaultReadFetchAll(locatingOpts, run = spawnSync) {
   );
 }
 
+const YAML_QUOTED_OR_HASH_RE = /'(?:''|[^'])*(?:'|$)|"(?:\\[\s\S]|[^"])*(?:"|$)|#/g;
+
 function stripYamlCommentOutsideQuotes(raw) {
-  let quote = "";
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i];
-    if (quote === "'") {
-      if (ch === "'" && raw[i + 1] === "'") {
-        i += 1;
-      } else if (ch === "'") {
-        quote = "";
-      }
-      continue;
-    }
-    if (quote === '"') {
-      if (ch === "\\" && i + 1 < raw.length) {
-        i += 1;
-      } else if (ch === '"') {
-        quote = "";
-      }
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-    } else if (ch === "#" && (i === 0 || raw[i - 1] === " " || raw[i - 1] === "\t")) {
-      return raw.slice(0, i).trim();
-    }
+  for (const { 0: found, index } of raw.matchAll(YAML_QUOTED_OR_HASH_RE)) {
+    const startsComment = index === 0 || raw[index - 1] === " " || raw[index - 1] === "\t";
+    if (found === "#" && startsComment) return raw.slice(0, index).trim();
   }
   return raw.trim();
 }
@@ -229,122 +214,108 @@ function parseSimpleYamlScalar(raw) {
   return cleaned;
 }
 
+const YAML_KEY_ESCAPES = new Map([
+  ['"', '"'],
+  ["\\", "\\"],
+  ["/", "/"],
+  ["t", "\t"],
+  ["n", "\\n"],
+]);
+
+function readQuotedYamlKey(rawLine) {
+  const single = /^'((?:''|[^'])*)'(?!')/.exec(rawLine);
+  if (single) return { key: single[1].replaceAll("''", "'"), end: single[0].length };
+  const double = /^"((?:\\[\s\S]|[^"\\])*)"/.exec(rawLine);
+  if (!double) return null;
+  const escapes = double[1].match(/\\[\s\S]/g) ?? [];
+  if (escapes.some((esc) => !YAML_KEY_ESCAPES.has(esc[1]))) return null;
+  const key = double[1].replace(/\\([\s\S])/g, (_, esc) => YAML_KEY_ESCAPES.get(esc));
+  return { key, end: double[0].length };
+}
+
+function readBareYamlKey(rawLine) {
+  const bare = /^[A-Za-z0-9_-]+/.exec(rawLine);
+  return bare && { key: bare[0], end: bare[0].length };
+}
+
 function parseYamlTopLevelKey(rawLine) {
-  const first = rawLine[0];
-  let key = "";
-  let pos = 0;
-  if (first === '"' || first === "'") {
-    let closed = false;
-    for (let i = 1; i < rawLine.length; i += 1) {
-      const ch = rawLine[i];
-      if (ch === first) {
-        if (first === "'" && rawLine[i + 1] === "'") {
-          key += "'";
-          i += 1;
-          continue;
-        }
-        pos = i + 1;
-        closed = true;
-        break;
-      }
-      if (first === '"' && ch === "\\" && i + 1 < rawLine.length) {
-        const esc = rawLine[i + 1];
-        if (esc === '"' || esc === "\\" || esc === "/") {
-          key += esc;
-        } else if (esc === "t") {
-          key += "\t";
-        } else if (esc === "n") {
-          key += "\\n";
-        } else {
-          return { error: true };
-        }
-        i += 1;
-        continue;
-      }
-      key += ch;
-    }
-    if (!closed) return { error: true };
-  } else {
-    const bare = /^([A-Za-z0-9_-]+)/.exec(rawLine);
-    if (!bare) return null;
-    key = bare[1];
-    pos = bare[1].length;
-  }
-  const restMatch = /^[ \t]*:(.*)$/.exec(rawLine.slice(pos));
-  if (!restMatch) return first === '"' || first === "'" ? { error: true } : null;
+  const isQuoted = /^["']/.test(rawLine);
+  const unread = isQuoted ? { error: true } : null;
+  const found = isQuoted ? readQuotedYamlKey(rawLine) : readBareYamlKey(rawLine);
+  if (!found) return unread;
+  const { key, end } = found;
+  const restMatch = /^[ \t]*:(.*)$/.exec(rawLine.slice(end));
+  if (!restMatch) return unread;
   if (!key || key.includes(".") || key.includes("\t")) return { error: true };
   return { key, rest: restMatch[1] };
 }
 
-export function parseTeamYamlUnpinnedLease(yamlText) {
-  const lines = String(yamlText ?? "")
-    .replace(/^\ufeff/, "")
-    .split(/\r?\n/);
-  const unparsable = {
-    state: "error",
-    warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
-  };
+const isYamlDocumentLine = (line) => /^(---|\.\.\.|%)/.test(line);
+
+const yamlContentLines = (yamlText) =>
+  String(yamlText ?? "")
+    .replace(/^\u{feff}/u, "")
+    .split(/\r?\n/)
+    .filter((line) => !/^[ \t]*(#.*)?$/.test(line));
+
+function readUnpinnedLease(yamlText) {
   const seenKeys = new Set();
   let value = null;
-
-  for (const rawLine of lines) {
-    if (/^[ \t]*(#.*)?$/.test(rawLine)) continue;
-    if (/^(---|\.\.\.|%)/.test(rawLine) || /\t/.test(rawLine.match(/^[ \t]*/)[0])) {
-      return unparsable;
-    }
+  for (const rawLine of yamlContentLines(yamlText)) {
+    if (isYamlDocumentLine(rawLine) || /^ *\t/.test(rawLine)) return { error: true };
     const parsed = parseYamlTopLevelKey(rawLine);
     if (!parsed) continue;
-    if (parsed.error || seenKeys.has(parsed.key)) {
-      return unparsable;
-    }
+    if (parsed.error || seenKeys.has(parsed.key)) return { error: true };
     seenKeys.add(parsed.key);
-    if (parsed.key === "unpinned_lease") {
-      value = parseSimpleYamlScalar(parsed.rest);
-    }
+    if (parsed.key === "unpinned_lease") value = parseSimpleYamlScalar(parsed.rest);
+  }
+  return { value };
+}
+
+export function parseTeamYamlUnpinnedLease(yamlText) {
+  const { error, value } = readUnpinnedLease(yamlText);
+  if (error) {
+    return {
+      state: "error",
+      warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
+    };
   }
   if (value === null) return { state: "unset" };
-  if (value === "block") return { state: "block" };
-  if (value === "allow") return { state: "allow" };
+  if (value === "block" || value === "allow") return { state: value };
   return {
     state: "allow",
     warning: `guardrails: ${TEAM_CONFIG_REL} sets unpinned_lease: '${value}', not allow or block; it stays allow.`,
   };
 }
 
+function inlineYamlList(rest) {
+  const isFlow = rest.startsWith("[") && rest.endsWith("]");
+  const items = isFlow
+    ? rest.slice(1, -1).split(",").map(parseSimpleYamlScalar)
+    : parseSimpleYamlScalar(rest)
+        .split(",")
+        .map((part) => part.trim());
+  return items.filter(Boolean);
+}
+
 export function parseTeamYamlDenyOnCrash(yamlText) {
-  const lines = String(yamlText ?? "")
-    .replace(/^\ufeff/, "")
-    .split(/\r?\n/);
+  const failed = { ok: false, entries: [] };
   const entries = [];
   let inList = false;
-  for (const rawLine of lines) {
-    if (/^[ \t]*(#.*)?$/.test(rawLine)) continue;
-    if (/^(---|\.\.\.|%)/.test(rawLine)) return { ok: false, entries: [] };
-    if (inList) {
-      const item = /^[ ]+-[ ]+(.*)$/.exec(rawLine);
-      if (item) {
-        entries.push(parseSimpleYamlScalar(item[1]));
-        continue;
-      }
-      if (/^[^ ]/.test(rawLine)) inList = false;
+  for (const rawLine of yamlContentLines(yamlText)) {
+    if (isYamlDocumentLine(rawLine)) return failed;
+    const item = inList && /^[ ]+-[ ]+(.*)$/.exec(rawLine);
+    if (item) {
+      entries.push(parseSimpleYamlScalar(item[1]));
+      continue;
     }
+    if (/^[^ ]/.test(rawLine)) inList = false;
     const parsed = parseYamlTopLevelKey(rawLine);
-    if (!parsed) continue;
-    if (parsed.error) return { ok: false, entries: [] };
-    if (parsed.key !== "deny_on_crash") continue;
+    if (parsed?.error) return failed;
+    if (parsed?.key !== "deny_on_crash") continue;
     const rest = stripYamlCommentOutsideQuotes(parsed.rest.trim());
-    if (!rest) {
-      inList = true;
-    } else if (rest.startsWith("[") && rest.endsWith("]")) {
-      for (const part of rest.slice(1, -1).split(",")) {
-        const clean = parseSimpleYamlScalar(part);
-        if (clean) entries.push(clean);
-      }
-    } else {
-      for (const part of parseSimpleYamlScalar(rest).split(",")) {
-        if (part.trim()) entries.push(part.trim());
-      }
-    }
+    if (rest) entries.push(...inlineYamlList(rest));
+    else inList = true;
   }
   return { ok: true, entries };
 }

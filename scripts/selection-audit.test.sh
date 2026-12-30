@@ -83,7 +83,6 @@ else
   echo odd >"$t/data/unmapped.txt"
   echo broken >"$t/data/broken.txt"
   echo '{}' >"$t/package.json"
-  echo 22 >"$t/.node-version"
   echo '[project]' >"$t/pyproject.toml"
   echo '*.log' >"$t/.gitignore"
   echo '* text=auto' >"$t/.gitattributes"
@@ -93,7 +92,7 @@ else
   echo 'fetch-retries=1' >"$t/.github/npm-fetch.npmrc"
   echo '{"type":"module"}' >"$t/scripts/plugin-bundles/package.json"
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/hidden.txt data/recorded.txt data/named.txt data/unmapped.txt data/untracked.txt data/broken.txt' \
-    'cat package.json pyproject.toml .node-version .gitignore .gitattributes data/.gitignore data/.gitattributes .github/npm-fetch.npmrc scripts/plugin-bundles/package.json' >"$t/suites/reader.test.sh"
+    'cat package.json pyproject.toml .gitignore .gitattributes data/.gitignore data/.gitattributes .github/npm-fetch.npmrc scripts/plugin-bundles/package.json' >"$t/suites/reader.test.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'true' >"$t/suites/quiet.test.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/unmapped.txt' >"$t/suites/zz-outside.test.sh"
   mkdir -p "$t/plugins/x/evals/fixtures"

@@ -167,7 +167,6 @@ lib/review-findings-emit.awk plugins/attribution/lib/review-findings-emit.awk
 lib/review-findings-emit.awk plugins/docs-hygiene/lib/review-findings-emit.awk
 lib/review-findings-emit.awk plugins/harness-config/lib/review-findings-emit.awk
 lib/review-findings-emit.awk plugins/testing/lib/review-findings-emit.awk
-lib/index-regen.sh plugins/discovery/scripts/index-regen.sh
 lib/resolve-convention-pattern.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
 lib/resolve-convention-pattern.sh plugins/source-control/lib/resolve-convention-pattern.sh
 lib/standards-checkout.sh plugins/guardrails/hooks/standards-checkout.sh
