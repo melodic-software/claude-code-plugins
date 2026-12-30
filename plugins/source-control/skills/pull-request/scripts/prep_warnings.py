@@ -133,7 +133,6 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
     ("pyproject.toml", "Python project config triggers the full Python corpus"),
     ("uv.lock", "Python lockfile triggers the full Python corpus"),
     ("requirements*.txt", "Python requirements file triggers the full Python corpus"),
-    (".node-version", "Node version pin triggers the full Node corpus"),
     (".npmrc", "root npm settings trigger the full Node corpus"),
     ("package.json", "root Node manifest triggers the full Node corpus"),
     ("package-lock.json", "root Node lockfile triggers the full Node corpus"),
