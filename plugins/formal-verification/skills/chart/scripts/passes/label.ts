@@ -113,116 +113,152 @@ export function asParents(
   return { names: [""], shapes: parents, labels, group };
 }
 
-export function labelGraph(
-  graph: Graph,
-  { index, from, to, action }: Walk,
-  answers: Answers,
-  rank: Int32Array,
-  found: Bug[],
-): Labels {
-  const { names, shapes, labels: stepLabels } = answers;
-  const n = shapes.length;
-  const m = stepLabels.length;
+const indexPathSteps = (steps: Step[], found: Bug[]) => {
   const onPath = new Set<Step>();
   for (const b of found) for (const p of b.path) onPath.add(p.step);
   const pathStepIndex = new Map<Step, number>();
   if (onPath.size)
-    for (let j = 0; j < m; j++)
-      if (onPath.has(graph.steps[j])) pathStepIndex.set(graph.steps[j], j);
-  const R = names.length;
+    for (let j = 0; j < steps.length; j++) if (onPath.has(steps[j])) pathStepIndex.set(steps[j], j);
+  return pathStepIndex;
+};
+
+const numberKinds = (shapes: Shape[], name: string) => {
+  const key = new Array<string>(shapes.length);
+  const kind = new Int32Array(shapes.length);
+  const tops = new Map<string, number>();
+  const nested = new Map<string, number>();
+  const keyOf: string[] = [];
+  for (let i = 0; i < shapes.length; i++) {
+    const path = shapes[i][name];
+    const top = path.length === 1;
+    const seen = top ? tops : nested;
+    const k = top ? path[0] : tupleKey(path);
+    let c = seen.get(k);
+    if (c === undefined) {
+      c = keyOf.length;
+      seen.set(k, c);
+      keyOf.push(top ? tupleKey(path) : k);
+    }
+    key[i] = keyOf[c];
+    kind[i] = c;
+  }
+  return { key, kind, size: keyOf.length };
+};
+
+const kindsOf = ({ names, shapes }: Answers) => {
   const keys: string[][] = [];
   const kinds: Int32Array[] = [];
   const sizes: number[] = [];
   for (const name of names) {
-    const key = new Array<string>(n);
-    const kind = new Int32Array(n);
-    const tops = new Map<string, number>();
-    const nested = new Map<string, number>();
-    const keyOf: string[] = [];
-    for (let i = 0; i < n; i++) {
-      const path = shapes[i][name];
-      const top = path.length === 1;
-      const seen = top ? tops : nested;
-      const k = top ? path[0] : tupleKey(path);
-      let c = seen.get(k);
-      if (c === undefined) {
-        c = keyOf.length;
-        seen.set(k, c);
-        keyOf.push(top ? tupleKey(path) : k);
-      }
-      key[i] = keyOf[c];
-      kind[i] = c;
-    }
+    const { key, kind, size } = numberKinds(shapes, name);
     keys.push(key);
     kinds.push(kind);
-    sizes.push(keyOf.length);
+    sizes.push(size);
   }
+  return { keys, kinds, sizes };
+};
+
+const unlabeledStep = (
+  bug: Bug,
+  { index, from, to }: Walk,
+  stepLabels: Answers["labels"],
+  pathStepIndex: Map<Step, number>,
+) => {
+  for (const p of bug.path) {
+    const j = must(pathStepIndex, p.step);
+    if (stepLabels[j] === null) return j;
+  }
+  const inLoop = loopOf(bug, index);
+  if (!inLoop.size) return -1;
+  return stepLabels.findIndex((l, j) => l === null && inLoop.has(from[j]) && !inLoop.has(to[j]));
+};
+
+const checkLabeled = (
+  graph: Graph,
+  walk: Walk,
+  stepLabels: Answers["labels"],
+  pathStepIndex: Map<Step, number>,
+  found: Bug[],
+) => {
   for (const b of found) {
-    let t: Step | undefined;
-    for (const p of b.path)
-      if (stepLabels[must(pathStepIndex, p.step)] === null) {
-        t = p.step;
-        break;
-      }
-    if (!t) {
-      const inLoop = loopOf(b, index);
-      if (inLoop.size)
-        for (let j = 0; j < m; j++)
-          if (inLoop.has(from[j]) && !inLoop.has(to[j]) && stepLabels[j] === null) {
-            t = graph.steps[j];
-            break;
-          }
-    }
-    if (t) unlabeled(t.action, must(graph.states, t.from).vars, must(graph.states, t.to).vars, b);
+    const j = unlabeledStep(b, walk, stepLabels, pathStepIndex);
+    if (j < 0) continue;
+    const t = graph.steps[j];
+    unlabeled(t.action, must(graph.states, t.from).vars, must(graph.states, t.to).vars, b);
   }
+};
+
+const sortDrawn = (stepLabels: Answers["labels"], { from, to, action }: Walk, rank: Int32Array) => {
+  const m = stepLabels.length;
   const drawn: number[] = [];
   const drawnLabels = new Array<string>(m);
-  for (let j = 0; j < m; j++) {
-    const label = stepLabels[j];
-    if (label === null) continue;
-    drawn.push(j);
-    drawnLabels[j] = label;
-  }
   const fromRank = new Int32Array(m);
   const toRank = new Int32Array(m);
   for (let j = 0; j < m; j++) {
     fromRank[j] = rank[from[j]];
     toRank[j] = rank[to[j]];
+    const label = stepLabels[j];
+    if (label === null) continue;
+    drawn.push(j);
+    drawnLabels[j] = label;
   }
-  const sorted = sortBy(Int32Array.from(drawn), [fromRank, toRank, action]);
-  const pathSteps = new Uint8Array(m);
-  for (const j of pathStepIndex.values()) pathSteps[j] = 1;
-  const byLabel = new Map<string, { changed: Uint8Array; sets: Set<string> }>();
-  if (R > 1)
-    for (const j of sorted) {
-      let entry = byLabel.get(drawnLabels[j]);
-      if (!entry) {
-        entry = { changed: new Uint8Array(R), sets: new Set() };
-        byLabel.set(drawnLabels[j], entry);
-      }
-      const changed: string[] = [];
-      for (let r = 0; r < R; r++)
-        if (kinds[r][from[j]] !== kinds[r][to[j]]) {
-          changed.push(names[r]);
-          entry.changed[r] = 1;
-        }
-      if (changed.length > 1) entry.sets.add(list(changed));
+  return { drawnLabels, sorted: sortBy(Int32Array.from(drawn), [fromRank, toRank, action]) };
+};
+
+type Changes = { regions: Set<string>; sets: Set<string> };
+
+const changesByLabel = (
+  names: string[],
+  kinds: Int32Array[],
+  { from, to }: Walk,
+  { drawnLabels, sorted }: { drawnLabels: string[]; sorted: Int32Array },
+) => {
+  const byLabel = new Map<string, Changes>();
+  if (names.length < 2) return byLabel;
+  for (const j of sorted) {
+    let entry = byLabel.get(drawnLabels[j]);
+    if (!entry) {
+      entry = { regions: new Set(), sets: new Set() };
+      byLabel.set(drawnLabels[j], entry);
     }
+    const changed = names.filter((_, r) => kinds[r][from[j]] !== kinds[r][to[j]]);
+    for (const name of changed) entry.regions.add(name);
+    if (changed.length > 1) entry.sets.add(list(changed));
+  }
+  return byLabel;
+};
+
+const noteOf = (text: string, changed: string[], sets: string[]) => {
+  if (!sets.length)
+    return `The step ${escapeText(text)} changes only one of ${list(changed)} at a time.`;
+  const together = sets.length > 1 ? `${sets.join(", or ")},` : sets[0];
+  return `The step ${escapeText(text)} changes ${together} at the same time.`;
+};
+
+export function labelGraph(
+  graph: Graph,
+  walk: Walk,
+  answers: Answers,
+  rank: Int32Array,
+  found: Bug[],
+): Labels {
+  const { names, labels: stepLabels } = answers;
+  const pathStepIndex = indexPathSteps(graph.steps, found);
+  const { keys, kinds, sizes } = kindsOf(answers);
+  checkLabeled(graph, walk, stepLabels, pathStepIndex, found);
+  const { drawnLabels, sorted } = sortDrawn(stepLabels, walk, rank);
+  const pathSteps = new Uint8Array(stepLabels.length);
+  for (const j of pathStepIndex.values()) pathSteps[j] = 1;
   const together = new Set<string>();
   const notes: string[] = [];
-  for (const [text, entry] of byLabel) {
-    if (entry.sets.size) together.add(text);
-    const changed: string[] = [];
-    for (let r = 0; r < R; r++) if (entry.changed[r]) changed.push(escapeText(names[r]));
-    if (changed.length < 2) continue;
-    if (!entry.sets.size) {
-      notes.push(`The step ${escapeText(text)} changes only one of ${list(changed)} at a time.`);
-      continue;
-    }
-    const sets = [...entry.sets].map(escapeText);
-    notes.push(
-      `The step ${escapeText(text)} changes ${sets.length > 1 ? `${sets.join(", or ")},` : sets[0]} at the same time.`,
-    );
+  for (const [text, { regions, sets }] of changesByLabel(names, kinds, walk, {
+    drawnLabels,
+    sorted,
+  })) {
+    if (sets.size) together.add(text);
+    if (regions.size < 2) continue;
+    const changed = names.filter((name) => regions.has(name)).map(escapeText);
+    notes.push(noteOf(text, changed, [...sets].map(escapeText)));
   }
   return {
     ...answers,

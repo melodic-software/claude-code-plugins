@@ -8,65 +8,51 @@ import {
   type PathStep,
   type Rule,
   ruleKey,
-  type State,
+  type Step,
   sortBy,
   type Walk,
 } from "../ir.ts";
 
-export function walk(graph: Graph): Walk {
-  const ids: string[] = [];
-  const states: State[] = [];
-  const nameOf: string[] = [];
-  const starts: number[] = [];
-  const unique = new Set<string>();
-  for (const [id, s] of graph.states) {
-    const name = defaultState(s.vars);
-    if (s.start) starts.push(ids.length);
-    ids.push(id);
-    states.push(s);
-    nameOf.push(name);
-    unique.add(name);
-  }
-  const names = Array.from(unique).sort(byText);
+type Edges = { from: Int32Array; to: Int32Array; action: Int32Array };
+
+const rankNames = (nameOf: string[]) => {
   const rankOf = new Map<string, number>();
-  for (let i = 0; i < names.length; i++) rankOf.set(names[i], i);
-  const n = ids.length;
-  const index = new Map<string, number>();
-  const nameRank = new Int32Array(n);
-  for (let i = 0; i < n; i++) {
-    index.set(ids[i], i);
-    nameRank[i] = must(rankOf, nameOf[i]);
-  }
-  const m = graph.steps.length;
+  for (const name of Array.from(new Set(nameOf)).sort(byText)) rankOf.set(name, rankOf.size);
+  return Int32Array.from(nameOf, (name) => must(rankOf, name));
+};
+
+const edgesOf = (steps: Step[], index: Map<string, number>): Edges => {
+  const m = steps.length;
   const from = new Int32Array(m);
   const to = new Int32Array(m);
-  const action = new Int32Array(m);
-  const actions = new Map<string, number>();
+  const actions = new Array<string>(m);
   for (let j = 0; j < m; j++) {
-    const t = graph.steps[j];
+    const t = steps[j];
     from[j] = must(index, t.from);
     to[j] = must(index, t.to);
-    let a = actions.get(t.action);
-    if (a === undefined) {
-      a = actions.size;
-      actions.set(t.action, a);
-    }
-    action[j] = a;
+    actions[j] = t.action;
   }
-  const actionRank = new Int32Array(actions.size);
-  for (const [i, a] of [...actions.keys()].sort(byText).entries()) actionRank[must(actions, a)] = i;
+  return { from, to, action: rankNames(actions) };
+};
+
+const stepsByState = ({ from, to, action }: Edges, nameRank: Int32Array) => {
+  const n = nameRank.length;
+  const m = from.length;
   const toName = new Int32Array(m);
-  for (let j = 0; j < m; j++) {
-    action[j] = actionRank[action[j]];
-    toName[j] = nameRank[to[j]];
-  }
+  for (let j = 0; j < m; j++) toName[j] = nameRank[to[j]];
   const first = new Int32Array(n + 1);
   for (let j = 0; j < m; j++) first[from[j] + 1]++;
   for (let i = 0; i < n; i++) first[i + 1] += first[i];
   const fill = first.slice(0, n);
   const next = new Int32Array(m);
   for (const j of sortBy(count(m), [action, toName])) next[fill[from[j]]++] = j;
-  starts.sort((a, b) => nameRank[a] - nameRank[b]);
+  return { first, next };
+};
+
+const shortestPaths = (starts: number[], edges: Edges, nameRank: Int32Array) => {
+  const n = nameRank.length;
+  const { to } = edges;
+  const { first, next } = stepsByState(edges, nameRank);
   const depth = new Int32Array(n).fill(-1);
   const via = new Int32Array(n).fill(-1);
   const reached = new Int32Array(n);
@@ -85,18 +71,26 @@ export function walk(graph: Graph): Walk {
       reached[size++] = t;
     }
   }
+  return { depth, via, reached: reached.subarray(0, size) };
+};
+
+export function walk(graph: Graph): Walk {
+  const ids = [...graph.states.keys()];
+  const states = [...graph.states.values()];
+  const nameOf = states.map((s) => defaultState(s.vars));
+  const nameRank = rankNames(nameOf);
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const edges = edgesOf(graph.steps, index);
+  const starts = [...states.keys()].filter((i) => states[i].start);
+  starts.sort((a, b) => nameRank[a] - nameRank[b]);
   return {
     ids,
     states,
     index,
     nameOf,
     nameRank,
-    from,
-    to,
-    action,
-    depth,
-    via,
-    reached: reached.subarray(0, size),
+    ...edges,
+    ...shortestPaths(starts, edges, nameRank),
     starts,
   };
 }
@@ -113,7 +107,7 @@ export function drawOrder({ depth, nameRank }: Walk) {
   return { order, rank };
 }
 
-export function bugs(graph: Graph, { ids, from, via, reached }: Walk = walk(graph)) {
+const firstBreaks = (graph: Graph, { ids, reached }: Walk) => {
   const ends = new Map<string, string>();
   for (const [id, s] of graph.states) for (const rule of s.ends ?? []) ends.set(ruleKey(rule), id);
   const first = new Map<string, { rule: Rule; i: number }>();
@@ -124,8 +118,13 @@ export function bugs(graph: Graph, { ids, from, via, reached }: Walk = walk(grap
       if (!first.has(k) && (ends.get(k) ?? ids[i]) === ids[i]) first.set(k, { rule, i });
     }
   }
+  return first.values();
+};
+
+export function bugs(graph: Graph, walked: Walk = walk(graph)) {
+  const { ids, from, via } = walked;
   const found: Bug[] = [];
-  for (const { rule, i } of first.values()) {
+  for (const { rule, i } of firstBreaks(graph, walked)) {
     const path: PathStep[] = [];
     let start = i;
     for (let j = via[start]; j >= 0; j = via[start]) {
