@@ -2,7 +2,7 @@
 
 import fs from "node:fs/promises";
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
 
 /**
  * @param {string} value

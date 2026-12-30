@@ -93,6 +93,8 @@ if ((rc > 1)); then
   echo "check-org-repo-tokens: git grep failed (exit $rc)" >&2
   exit 2
 fi
+shipped=$(git grep -h -o -E "^ *\"name\": *\"@$ORG/[A-Za-z0-9._-]+" -- 'plugins/*/package.json' ':!*/evals/*' |
+  sed 's/.*"@//' | LC_ALL=C sort -u | tr '\n' ' ')
 
 write_if_changed() {
   local target="$1" src="$2"
@@ -106,7 +108,7 @@ if [[ "$MODE" == "tighten" ]]; then
   CHANGED_SHARDS="$WORK_TMP/changed-shards.txt"
   : >"$CHANGED_SHARDS"
   printf '%s\n' "$hits" | LC_ALL=C awk \
-    -v org="$ORG" -v own="$OWN_REPO" -v manifest="$MANIFEST" \
+    -v org="$ORG" -v own="$OWN_REPO" -v shipped="$shipped" -v manifest="$MANIFEST" \
     -v out_tsv="$TIGHTENED" -v changed_out="$CHANGED_SHARDS" \
     -f "$SCRIPT_DIR/lib/org-repo-tokens-count.awk" -f "$SCRIPT_DIR/lib/org-repo-tokens-tighten.awk" || exit $?
 
@@ -169,6 +171,6 @@ if [[ "$MODE" == "tighten" ]]; then
 fi
 
 printf '%s\n' "$hits" | LC_ALL=C awk \
-  -v org="$ORG" -v own="$OWN_REPO" -v allow="$ALLOW" \
+  -v org="$ORG" -v own="$OWN_REPO" -v shipped="$shipped" -v allow="$ALLOW" \
   -v manifest="$MANIFEST" -v strict_stale="$STRICT_STALE" \
   -f "$SCRIPT_DIR/lib/org-repo-tokens-count.awk" -f "$SCRIPT_DIR/lib/org-repo-tokens-check.awk"

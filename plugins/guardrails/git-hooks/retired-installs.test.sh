@@ -135,7 +135,7 @@ expect "a user's own file at a recorded path is not cleaned" 1 "$(clean guardrai
 expect "the user's own file is still there" yes "$(test -f "$REPO/.git/hooks/guardrails/run-guards.sh" && echo yes)"
 
 SL='/'
-FAKE_LINUX="${SL}home${SL}alice${SL}projects${SL}demo${SL}src${SL}main.sh"
+FAKE_LINUX="${SL}home${SL}jdoe${SL}projects${SL}demo${SL}src${SL}main.sh"
 seeded_repo
 git_fixture_origin "$REPO" "$WORK/r$n.git"
 reference_verify_install "$REPO/.git/hooks"

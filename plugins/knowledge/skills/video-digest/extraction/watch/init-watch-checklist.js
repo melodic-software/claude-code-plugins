@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { detectContentClass, outcomeFloors } from "../evals/check-watch-outcomes.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";

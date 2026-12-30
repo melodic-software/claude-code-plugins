@@ -2,8 +2,8 @@
 
 import fs from "node:fs";
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { mergeTriageJson } from "./merge-triage-json.js";

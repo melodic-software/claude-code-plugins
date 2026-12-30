@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline/promises";
 
-import { writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 /**
  * @param {import('playwright').BrowserContext} context

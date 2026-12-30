@@ -80,7 +80,6 @@ lib/hook-shell-words.test.sh 1
 lib/hook-stdin.test.sh 1
 lib/hook-telemetry.test.sh 1
 lib/html-escape.test.sh 1
-lib/index-regen.test.sh 1
 lib/media-render/media-render.test.sh 16
 lib/mermaid-gate.test.sh 1
 lib/parse-concern-value.test.sh 1

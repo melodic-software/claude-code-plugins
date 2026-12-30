@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
-import { writeStderr } from "@melodic/video-digestion/shared/terminal";
+import { isMainModule } from "@melodic-software/video-digestion/shared/main-module";
+import { writeStderr } from "@melodic-software/video-digestion/shared/terminal";
 
 import {
   reportSliceValidation,

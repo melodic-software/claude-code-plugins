@@ -1,5 +1,5 @@
 {
-  "name": "@melodic/video-extraction",
+  "name": "@melodic-software/video-extraction",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -17,11 +17,11 @@
   "setupDeps": {
     "stamp": ".video-extraction.stamp",
     "label": "video extraction",
-    "sentinel": "@melodic/video-digestion"
+    "sentinel": "@melodic-software/video-digestion"
   },
   "dependencies": {
-    "@melodic/repo-analysis": "file:..\u002f..\u002f..\u002fvendor/repo-analysis",
-    "@melodic/video-digestion": "file:..\u002f..\u002f..\u002fvendor/video-digestion",
+    "@melodic-software/repo-analysis": "file:..\u002f..\u002f..\u002fvendor/repo-analysis",
+    "@melodic-software/video-digestion": "file:..\u002f..\u002f..\u002fvendor/video-digestion",
     "mdast-util-from-markdown": "~2.1.0"
   },
   "devDependencies": {

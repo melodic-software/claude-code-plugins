@@ -130,7 +130,6 @@ remap = [
   'file://(.+)/plugins/(?:architecture|debugging|discovery|education|event\-storming|harness\-ops|knowledge|machine\-health|planning|review|work\-items)/lib/html\-escape\.mjs(#.*)?$ file://${1}/lib/html-escape.mjs${2}',
   'file://(.+)/plugins/(?:adhd|architecture|debugging|discovery|education|event\-storming|formal\-verification|harness\-ops|knowledge|machine\-health|planning|playbooks|prototype|review|visualization|work\-items)/reference/html\-tokens\.css(#.*)?$ file://${1}/lib/html-tokens.css${2}',
   'file://(.+)/plugins/(?:attribution|discipline|discovery|external\-agents|harness\-config|harness\-memory|harness\-ops|improvement|instruction\-placement|knowledge|multi\-agent|performance|planning|playbooks|plugin\-quality|session\-flow)/scripts/html2md\.py(#.*)?$ file://${1}/lib/html2md.py${2}',
-  'file://(.+)/plugins/discovery/scripts/index\-regen\.sh(#.*)?$ file://${1}/lib/index-regen.sh${2}',
   'file://(.+)/plugins/(?:animation|explainer\-video|speech)/hooks/install\-python\-deps\.sh(#.*)?$ file://${1}/lib/install-python-deps.sh${2}',
   'file://(.+)/plugins/(?:user\-experience|user\-interface)/scripts/lib/installed\.mjs(#.*)?$ file://${1}/lib/installed.mjs${2}',
   'file://(.+)/plugins/(?:bugs|code\-tidying|docs\-hygiene|playbooks|plugin\-quality|work\-items)/reference/issue\-house\-style\.md(#.*)?$ file://${1}/lib/issue-house-style.md${2}',
