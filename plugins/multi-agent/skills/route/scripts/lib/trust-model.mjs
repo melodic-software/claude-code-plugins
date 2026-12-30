@@ -59,7 +59,10 @@ export function matchCurrentModel(vInfo, model, effort) {
 export function clusterSources(leadingSources, notes) {
   const n = leadingSources.length;
   const parent = Array.from({ length: n }, (_, i) => i);
-  const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+  const find = (x) => {
+    if (parent[x] !== x) parent[x] = find(parent[x]);
+    return parent[x];
+  };
   const unite = (a, b) => {
     const ra = find(a);
     const rb = find(b);
@@ -229,11 +232,7 @@ export function evaluateSources({
     } else if (row.provider_own) {
       role = "support-only";
       reason = "provider-own";
-    } else if (!claudeTested) {
-      role = "abstains";
-      reason = "abstains for claude (current model not tested)";
-      notes.push(`${row.id}: abstains for claude (current model not tested)`);
-    } else {
+    } else if (claudeTested) {
       const leads = rawRecords.filter((r) => r.verdict === "lead" && r.error_range);
       const ties = rawRecords.filter((r) => r.verdict === "tie" && r.error_range);
       const noErrLeadOrTie = rawRecords.filter(
@@ -259,6 +258,10 @@ export function evaluateSources({
         role = "abstains";
         reason = "no qualifying lead or tie";
       }
+    } else {
+      role = "abstains";
+      reason = "abstains for claude (current model not tested)";
+      notes.push(`${row.id}: abstains for claude (current model not tested)`);
     }
 
     sourcesOut.push(

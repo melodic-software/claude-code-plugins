@@ -286,7 +286,7 @@ const settle = (
   next.model = usage.model ?? s.model;
   next.ttlMinutes = (usage.ephemeral_1h_input_tokens ?? 0) > 0 ? 60 : s.ttlMinutes;
   const written = usage.cache_creation_input_tokens ?? 0;
-  const growth = p.from !== undefined ? Math.max(0, tokens - p.from) : written;
+  const growth = p.from === undefined ? written : Math.max(0, tokens - p.from);
   const rewritten = written - growth;
   if (s.turns === 0 || rewritten < o.cacheMissTokens)
     return { state: next, findings: [], rows: [] };
@@ -371,16 +371,16 @@ const measured = (
     if (rise || append) {
       const found = finding(
         "context",
-        !rise
-          ? `Context use reached ${edge}%: it is at ${at}.`
-          : zoneMode
+        rise
+          ? zoneMode
             ? `Context reached the ${c.zone} zone: ${at}.`
-            : `Context use crossed ${o.contextPercents[level - 1]}%: it is at ${at}.`,
-        !rise
-          ? `Context use at or past ${edge}%, where context-usage's heavy zone starts, is reported once each time it gets there`
-          : zoneMode
+            : `Context use crossed ${o.contextPercents[level - 1]}%: it is at ${at}.`
+          : `Context use reached ${edge}%: it is at ${at}.`,
+        rise
+          ? zoneMode
             ? "Each rise of the context zone context-usage publishes is reported while no percent list is set (setting: observer_context_percents)"
-            : `Each crossing of ${o.contextPercents.join(", ")}% context use is reported (setting: observer_context_percents)`,
+            : `Each crossing of ${o.contextPercents.join(", ")}% context use is reported (setting: observer_context_percents)`
+          : `Context use at or past ${edge}%, where context-usage's heavy zone starts, is reported once each time it gets there`,
         `${e.tokens ?? "unknown"} tokens, ${at}${zoneMode ? `, ${c.zone} zone` : ""}`,
         here(
           "make sure every decision and pending question is in a durable file (nothing to do if they already are); at the next natural break, /session-flow:workflow says whether to compact, clear or hand off",

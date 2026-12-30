@@ -88,4 +88,4 @@ async function main() {
   return run(args, input);
 }
 
-main();
+await main();

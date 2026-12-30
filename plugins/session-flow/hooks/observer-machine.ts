@@ -456,7 +456,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
         requested: 0,
         requestedTurn: null,
       }
-      const effects: Effect[] = dropped !== null ? dropped.effects : s.held.length + s.queued.length > 0 ? [turnStartDelivery(s, o, e.at)] : []
+      const effects: Effect[] = dropped === null ? s.held.length + s.queued.length > 0 ? [turnStartDelivery(s, o, e.at)] : [] : dropped.effects
       if (matched && (!s.on || e.paused)) effects.push({ kind: 'abort', turnId: e.turnId })
       return { state, effects }
     }
@@ -480,7 +480,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
             effects: [{ kind: 'record', row: { ...row, outcome: 'refused', ...found } }, { kind: 'deny', text: noteFor(f, 'plugin', o.autoNote) }],
           }
       }
-      const outcome = !e.reply.isAnswered ? e.reply.reason : parsed?.kind === 'finding' ? 'allowed_after_refusals' : parsed?.kind === 'none' ? 'none' : 'parse_failed'
+      const outcome = e.reply.isAnswered ? parsed?.kind === 'finding' ? 'allowed_after_refusals' : parsed?.kind === 'none' ? 'none' : 'parse_failed' : e.reply.reason
       return { state: s, effects: [{ kind: 'record', row: { ...row, outcome, ...(parsed?.kind === 'unparsable' ? failure(parsed) : {}) } }] }
     }
     case 'step':

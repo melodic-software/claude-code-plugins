@@ -346,7 +346,7 @@ const result = {
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);
 for (const [id, cells] of Object.entries(matrix))
-  console.log(`${id}: ${LAYERS.filter((l) => cells[l]).join(", ") || "-"}`);
+  process.stdout.write(`${id}: ${LAYERS.filter((l) => cells[l]).join(", ") || "-"}\n`);
 if (aborted.length) {
   console.error(
     `measure-layers.mjs: ${aborted.length} non-file request(s) aborted: ${aborted.join(" ")}`,

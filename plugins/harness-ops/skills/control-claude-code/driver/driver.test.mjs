@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import net from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { after, mock, test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import * as driver from './driver.mjs';
@@ -99,7 +99,7 @@ test('an unknown flag is a usage error that points to --help', async () => {
 });
 
 async function printed(args) {
-  const { result, text } = await quietly(() => main(args));
+  const { result, text } = await quietly(args);
   return { status: result, text };
 }
 
@@ -618,7 +618,7 @@ test('doctor runs the font probe declared in prerequisites.json', posixOnly, asy
   writeFileSync(join(box.bin, probe.args[0]), `#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\necho 'DejaVu Sans'\n`, {
     mode: 0o755,
   });
-  const { text } = await withPath(box.bin, () => quietly(() => main(['doctor', '--deps-dir', box.deps])));
+  const { text } = await withPath(box.bin, () => quietly(['doctor', '--deps-dir', box.deps]));
   assert.equal(readFileSync(join(box.bin, 'args'), 'utf8').trim(), probe.args.slice(1).join(' '));
   assert.match(text, /font: .*MISSING/);
 });
@@ -842,22 +842,18 @@ function pluginDir(box, name = 'demo') {
   return dir;
 }
 
-async function quietly(fn) {
+async function quietly(args) {
   const lines = [];
-  const log = mock.method(console, 'log', (s) => lines.push(s));
-  try {
-    return { result: await fn(), text: lines.join('\n') };
-  } finally {
-    log.mock.restore();
-  }
+  const result = await main(args, { print: (line) => lines.push(line) });
+  return { result, text: lines.join('\n') };
 }
 
 const runReady = (box, ...extra) =>
   withPath(box.bin, () =>
-    quietly(() => main(['ready', '--plugin-dir', pluginDir(box), '--out', join(box.root, 'init.jsonl'), '--deps-dir', box.deps, ...extra])),
+    quietly(['ready', '--plugin-dir', pluginDir(box), '--out', join(box.root, 'init.jsonl'), '--deps-dir', box.deps, ...extra]),
   );
 const runLog = (box, ...extra) =>
-  withPath(box.bin, () => quietly(() => main(['log', 'run /demo', '--plugin-dir', pluginDir(box), '--out', join(box.root, 'run.jsonl'), ...extra])));
+  withPath(box.bin, () => quietly(['log', 'run /demo', '--plugin-dir', pluginDir(box), '--out', join(box.root, 'run.jsonl'), ...extra]));
 
 test('ready stops claude at the init event and passes on apiKeySource "none"', posixOnly, async () => {
   const box = sandbox();
@@ -921,7 +917,7 @@ test('ready exits 1 when the init event does not list the plugin under test', po
   stubClaude(box, 'none', 'exec sleep 30');
   const dir = pluginDir(box, 'other');
   const { result, text } = await withPath(box.bin, () =>
-    quietly(() => main(['ready', '--plugin-dir', dir, '--out', join(box.root, 'init.jsonl'), '--deps-dir', box.deps])),
+    quietly(['ready', '--plugin-dir', dir, '--out', join(box.root, 'init.jsonl'), '--deps-dir', box.deps]),
   );
   assert.equal(result, 1);
   assert.match(text, /refused: the init event does not list the plugin at /);
@@ -1223,7 +1219,7 @@ test('screenshot hands the renderer the masked screen and writes a sidecar witho
   try {
     await withPath(box.bin, async () => {
       await main(launchArgs(box, name));
-      assert.equal(await quietly(() => main(['screenshot', png, '--session', name])).then((r) => r.result), 0);
+      assert.equal(await quietly(['screenshot', png, '--session', name]).then((r) => r.result), 0);
     });
     const drawn = readFileSync(join(box.root, 'drawn'), 'utf8');
     const sidecar = readFileSync(`${png}.txt`, 'utf8');
@@ -1246,7 +1242,7 @@ test('a screenshot masks the status line rows only for a session launched with -
     try {
       await withPath(box.bin, async () => {
         await main(launchArgs(box, name, ...flags));
-        assert.equal(await quietly(() => main(['screenshot', png, '--session', name])).then((r) => r.result), 0);
+        assert.equal(await quietly(['screenshot', png, '--session', name]).then((r) => r.result), 0);
       });
       const sidecar = readFileSync(`${png}.txt`, 'utf8');
       for (const row of rows) assert.equal(sidecar.includes(row), !masked, `${flags.join(' ') || 'default'}: ${row}`);
@@ -1263,8 +1259,8 @@ test('a recording draws only masked frames and its sidecar holds their text', po
   try {
     await withPath(box.bin, async () => {
       await main(launchArgs(box, name));
-      await quietly(() => main(['record', 'start', mp4, '--session', name]));
-      assert.equal((await quietly(() => main(['record', 'stop', '--session', name]))).text, 'recording stopped');
+      await quietly(['record', 'start', mp4, '--session', name]);
+      assert.equal((await quietly(['record', 'stop', '--session', name])).text, 'recording stopped');
     });
     const sidecar = readFileSync(`${mp4}.txt`, 'utf8');
     assert.ok(sidecar.includes('Email:             ****************'), sidecar);
@@ -1328,7 +1324,7 @@ test('plugins lists at most maxEntryPoints plugins and names the rest blocked', 
   try {
     process.chdir(root);
     console.error = (s) => errors.push(s);
-    const { result, text } = await quietly(() => main(['plugins', ...names.map((n) => `plugins/${n}/x.md`)]));
+    const { result, text } = await quietly(['plugins', ...names.map((n) => `plugins/${n}/x.md`)]);
     assert.equal(result, 0);
     assert.deepEqual(text.split('\n'), ['plugins/p1', 'plugins/p2', 'plugins/p3', 'plugins/p4', 'plugins/p5', 'plugins/p6']);
     assert.deepEqual(errors, ['blocked: maxEntryPoints reached: plugins/p7']);
@@ -1340,7 +1336,7 @@ test('plugins lists at most maxEntryPoints plugins and names the rest blocked', 
 
 test('plugins with no changed file names the configured plugin dir', async () => {
   const defaults = JSON.parse(readFileSync(join(HERE, '..', 'config', 'defaults.json'), 'utf8'));
-  const { result, text } = await quietly(() => main(['plugins']));
+  const { result, text } = await quietly(['plugins']);
   assert.equal(result, 0);
   assert.equal(text, defaults.pluginDir);
 });
@@ -1435,7 +1431,7 @@ test('with CCD_BROKER_SOCK set, launch, ready and log go to the broker; socket v
     await withEnv({ CCD_BROKER_SOCK: missing }, async () => {
       await assert.rejects(main(['ready', '--plugin-dir', 'p', '--out', 'o']), /the launch broker at .*none\.sock did not answer \(ENOENT\)/);
       await assert.rejects(main(['stop', '--session', session()]), { code: 3, message: /no session/ });
-      assert.equal((await quietly(() => main(['plugins']))).result, 0);
+      assert.equal((await quietly(['plugins'])).result, 0);
     });
     await withEnv({ CCD_BROKER_SOCK: fb.sock }, () => main(['launch', '--plugin-dir', '/p', '--session', 'brk']));
     assert.deepEqual(JSON.parse(fb.seen[0]), { verb: 'launch', args: ['--plugin-dir', '/p', '--session', 'brk'] });
@@ -1477,6 +1473,10 @@ test('without CCD_BROKER_SOCK, log runs claude here and prints exactly its one l
   }
 });
 
+test('a broker socket that is relative, not a socket, or in a directory others can open is refused before connecting', posixOnly, async () => {
+  const dir = tempDir('ccd-bs-');
+  const file = join(dir, 'plain');
+  writeFileSync(file, '');
 test('relayed text loses ESC sequences and control characters, keeps \\n and \\t, and every line starts with broker| ', () => {
   const out = sink();
   const write = driver.relayLines(out);
@@ -1492,10 +1492,6 @@ test('relayed text loses U+2028 and U+2029, so no unprefixed line can start insi
   assert.deepEqual(out.chunks, ['broker| okverdict: PASSdone']);
 });
 
-test('a broker socket that is relative, not a socket, or in a directory others can open is refused before connecting', posixOnly, async () => {
-  const dir = tempDir('ccd-bs-');
-  const file = join(dir, 'plain');
-  writeFileSync(file, '');
   const open = join(dir, 'open');
   mkdirSync(open);
   chmodSync(open, 0o777);
@@ -1559,9 +1555,9 @@ test('screenshot and record start use only the path they asked for: any other an
     answer = `recording: /elsewhere/shot.mp4`;
     await assert.rejects(main(['record', 'start', 'shot.mp4', '--session', name]), /other than the requested capture path/);
     answer = want;
-    assert.equal((await quietly(() => main(['screenshot', 'shot.png', '--session', name]))).text, want);
+    assert.equal((await quietly(['screenshot', 'shot.png', '--session', name])).text, want);
     answer = `recording: ${join(process.cwd(), 'shot.mp4')}`;
-    assert.equal((await quietly(() => main(['record', 'start', 'shot.mp4', '--session', name]))).text, answer);
+    assert.equal((await quietly(['record', 'start', 'shot.mp4', '--session', name])).text, answer);
   } finally {
     close();
   }
@@ -1575,7 +1571,7 @@ test('record stop prints only the fixed stop reply: a holder naming a path fails
     answer = '/elsewhere/x.mp4';
     await assert.rejects(main(['record', 'stop', '--session', name]), /other than "recording stopped"; use nothing it wrote/);
     answer = 'recording stopped';
-    assert.equal((await quietly(() => main(['record', 'stop', '--session', name]))).text, 'recording stopped');
+    assert.equal((await quietly(['record', 'stop', '--session', name])).text, 'recording stopped');
   } finally {
     close();
   }
@@ -1644,7 +1640,7 @@ async function withAccountSession(status, { key } = {}, fn) {
   const inRuntime = (f) => withEnv({ XDG_RUNTIME_DIR: runtime, ANTHROPIC_API_KEY: key }, f);
   try {
     const launch = launchArgs(box, name);
-    await inRuntime(() => withPath(box.bin, () => quietly(() => main(key ? [...launch, '--unattended'] : launch))));
+    await inRuntime(() => withPath(box.bin, () => quietly(key ? [...launch, '--unattended'] : launch)));
     return await fn({ runtime, name, callerBin: caller.bin });
   } finally {
     await inRuntime(() => main(['stop', '--session', name]).catch(() => {}));
