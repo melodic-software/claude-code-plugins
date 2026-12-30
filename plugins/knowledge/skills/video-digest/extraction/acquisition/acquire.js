@@ -1,8 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { spawnAsync } from "@melodic/video-digestion/shared/process";
-import { fail, ok } from "@melodic/video-digestion/shared/result";
+import { spawnAsync } from "@melodic-software/video-digestion/shared/process";
+import { fail, ok } from "@melodic-software/video-digestion/shared/result";
 
 import { resolveEnvWithLegacy } from "../lib/env-compat.js";
 import {

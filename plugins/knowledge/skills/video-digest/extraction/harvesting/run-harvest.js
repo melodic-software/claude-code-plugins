@@ -2,7 +2,7 @@
 
 import fs from "node:fs/promises";
 
-import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
+import { writeStderr, writeStdout } from "@melodic-software/video-digestion/shared/terminal";
 
 import { parseVideoMetadata } from "../acquisition/video-metadata.js";
 import { UnsupportedSourceError } from "../adapters/adapter-contract.js";

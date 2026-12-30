@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { isRemoteVideoInput } from "@melodic/video-digestion/frames/scene-detect";
+import { isRemoteVideoInput } from "@melodic-software/video-digestion/frames/scene-detect";
 import {
   normalizeSpawnPath,
   resolveSpawnInputPath,
   spawnAsync,
-} from "@melodic/video-digestion/shared/process";
+} from "@melodic-software/video-digestion/shared/process";
 
 /** @typedef {import('./models.js').FrameCandidate} FrameCandidate */
 
