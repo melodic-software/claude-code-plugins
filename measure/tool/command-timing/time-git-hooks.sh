@@ -11,6 +11,8 @@ trees="$(cd "$trees" && { pwd -W 2>/dev/null || pwd; })"
 make_tree() {
   local tree="$trees/$1" commit="$2"
   git clone -q --no-checkout "$repository" "$tree"
+  # Why: a clone of a shallow repository leaves out a commit that no branch holds.
+  git -C "$tree" fetch -q origin "$commit"
   git -C "$tree" config user.name Fixture
   git -C "$tree" config user.email fixture@noreply.github.com
   git -C "$tree" config commit.gpgsign false
