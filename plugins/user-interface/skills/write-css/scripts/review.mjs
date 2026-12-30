@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync } from "node:fs";
 
-let globSync, check, checkFile, parseYaml;
+let globSync;
+let check;
+let checkFile;
+let parseYaml;
 let pluginUrl;
 
 const USAGE = "Usage: node review.mjs [--config FILE|JSON] <path|glob> [<path|glob> …]";
@@ -147,13 +150,12 @@ function main(argv) {
   ];
   const section = (title, lines) =>
     `## ${title}\n\n${lines.length ? lines.join("\n") : "(none)"}\n`;
-  console.log(
-    [
-      section("Findings", findings),
-      section("Suppressed", suppressed),
-      section("Judgment", judgment),
-    ].join("\n"),
-  );
+  const report = [
+    section("Findings", findings),
+    section("Suppressed", suppressed),
+    section("Judgment", judgment),
+  ];
+  process.stdout.write(`${report.join("\n")}\n`);
   return findings.length ? 1 : 0;
 }
 

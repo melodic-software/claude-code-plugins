@@ -70,10 +70,10 @@ function literals(source) {
     .replace(/<!--[\s\S]*?-->/g, blank)
     .replace(/\/\*[\s\S]*?\*\//g, blank)
     .replace(/(^|\s)\/\/.*$/gm, blank);
-  const take = (kind, pattern, valueOf) => {
+  const take = (kind, pattern, toValue) => {
     const at = text;
     text = at.replace(pattern, (match, ...rest) => {
-      const value = valueOf(match, ...rest);
+      const value = toValue(match, ...rest);
       const use =
         value &&
         useAt(
@@ -166,7 +166,7 @@ function nearestFirst(values) {
   while (placed.length) {
     const from = out.at(-1)?.place;
     let best = 0;
-    let bestScore = Infinity;
+    let bestScore = Number.POSITIVE_INFINITY;
     for (const [
       i,
       {
@@ -249,9 +249,8 @@ function main() {
     text: readFileSync(f, "utf8"),
     alphaFirst: ALPHA_FIRST.has(extname(f).toLowerCase()),
   }));
-  console.log(
-    JSON.stringify({ files: read.length, skipped, truncated, ...countRawValues(sources) }),
-  );
+  const result = { files: read.length, skipped, truncated, ...countRawValues(sources) };
+  process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 
 if (

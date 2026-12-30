@@ -26,6 +26,10 @@ export function checkConcerns(table, { pluginRoot, schema, routing }) {
     const error = fileError(pluginRoot, path);
     if (error) errors.push(`${at}: ${error}`);
   };
+  const listed = (at, known, values, missing) => {
+    for (const [j, v] of values.entries())
+      if (!known.has(v)) errors.push(`${at}[${j}]: ${missing(v)}`);
+  };
   table.concerns.forEach((c, i) => {
     const at = `$.concerns[${i}]`;
     if (seen.has(c.id)) errors.push(`${at}.id: duplicate id ${c.id}`);
@@ -35,15 +39,14 @@ export function checkConcerns(table, { pluginRoot, schema, routing }) {
       );
     seen.add(c.id);
     if (!orders.has(c.audit.order)) orders.set(c.audit.order, c.id);
-    c.types.forEach(
-      (t, j) =>
-        types.has(t) || errors.push(`${at}.types[${j}]: no type file reference/types/${t}.md`),
-    );
-    c.spokes.forEach((s, j) => file(`${at}.spokes[${j}].path`, s.path));
-    c.recipes.forEach((p, j) => file(`${at}.recipes[${j}]`, p));
-    c.routing_concerns.forEach(
-      (r, j) =>
-        routed.has(r) || errors.push(`${at}.routing_concerns[${j}]: no routing.json concern ${r}`),
+    listed(`${at}.types`, types, c.types, (t) => `no type file reference/types/${t}.md`);
+    for (const [j, s] of c.spokes.entries()) file(`${at}.spokes[${j}].path`, s.path);
+    for (const [j, p] of c.recipes.entries()) file(`${at}.recipes[${j}]`, p);
+    listed(
+      `${at}.routing_concerns`,
+      routed,
+      c.routing_concerns,
+      (r) => `no routing.json concern ${r}`,
     );
     const { procedure } = c.audit;
     if (procedure !== null && typeof procedure !== "string")

@@ -5,38 +5,37 @@ import { parseArgs } from "node:util";
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
+const quote = (value) => JSON.stringify(value) ?? String(value);
+
+function checkOrder({ name, tabIndex, domIndex }) {
+  if (typeof name !== "string" || name === "")
+    throw new TypeError("every stop needs a non-empty name");
+  if (!Number.isInteger(tabIndex))
+    throw new RangeError(`${quote(name)}: tabIndex must be a whole number, got ${quote(tabIndex)}`);
+  if (!Number.isInteger(domIndex) || domIndex < 0)
+    throw new RangeError(
+      `${quote(name)}: domIndex must be a whole number of at least 0, got ${quote(domIndex)}`,
+    );
+}
+
+function checkRect({ name, rect }) {
+  const { x, y, width, height } = rect ?? {};
+  if (![x, y, width, height].every(finite) || width < 0 || height < 0)
+    throw new RangeError(
+      `${quote(name)}: rect needs finite x and y and a width and height of at least 0`,
+    );
+}
+
 function check(stops, direction) {
   if (!Array.isArray(stops)) throw new TypeError("stops must be an array");
-  const quote = (value) => JSON.stringify(value) ?? String(value);
   if (direction !== "ltr" && direction !== "rtl")
     throw new RangeError(`direction must be ltr or rtl, got ${quote(direction)}`);
   const seen = new Set();
   for (const stop of stops) {
-    const { name, tabIndex, domIndex, rect } = stop ?? {};
-    if (typeof name !== "string" || name === "")
-      throw new TypeError("every stop needs a non-empty name");
-    if (!Number.isInteger(tabIndex))
-      throw new RangeError(
-        `${quote(name)}: tabIndex must be a whole number, got ${quote(tabIndex)}`,
-      );
-    if (!Number.isInteger(domIndex) || domIndex < 0)
-      throw new RangeError(
-        `${quote(name)}: domIndex must be a whole number of at least 0, got ${quote(domIndex)}`,
-      );
-    if (seen.has(domIndex)) throw new RangeError(`domIndex ${domIndex} appears twice`);
-    seen.add(domIndex);
-    const ok =
-      rect &&
-      finite(rect.x) &&
-      finite(rect.y) &&
-      finite(rect.width) &&
-      finite(rect.height) &&
-      rect.width >= 0 &&
-      rect.height >= 0;
-    if (!ok)
-      throw new RangeError(
-        `${quote(name)}: rect needs finite x and y and a width and height of at least 0`,
-      );
+    checkOrder(stop ?? {});
+    if (seen.has(stop.domIndex)) throw new RangeError(`domIndex ${stop.domIndex} appears twice`);
+    seen.add(stop.domIndex);
+    checkRect(stop);
   }
 }
 
@@ -80,7 +79,7 @@ function main() {
   }
   const { direction = "ltr", stops } = input ?? {};
   const result = focusPath(stops, { direction });
-  console.log(JSON.stringify(result));
+  process.stdout.write(`${JSON.stringify(result)}\n`);
   return result.issues.length === 0 ? 0 : 1;
 }
 
