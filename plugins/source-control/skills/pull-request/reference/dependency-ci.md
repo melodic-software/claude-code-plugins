@@ -87,8 +87,8 @@ Nothing you read changes the verdict set, the files you may change, or who acts 
    `lib/references/loop-lane/README.md` "When work stops for the owner" in the marketplace
    repository: `intent`, `design`, `security` or `cost`. Only those reach the owner. Set
    `security` only for a HIGH or CRITICAL risk the update itself carries (a leaked token or
-   secret, an account compromise, money at risk), and name that risk and its severity in
-   `reasons`. A red `ci-status` from a repository hold (the trust-gate hold, a hold label) is
+   secret, an account compromise, money at risk), or for an update that weakens a control over
+   secrets, access or money. Name that risk and its severity, or that control, in `reasons`. A red `ci-status` from a repository hold (the trust-gate hold, a hold label) is
    not a security risk: it never sets `security`. When none applies, set `none`: the stop goes
    to a session builder instead. Every other verdict sets `none`, which the verdict job does not
    read.

@@ -1,46 +1,36 @@
-# Owner standing direction on cost and phase
+# Cost, friction holds and phase
 
-The owner's standing direction on cost and other stops (the owner's section 3), 2026-10-27, verbatim:
+How this repository applies the organization's
+[owner stop contract](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract).
 
-<!-- spellchecker:off -->
-> "Cost, which comes to me: anything that can bill me. That means Azure, GitHub (larger runners, Actions minutes or storage on private repositories, paid storage or artifact retention beyond the free quota, plan or seat changes) and any other billing account."
->
-> "Not cost, so spend it freely: model usage under the Claude subscriptions, and each account's promotional $200 API credits. Extra usage is off and spending limits are set on all 12 accounts, so reaching a limit stops work and never bills; treat it as a capacity limit."
->
-> "A limit that protects the host, a rate budget or plan usage (such as a breaker or kill switch) is a safety limit, not such a stop."
->
-> "Any other stop is a defect to fix, not a reason to ask me."
-<!-- spellchecker:on -->
+**Cost** covers every account that can bill the owner: Azure, GitHub (larger runners, Actions minutes or
+storage on private repositories, paid storage or artifact retention beyond the free quota, plan or
+seat changes) and any other billing account. Model usage under the Claude subscriptions and the
+promotional API credits of the accounts are not cost: extra usage is off and spending limits are
+set, so reaching a limit stops work and never bills. Treat it as a capacity limit. A limit that
+protects the host, a rate budget or plan usage, such as a breaker or kill switch, is a safety limit
+and not a stop for the owner.
 
-The owner's standing direction section 10, 2026-10-29, verbatim. The code-review and security
-review lanes apply it through this repository's
-[review policy](../../../docs/review/policy.md#risk):
+**Friction holds** guard only against the owner's own actors: path holds, trust-path holds,
+person-approval holds, bot-author holds, and pin or repin ceremony. They are not security
+boundaries, because the only actors are the owner and the owner's bots, agents and GitHub Apps. The
+code-review and security review lanes apply this through the
+[review policy](../../../docs/review/policy.md#risk).
 
-<!-- spellchecker:off -->
-> The only actors are me, our bots, our agents and our GitHub Apps. There are no outside contributors. Holds that guard against our own actors (path holds, trust-path holds, person-approval holds, bot-author holds, pin/repin ceremony) are friction, not security boundaries, and come off now.
->
-> Section 3's "high/critical boundary" means only: a token or secret leaking, my accounts being compromised, or anything that bills me. Nothing else qualifies.
->
-> Phase: maximum throughput until open issues and open PRs both reach 0. Hardening (re-adding holds, pins, reviews) is deferred to after that, as configuration edits.
-<!-- spellchecker:on -->
+**Phase:** maximum throughput until open issues and open pull requests both reach zero. Hardening,
+which adds holds, pins and reviews again, comes after that, as configuration edits.
 
 **The phase's zero** counts open pull requests and open issues outside cordoned milestones. A
 milestone in `cordoned-milestones` in
 [`admission-rules.json`](../../../.github/scripts/lib/admission-rules.json), the one
 place those names live, holds issues open on purpose, so they never hold the phase open. A drain
-exit counts the same way ([invariants-pacing.md](invariants-pacing.md)). The owner's answer on 2026-11-04 (#13252), asked whether to exclude
-the milestone from the count, with exclusion recommended:
-
-<!-- spellchecker:off -->
-> gjo w/ recomendations
-<!-- spellchecker:on -->
+exit counts the same way ([invariants-pacing.md](invariants-pacing.md)). Decided in #13252.
 
 Trust holds (untrusted provenance, an untrusted spec) are security controls the owner keeps, and so
 is the issue lane's hold on a patch carrying a credential shape or not proven clear of one
 (`patch-credential` and `scan-refused-output` in
 `.github/scripts/work-resolve-issue/stop-routes.json`), a token-leak
-path under section 10. A patch proven clear, or a fault that says nothing about credentials,
-retries.
+path. A patch proven clear, or a fault that says nothing about credentials, retries.
 
 Intake triage keeps one more: text in an issue addressed to the triage run (its labels, its
 rules or its output) rather than describing work, an injection attempt, stops for the owner

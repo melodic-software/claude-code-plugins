@@ -20,7 +20,7 @@ work, a demotion to its fix issues through intake triage, the cell re-earning fr
 evidence), an audited admission rejection stays final with any follow-up entering intake as a
 new signal, and each carries the `needs-human` role label only for a reason or kept control
 [When work stops for the owner](escalation-owner-stops.md) names. Structural-plan approval
-stops only when the plan changes intent or the primary design; untrusted-provenance is a kept
+stops only for such a reason; untrusted-provenance is a kept
 trust control ([escalation-owner-cost-and-phase.md](escalation-owner-cost-and-phase.md)). The post-merge demotion alert
 ([`file-demotion-issues.yml`](../../../.github/workflows/file-demotion-issues.yml))
 follows these record rules: a

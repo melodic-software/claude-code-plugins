@@ -13,7 +13,7 @@ const EXPECTED_STOPS = {
   "verification-divergence": STOP_RULE,
   "admission-rejection": STOP_RULE,
   demotion: STOP_RULE,
-  "structural-plan-approval": "only when the plan changes intent or the primary design",
+  "structural-plan-approval": STOP_RULE,
   "untrusted-provenance": "always: a kept trust control",
 };
 
@@ -60,6 +60,15 @@ test("the stop rule names the three reasons and the kept control", () => {
     assert.ok(rule.includes(reason), `stop rule lacks "${reason}"`);
   }
   assert.ok(rule.includes("`untrusted-provenance`, stops for a person whatever the reason"), rule);
+});
+
+test("an org's own stop rule replaces the reasons but never the security and cost stops", () => {
+  assert.ok(
+    rule.includes(
+      "A recorded stop rule replaces the three reasons, except that a HIGH or CRITICAL security or cost risk always stops for a person.",
+    ),
+    rule,
+  );
 });
 
 test("the base binding passes the checker", () => {

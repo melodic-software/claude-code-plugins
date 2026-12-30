@@ -112,7 +112,7 @@ Six escalation event classes:
 | `verification-divergence` | a verification outcome diverges from the expected or claimed result, or two checkers of one class disagree | only under the stop rule |
 | `admission-rejection` | the admission seam rejects a signal as an audited rejection | only under the stop rule |
 | `demotion` | contrary evidence automatically demotes a promoted cell | only under the stop rule |
-| `structural-plan-approval` | an org-bound step asks a human to approve a `C4` item's plan; no shipped step raises it | only when the plan changes intent or the primary design |
+| `structural-plan-approval` | an org-bound step asks a human to approve a `C4` item's plan; no shipped step raises it | only under the stop rule |
 | `untrusted-provenance` | always, for every `C5` item | always: a kept trust control |
 
 **Stop rule.** An event class names what happened, not who acts on it. An event stops for a
@@ -126,7 +126,9 @@ org keeps, such as `untrusted-provenance`, stops for a person whatever the reaso
 two classes split the same way: the
 [runner escalation leaf](runner/escalation.md#terminal-handoff-at-launch) keeps
 `runner-needs-human` as a kept control and sends `runner-cap-exceeded` to the lane that owns the
-work. An org records its stop rule and kept controls in its own governance docs.
+work. An org records its stop rule and kept controls in its own governance docs. A recorded stop
+rule replaces the three reasons, except that a HIGH or CRITICAL security or cost risk always stops
+for a person.
 
 **Routing obligation.** Every event class has one org-bound route in the security binding: the
 queue of the lane that owns its follow-up, or the human gate for a class that always stops.
