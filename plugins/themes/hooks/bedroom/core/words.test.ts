@@ -76,8 +76,8 @@ test("every /bedroom word answers", OPTS, async ($, on) => {
     ["sound", "sound"],
   ] as const) {
     const reply = await run(word);
-    if (!BUILT.includes(piece)) expect(reply, word).toBe(NOT_BUILT);
-    else expect(reply.length, word).toBeGreaterThan(0);
+    if (BUILT.includes(piece)) expect(reply.length, word).toBeGreaterThan(0);
+    else expect(reply, word).toBe(NOT_BUILT);
   }
   for (const key of ["time", "weather", "sound", "signal", "hall"]) {
     expect(await run(`${key} default`)).toMatch(new RegExp(`^${key} follows its setting again`));

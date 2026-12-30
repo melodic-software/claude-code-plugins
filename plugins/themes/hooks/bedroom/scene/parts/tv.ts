@@ -139,7 +139,7 @@ const compactTags = (s: string): string => s.replace(/<[^>]*>/g, compactNumbers)
 export function part(state: State): Part {
   const L = state.light;
   const k = (d: string, l: string): string => (L ? l : d);
-  const scr = !state.tv ? "off" : state.tape ? "tape" : state.console ? "game" : "blue";
+  const scr = state.tv ? (state.tape ? "tape" : state.console ? "game" : "blue") : "off";
   const on = scr !== "off";
   const { light: lc, gain: ga, glass, bloomFill } = SCREENS[scr];
   const la = L ? 0 : ga;

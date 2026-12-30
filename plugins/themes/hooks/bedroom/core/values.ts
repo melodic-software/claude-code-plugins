@@ -59,10 +59,10 @@ let screen: Screen = { hurry: 0, hall: 0, tape: 0, tapeSeq: 0, console: 0, conso
 export type ScreenChange =
   { field: "hurry" } | { field: "hall" | "tape" | "console"; value: number };
 const screenQueue: ScreenChange[] = [];
-let screenAt = -Infinity;
-let hurryAt = -Infinity;
-let takenBy = -Infinity;
-let flipTakenBy = -Infinity;
+let screenAt = Number.NEGATIVE_INFINITY;
+let hurryAt = Number.NEGATIVE_INFINITY;
+let takenBy = Number.NEGATIVE_INFINITY;
+let flipTakenBy = Number.NEGATIVE_INFINITY;
 const screenSent = new Set<ScreenSwitch>();
 const unsure = new Map<ScreenSwitch, { value: number; clickedAt: number; sends: number }>();
 export const SCREEN_RESTS_MS = [10_000, 32_000] as const;
@@ -110,12 +110,12 @@ export function pumpScreen(now: number): number | undefined {
 }
 
 let worldSent = 0;
-let worldAt = -Infinity;
+let worldAt = Number.NEGATIVE_INFINITY;
 let worldWaiting: number | undefined;
 let sunSent = 0;
 
 export const CUE_HOLD_MS = 12_000;
-let cueUntil = -Infinity;
+let cueUntil = Number.NEGATIVE_INFINITY;
 let cueWaiting: number | undefined;
 
 function sendWorld(code: number, now: number): void {
@@ -205,13 +205,13 @@ export function startShader(state: State, fields: Fields, minute: number, now: n
   screenSent.clear();
   unsure.clear();
   screenAt = now;
-  hurryAt = -Infinity;
+  hurryAt = Number.NEGATIVE_INFINITY;
   takenBy = now + SCREEN_RESTS_MS[1];
-  flipTakenBy = -Infinity;
+  flipTakenBy = Number.NEGATIVE_INFINITY;
   worldSent = encodeWorld(fields);
   worldWaiting = undefined;
   worldAt = now;
-  cueUntil = -Infinity;
+  cueUntil = Number.NEGATIVE_INFINITY;
   cueWaiting = undefined;
   sunSent = fields.sun;
   given = { ...sent, clock: minute, screen: encodeScreen(screen), world: worldSent };
@@ -261,7 +261,7 @@ export function slept(ms: number): void {
   flipTakenBy += ms;
   screenAt += ms;
   for (const entry of unsure.values()) entry.clickedAt += ms;
-  hurryAt = -Infinity;
+  hurryAt = Number.NEGATIVE_INFINITY;
 }
 
 export function sendMinute($: EngineInterface, fields: Fields, gap: number): Promise<void> {

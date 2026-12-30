@@ -181,8 +181,11 @@ export function part(state: State = DEFAULT_STATE): Part {
   if (L6) under += ell(178, 905, 26, 22, u('cs'), op(0.5)) + ell(190, 628, 14, 24, u('cs'), op(0.35))
   if (L7) under += ell(524, 593, 38, 46, u('w7'), op(k7))
 
-  const lit7 = (id: string, d: string, fill: string, g: string, o: number): string =>
-    L7 ? ((defs += `<path id="desk-${id}" d="${d}"/>`), use(id, fill) + use(id, u(g), op(o))) : path(d, fill)
+  const lit7 = (id: string, d: string, fill: string, g: string, o: number): string => {
+    if (!L7) return path(d, fill)
+    defs += `<path id="desk-${id}" d="${d}"/>`
+    return use(id, fill) + use(id, u(g), op(o))
+  }
 
   let body = ''
   body +=

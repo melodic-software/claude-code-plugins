@@ -68,5 +68,10 @@ export function mixerHost(on: On): { mixers: FakeMixer[]; useClock: (clock: Mock
     closeMixer(mixerFor(e.token), clockNow());
     return { value: undefined };
   });
-  return { mixers, useClock: (clock) => void (clockNow = () => clock.now()) };
+  return {
+    mixers,
+    useClock: (clock) => {
+      clockNow = () => clock.now();
+    },
+  };
 }

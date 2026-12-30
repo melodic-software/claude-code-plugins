@@ -12,7 +12,7 @@ export const PARENT_MS = 1000;
 export type MixerCommand =
   | { verb: "bed"; name: string | undefined; gain: number; fadeMs: number; from?: number }
   | { verb: "level"; gain: number; fadeMs: number }
-  | { verb: "to"; name: string; gain: number; fadeMs: number; then: number; thenMs: number }
+  | { verb: "to"; name: string; gain: number; fadeMs: number; nextGain: number; nextMs: number }
   | { verb: "shot"; name: string; gain: number }
   | { verb: "load"; name: string }
   | { verb: "ping" }
@@ -27,7 +27,7 @@ export function wordsOf(command: MixerCommand): string {
     return `bed ${command.name ?? "-"} ${gain(command.gain)} ${ms(command.fadeMs)}${command.from === undefined ? "" : ` ${gain(command.from)}`}`;
   if (command.verb === "level") return `level ${gain(command.gain)} ${ms(command.fadeMs)}`;
   if (command.verb === "to")
-    return `to ${command.name} ${gain(command.gain)} ${ms(command.fadeMs)} ${gain(command.then)} ${ms(command.thenMs)}`;
+    return `to ${command.name} ${gain(command.gain)} ${ms(command.fadeMs)} ${gain(command.nextGain)} ${ms(command.nextMs)}`;
   if (command.verb === "shot") return `shot ${command.name} ${gain(command.gain)}`;
   if (command.verb === "load") return `load ${command.name}`;
   if (command.verb === "quit") return `quit ${ms(command.fadeMs)}`;

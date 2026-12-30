@@ -108,7 +108,7 @@ if (BUILT.includes("no-shader")) {
     () => {
       for (let bits = 0; bits < 128; bits++) {
         const state: State = { ...DEFAULT_STATE };
-        SWITCHES.forEach((name, i) => (state[name] = ((bits >> i) & 1) === 1));
+        for (const [i, name] of SWITCHES.entries()) state[name] = ((bits >> i) & 1) === 1;
         const dusk = { ...state, look: { sun: 0, weather: 0 } };
         expect(windowPart(dusk), `window ${bits}`).toEqual(windowPart(state));
         expect(roomPart(dusk), `room ${bits}`).toEqual(roomPart(state));

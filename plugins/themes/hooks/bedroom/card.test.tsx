@@ -173,7 +173,10 @@ function widthOf(row: unknown): number {
   let items = 0;
   let groups = 0;
   const walk = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(walk);
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
     if (typeof node !== "object" || node === null) return;
     const n = node as {
       type?: string;
@@ -348,7 +351,8 @@ test(
 );
 
 test("the time row reorders only the buttons: each phase keeps its own number for the shader", async () => {
-  expect([...TIME_ORDER].sort()).toEqual([...PHASES].sort());
+  const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  expect([...TIME_ORDER].sort(byText)).toEqual([...PHASES].sort(byText));
   expect(PHASES.indexOf("dusk")).toBe(0);
   expect(PHASES.indexOf("night")).toBe(2);
 });

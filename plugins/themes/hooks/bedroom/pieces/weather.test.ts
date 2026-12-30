@@ -36,9 +36,8 @@ if (BUILT.includes("weather")) {
         const kind = autoKind({ ...day, hours: block * 3 });
         counts[kind] = (counts[kind] ?? 0) + 1;
       }
-      counts.forEach((count, kind) =>
-        expect(Math.abs(count / 10 - SHARES[kind]!)).toBeLessThanOrEqual(5),
-      );
+      for (const [kind, count] of counts.entries())
+        expect(Math.abs(count / 10 - SHARES[kind]!)).toBeLessThanOrEqual(5);
       expect(counts[WEATHERS.indexOf("storm")]).toBe(0);
     }
   });
