@@ -595,6 +595,11 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       },
       {
         tool: "PowerShell",
+        cmd: "Invoke-Expression; git reset --hard",
+        env: { CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "ps-unparsable-dynamic-invocation" },
+      },
+      {
+        tool: "PowerShell",
         cmd: "iex 'Write-Host hi'",
         env: { CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "ps-unparsable-dynamic-invocation" },
       },

@@ -56,52 +56,61 @@ export {
 export const MAX_COMMAND_LEN = 16384;
 export const ALIAS_WORK_MAX = 128;
 
-function createEvalContext(input) {
-  const env = input.env ?? process.env;
-  const platform = input.platform ?? process.platform;
-  const allowRaw = Array.isArray(input.allow) ? input.allow.join(",") : String(input.allow ?? "");
-  const allowSet = new Set(
-    allowRaw
+function parseAllow(allow) {
+  const raw = Array.isArray(allow) ? allow.join(",") : String(allow ?? "");
+  return new Set(
+    raw
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean),
   );
-  let shfmtPath = input.shfmtPath;
-  return {
-    command: String(input.command ?? ""),
-    rawPayload: String(input.rawPayload ?? ""),
-    tool: input.tool ?? "Bash",
-    cwd: input.cwd || process.cwd(),
+}
+
+function defaultSegmentParser({ env, platform, shfmtPath, spawnSync: run }) {
+  let resolvedShfmt = shfmtPath;
+  return (cmd) => {
+    resolvedShfmt ??= resolveShfmt(env, platform) ?? undefined;
+    return parseBashSegments(cmd, { env, platform, shfmtPath: resolvedShfmt, run });
+  };
+}
+
+function withDefaults(input) {
+  const { spawnSync: run, shfmtPath } = input;
+  const env = input.env ?? process.env;
+  const platform = input.platform ?? process.platform;
+  const defaults = {
+    tool: "Bash",
     env,
     platform,
-    allowSet,
+    aliasDepthMax: 25,
+    aliasWorkMax: ALIAS_WORK_MAX,
+    remoteProbeCap: REMOTE_PROBE_CAP,
+    readObjectFormat: (loc) => defaultReadObjectFormat(loc, run),
+    readTeamUnpinnedLease: (dir) => defaultReadTeamUnpinnedLease(dir, run),
+    readDiscardLoss: (request) => defaultReadDiscardLoss(request, env, run),
+    readLocalSourceState: (chdirOpts, p, loc, sub) =>
+      defaultReadLocalSourceState(chdirOpts, p, loc, run, sub),
+    readRemoteUrl: (loc, name) => defaultReadRemoteUrl(loc, name, run),
+    listRemotes: (loc) => defaultListRemotes(loc, run),
+    readRemoteGroup: (loc, name) => defaultReadRemoteGroup(loc, name, run),
+    readFetchAll: (loc) => defaultReadFetchAll(loc, run),
+    parseSegments: defaultSegmentParser({ env, platform, shfmtPath, spawnSync: run }),
+  };
+  return Object.fromEntries(
+    Object.entries(defaults).map(([key, value]) => [key, input[key] ?? value]),
+  );
+}
+
+function createEvalContext(input) {
+  const cwd = input.cwd || process.cwd();
+  return {
+    ...withDefaults(input),
+    command: String(input.command ?? ""),
+    rawPayload: String(input.rawPayload ?? ""),
+    cwd,
+    allowSet: parseAllow(input.allow),
     unpinnedLeaseOption: input.unpinnedLease ?? "allow",
-    aliasDepthMax: input.aliasDepthMax ?? 25,
-    aliasWorkMax: input.aliasWorkMax ?? ALIAS_WORK_MAX,
-    readObjectFormat:
-      input.readObjectFormat ?? ((loc) => defaultReadObjectFormat(loc, input.spawnSync)),
-    readTeamUnpinnedLease:
-      input.readTeamUnpinnedLease ?? ((dir) => defaultReadTeamUnpinnedLease(dir, input.spawnSync)),
-    readDiscardLoss:
-      input.readDiscardLoss ?? ((request) => defaultReadDiscardLoss(request, env, input.spawnSync)),
     frames: [],
-    readLocalSourceState:
-      input.readLocalSourceState ??
-      ((chdirOpts, p, loc, sub) =>
-        defaultReadLocalSourceState(chdirOpts, p, loc, input.spawnSync, sub)),
-    readRemoteUrl:
-      input.readRemoteUrl ?? ((loc, name) => defaultReadRemoteUrl(loc, name, input.spawnSync)),
-    listRemotes: input.listRemotes ?? ((loc) => defaultListRemotes(loc, input.spawnSync)),
-    readRemoteGroup:
-      input.readRemoteGroup ?? ((loc, name) => defaultReadRemoteGroup(loc, name, input.spawnSync)),
-    readFetchAll: input.readFetchAll ?? ((loc) => defaultReadFetchAll(loc, input.spawnSync)),
-    remoteProbeCap: input.remoteProbeCap ?? REMOTE_PROBE_CAP,
-    parseSegments:
-      input.parseSegments ??
-      ((cmd) => {
-        shfmtPath ??= resolveShfmt(env, platform) ?? undefined;
-        return parseBashSegments(cmd, { env, platform, shfmtPath, run: input.spawnSync });
-      }),
     oidWidthCache: new Map(),
     unpinnedCache: null,
     aliasMemo: new Set(),
@@ -110,7 +119,7 @@ function createEvalContext(input) {
     aliasSeen: [],
     shellAliases: new Map(),
     shellAliasSeen: [],
-    effectiveBase: input.cwd || process.cwd(),
+    effectiveBase: cwd,
     inheritedLocatingOpts: [],
     varState: createShellVarState(),
     findings: [],
@@ -149,6 +158,35 @@ function admitAliasWork(ctx, kind, payloadWords) {
   return "ok";
 }
 
+function evaluateShellExpansion(ctx, inv, exp, locatingOpts) {
+  const saved = {
+    effectiveBase: ctx.effectiveBase,
+    inheritedLocatingOpts: ctx.inheritedLocatingOpts,
+    aliasSeen: ctx.aliasSeen,
+    varState: ctx.varState,
+  };
+  const reparse = gitAliasReparseCommand(exp, inv.words.slice(inv.subIdx + 1));
+  ctx.aliasSeen = [];
+  ctx.inheritedLocatingOpts = extractInheritedLocatingOpts(inv.gi, inv.subIdx, inv.words);
+  ctx.effectiveBase = composeGitEffectiveDir(saved.effectiveBase, locatingOpts.slice(2));
+  if (admitAliasWork(ctx, "shell", [reparse]) === "ok") {
+    ctx.varState = createShellVarState();
+    evaluateCommandText(ctx, reparse);
+  }
+  Object.assign(ctx, saved);
+}
+
+function evaluateGitExpansion(ctx, inv, exp) {
+  const nextWords = [
+    ...inv.words.slice(0, inv.subIdx),
+    ...envSSplit(exp),
+    ...inv.words.slice(inv.subIdx + 1),
+  ];
+  if (admitAliasWork(ctx, "git", nextWords) === "ok") {
+    evaluateSegment(ctx, nextWords, { provenAssign: false });
+  }
+}
+
 function expandAliases(ctx, inv, locatingOpts) {
   if (inv.aliasTerm === "config-env") {
     setHardStop(
@@ -163,43 +201,16 @@ function expandAliases(ctx, inv, locatingOpts) {
     denyAliasChain(ctx, "alias-depth-cap", ctx.aliasDepthMax);
     return;
   }
-  const savedSeen = [...ctx.aliasSeen];
-  const savedBase = ctx.effectiveBase;
+  const savedSeen = ctx.aliasSeen;
   ctx.aliasDepth += 1;
   ctx.aliasSeen = [...savedSeen, inv.sub];
-
   for (const exp of inv.aliasExpansions) {
     if (!exp || ctx.hardStop) continue;
-    if (exp.startsWith("!")) {
-      const reparse = gitAliasReparseCommand(exp, inv.words.slice(inv.subIdx + 1));
-      const savedInherited = [...ctx.inheritedLocatingOpts];
-      ctx.aliasSeen = [];
-      ctx.inheritedLocatingOpts = extractInheritedLocatingOpts(inv.gi, inv.subIdx, inv.words);
-      ctx.effectiveBase = composeGitEffectiveDir(savedBase, locatingOpts.slice(2));
-      if (admitAliasWork(ctx, "shell", [reparse]) === "ok") {
-        const savedVars = ctx.varState;
-        ctx.varState = createShellVarState();
-        evaluateCommandText(ctx, reparse);
-        ctx.varState = savedVars;
-      }
-      ctx.effectiveBase = savedBase;
-      ctx.inheritedLocatingOpts = savedInherited;
-      ctx.aliasSeen = [...savedSeen, inv.sub];
-    } else {
-      const expWords = envSSplit(exp);
-      const nextWords = [
-        ...inv.words.slice(0, inv.subIdx),
-        ...expWords,
-        ...inv.words.slice(inv.subIdx + 1),
-      ];
-      if (admitAliasWork(ctx, "git", nextWords) === "ok") {
-        evaluateSegment(ctx, nextWords, { provenAssign: false });
-      }
-    }
+    if (exp.startsWith("!")) evaluateShellExpansion(ctx, inv, exp, locatingOpts);
+    else evaluateGitExpansion(ctx, inv, exp);
   }
   ctx.aliasDepth -= 1;
   ctx.aliasSeen = savedSeen;
-  ctx.effectiveBase = savedBase;
 }
 
 const GUARDED_GIT_SUBCOMMANDS = new Set([
@@ -449,6 +460,38 @@ function structuralDeny(form, reason) {
   };
 }
 
+function readableText(ctx, command) {
+  if (ctx.tool !== "PowerShell") return command;
+  const ps = preprocessPowerShellCommand(ctx);
+  if (ps.action === "deny") ctx.hardStop = ps.hardStop;
+  return ps.action === "parse" ? ps.command : "";
+}
+
+function resultOf({ hardStop, findings, warnings }) {
+  if (hardStop) {
+    return {
+      decision: hardStop.decision,
+      reason: hardStop.reason,
+      ruleId: hardStop.ruleId,
+      form: hardStop.form,
+      findings: findings.length > 0 ? findings : [hardStop],
+      warnings,
+      structural: true,
+    };
+  }
+  if (findings.length === 0) return { ...ALLOWED, findings: [], warnings };
+  return {
+    decision: "deny",
+    reason: findings.map((f) => f.reason).join("\n\n"),
+    ruleId: findings[0].ruleId,
+    form: findings[0].form,
+    findings,
+    warnings,
+  };
+}
+
+const ALLOWED = Object.freeze({ decision: "allow", reason: "", ruleId: "", form: "" });
+
 /**
  * Evaluate a shell command for irreversible git operations.
  * Pure, harness-agnostic entry point usable from any editor, agent harness, or CI script.
@@ -456,7 +499,7 @@ function structuralDeny(form, reason) {
 export function evaluateDangerousGitCommand(input) {
   const command = String(input?.command ?? "");
   if (!command) {
-    return { decision: "allow", reason: "", ruleId: "", form: "", findings: [], warnings: [] };
+    return { ...ALLOWED, findings: [], warnings: [] };
   }
   if (command.includes("\0")) {
     return structuralDeny(
@@ -471,52 +514,21 @@ export function evaluateDangerousGitCommand(input) {
     );
   }
   const ctx = createEvalContext(input);
-  let textToParse = command;
-  if (ctx.tool === "PowerShell") {
-    const ps = preprocessPowerShellCommand(ctx);
-    if (ps.action === "deny") {
-      ctx.hardStop = ps.hardStop;
-    } else if (ps.action === "allow") {
-      textToParse = "";
-    } else {
-      textToParse = ps.command;
-    }
+  const text = readableText(ctx, command);
+  if (text) {
+    ctx.frames.push([text]);
+    evaluateCommandText(ctx, text);
   }
-  if (!ctx.hardStop && textToParse) {
-    ctx.frames.push([textToParse]);
-    evaluateCommandText(ctx, textToParse);
-  }
-
-  if (ctx.hardStop) {
-    return {
-      decision: ctx.hardStop.decision,
-      reason: ctx.hardStop.reason,
-      ruleId: ctx.hardStop.ruleId,
-      form: ctx.hardStop.form,
-      findings: ctx.findings.length > 0 ? ctx.findings : [ctx.hardStop],
-      warnings: ctx.warnings,
-      structural: true,
-    };
-  }
-  if (ctx.findings.length > 0) {
-    return {
-      decision: "deny",
-      reason: ctx.findings.map((f) => f.reason).join("\n\n"),
-      ruleId: ctx.findings[0].ruleId,
-      form: ctx.findings[0].form,
-      findings: ctx.findings,
-      warnings: ctx.warnings,
-    };
-  }
-  return {
-    decision: "allow",
-    reason: "",
-    ruleId: "",
-    form: "",
-    findings: [],
-    warnings: ctx.warnings,
-  };
+  return resultOf(ctx);
 }
+
+const CLI_VALUE_OPTIONS = new Map([
+  ["--command", ["command", ""]],
+  ["--cwd", ["cwd", undefined]],
+  ["--tool", ["tool", "Bash"]],
+  ["--allow", ["allow", ""]],
+  ["--unpinned-lease", ["unpinnedLease", "allow"]],
+]);
 
 export function parseCliArgs(argv) {
   const opts = {
@@ -529,14 +541,14 @@ export function parseCliArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--command") opts.command = argv[++i] ?? "";
-    else if (arg === "--stdin") opts.stdin = true;
-    else if (arg === "--cwd") opts.cwd = argv[++i] ?? process.cwd();
-    else if (arg === "--tool") opts.tool = argv[++i] ?? "Bash";
-    else if (arg === "--allow") opts.allow = argv[++i] ?? "";
-    else if (arg === "--unpinned-lease") opts.unpinnedLease = argv[++i] ?? "allow";
-    else if (arg === "-h" || arg === "--help") return { help: true };
-    else return { error: `unknown option: ${arg}` };
+    if (arg === "-h" || arg === "--help") return { help: true };
+    if (arg === "--stdin") {
+      opts.stdin = true;
+      continue;
+    }
+    if (!CLI_VALUE_OPTIONS.has(arg)) return { error: `unknown option: ${arg}` };
+    const [name, fallback = process.cwd()] = CLI_VALUE_OPTIONS.get(arg);
+    opts[name] = argv[++i] ?? fallback;
   }
   if (!opts.stdin && opts.command === null) {
     return { error: "missing required --command <cmd> or --stdin" };

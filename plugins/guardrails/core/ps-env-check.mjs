@@ -282,40 +282,38 @@ export function isReadonlyCmdletPipeline(cmd) {
 
 const isPlainWord = (w) => /^[a-z0-9_.:\\/~*?-]+$/.test(w);
 
+const endsOperands = (token) => token === undefined || token === ";" || token === ")";
+
+function skipOptionValue(tokens, i) {
+  if (endsOperands(tokens[i + 1])) return i;
+  if (tokens[i + 1] !== "(") return i + 1;
+  let depth = 0;
+  for (let j = i + 1; j < tokens.length; j++) {
+    if (tokens[j] === "(") depth++;
+    else if (tokens[j] === ")") depth--;
+    if (depth === 0) return j;
+  }
+  return tokens.length;
+}
+
+function readOperand(token) {
+  if (!token.startsWith("-")) return { operand: token };
+  const [name, ...values] = token.slice(1).split(":");
+  const value = values.join(":");
+  if (name.startsWith("va")) return { takesNext: !value };
+  return value ? { operand: value } : {};
+}
+
 function scanPlainOperands(tokens, startIdx) {
   let lit = 0;
-  let skip = false;
   let ok = true;
-  for (let i = startIdx; i < tokens.length; i++) {
-    const a = tokens[i];
-    if (a === ";" || a === ")") break;
-    if (skip) {
-      skip = false;
-      if (a === "(") {
-        let depth = 1;
-        while (i + 1 < tokens.length && depth > 0) {
-          i++;
-          if (tokens[i] === "(") depth++;
-          else if (tokens[i] === ")") depth--;
-        }
-      }
-      continue;
+  for (let i = startIdx; !endsOperands(tokens[i]); i++) {
+    const { operand, takesNext } = readOperand(tokens[i]);
+    if (operand !== undefined) {
+      ok &&= isPlainWord(operand);
+      lit++;
     }
-    if (a.startsWith("-")) {
-      const rest = a.slice(1);
-      const colon = rest.indexOf(":");
-      const name = colon >= 0 ? rest.slice(0, colon) : rest;
-      const val = colon >= 0 ? rest.slice(colon + 1) : "";
-      if (name.startsWith("va")) {
-        if (!val) skip = true;
-      } else if (val) {
-        if (!isPlainWord(val)) ok = false;
-        lit++;
-      }
-      continue;
-    }
-    if (!isPlainWord(a)) ok = false;
-    lit++;
+    if (takesNext) i = skipOptionValue(tokens, i);
   }
   return { ok, lit };
 }
@@ -480,9 +478,27 @@ export function hasLauncher(cmd) {
   return LAUNCHER_ASSIGN_RE.test(walkQuotedSpans(lc, "blank").text);
 }
 
+function countGitWords(text) {
+  let count = 0;
+  let rest = text;
+  for (let m = GIT_WORD_RE.exec(rest); m; m = GIT_WORD_RE.exec(rest)) {
+    count++;
+    rest = rest.slice(m.index + m[0].length);
+  }
+  return count;
+}
+
+function isInterrogationCall(toks, gitIdx) {
+  let j = gitIdx + 1;
+  while (toks[j] === "-C" || GIT_INTERROGATION_GLOBAL_FLAGS.has(toks[j])) {
+    if (toks[j] === "-C" && (toks[j + 1] ?? ";") === ";") return false;
+    j += toks[j] === "-C" ? 2 : 1;
+  }
+  return isInterrogationSubcommand(toks, j);
+}
+
 export function isGitInterrogationOnly(cmd) {
   const recovered = cmd.replaceAll("`", "");
-  const lc = recovered.toLowerCase();
   if (
     hasUnprovableEnvWrite(cmd) ||
     hasDynamicInvocation(cmd) ||
@@ -491,32 +507,11 @@ export function isGitInterrogationOnly(cmd) {
   ) {
     return false;
   }
-  let nProbe = 0;
-  let rest = lc;
-  let m = GIT_WORD_RE.exec(rest);
-  while (m) {
-    nProbe++;
-    rest = rest.slice(m.index + m[0].length);
-    m = GIT_WORD_RE.exec(rest);
-  }
+  const nProbe = countGitWords(recovered.toLowerCase());
   if (nProbe === 0) return false;
   const toks = tokenizeOpaqueForGit(walkQuotedSpans(recovered, "opaque").text);
-  let nGit = 0;
-  for (let k = 0; k < toks.length; k++) {
-    if (!/(^|[/\\:])git(?:\.exe)?$/.test(toks[k].toLowerCase())) continue;
-    nGit++;
-    let j = k + 1;
-    while (j < toks.length) {
-      if (toks[j] === "-C") {
-        if ((toks[j + 1] ?? ";") === ";") return false;
-        j += 2;
-      } else if (GIT_INTERROGATION_GLOBAL_FLAGS.has(toks[j])) {
-        j += 1;
-      } else {
-        break;
-      }
-    }
-    if (!isInterrogationSubcommand(toks, j)) return false;
-  }
-  return nGit === nProbe;
+  const calls = [...toks.keys()].filter((k) =>
+    /(^|[/\\:])git(?:\.exe)?$/.test(toks[k].toLowerCase()),
+  );
+  return calls.length === nProbe && calls.every((k) => isInterrogationCall(toks, k));
 }
