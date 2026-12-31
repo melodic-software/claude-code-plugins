@@ -3,6 +3,14 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.12] - 2026-12-31
+
+### Fixed
+
+- `/context7:lookup` without an installed `ctx7` CLI now runs `npx --yes ctx7@0.13.9` instead of `npx ctx7@latest`. It also works where npm is set to refuse an unconfirmed download (`yes=false` in `.npmrc`), and it runs a known version instead of whatever was published last.
+
+- `/context7:lookup` tells you before its first `npx` command that it downloads the CLI, and that `--yes` confirms this even where your npm is set to refuse it.
+
 ## [1.2.11] - 2026-12-30
 
 ### Changed

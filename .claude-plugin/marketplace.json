@@ -778,7 +778,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/context7",
         "ref": "dist",
-        "sha": "8abb70c6a39f35dd8022883929484d6a7566df77"
+        "sha": "80dde26654fad927e92c4eae29877dcd2e339ee0"
       },
       "description": "Looks up current library documentation, API references, and code examples via Context7 (ctx7 CLI or the Context7 MCP server) with a two-step resolve-then-query workflow: a lookup skill (default lookup plus an upstream drift-check action) and a setup skill for CLI install, auth, and MCP configuration.",
       "author": {
@@ -794,7 +794,7 @@
         "tooling",
         "skill"
       ],
-      "version": "1.2.11",
+      "version": "1.2.12",
       "category": "discovery",
       "tags": [
         "context7",
@@ -1343,7 +1343,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/code-tidying",
         "ref": "dist",
-        "sha": "8abb70c6a39f35dd8022883929484d6a7566df77"
+        "sha": "80dde26654fad927e92c4eae29877dcd2e339ee0"
       },
       "description": "Code tidying and comment hygiene. tidy hunts a rotated focus area for Beck-style tidyings and ships one PR. batch-simplify sweeps a branch, time window, or repo. tidy-diff tidies a change's lines before commit. remove-comments removes comments that do not earn their keep under a posture (none, necessary, explanatory). audit-comment-residue flags comment residue read-only. audit-dead-code finds dead code with knip, vulture, gopls, and grep. setup scaffolds tidy focus areas.",
       "author": {
@@ -1363,7 +1363,7 @@
         "dead-code",
         "skill"
       ],
-      "version": "3.1.8",
+      "version": "4.0.0",
       "category": "maintenance",
       "tags": [
         "tidy",
