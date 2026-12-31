@@ -21,14 +21,15 @@ tools, shared standards, and portable prompts.
 - Tool-agnostic operating prompts:
   [melodic-software/agent-prompts](https://github.com/melodic-software/agent-prompts)
 
-## Existing installations
+## Use this marketplace
 
-Existing local installs remain in your local plugin cache and continue to load
-offline, but new installs and updates are no longer supported and the `dist`
-branch is removed as part of archiving. `.claude-plugin/marketplace.json` is
+New installations and updates are no longer supported, and the `dist` branch is
+removed as part of archiving. Existing local installs remain in your local
+plugin cache and continue to load offline. `.claude-plugin/marketplace.json` is
 left intact so existing installs are not forcibly uninstalled or flagged as
-missing. To remove this marketplace and uninstall its plugins from Claude Code,
-run:
+missing.
+
+To remove this marketplace and uninstall its plugins from Claude Code, run:
 
 ```shell
 claude plugin marketplace remove melodic-software
