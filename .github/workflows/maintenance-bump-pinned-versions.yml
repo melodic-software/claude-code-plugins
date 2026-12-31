@@ -2,7 +2,7 @@ name: Maintenance Bump Pinned Versions
 
 on:
   schedule:
-    - cron: '53 7 * * *'
+    - cron: "53 7 * * *"
   workflow_dispatch:
     inputs:
       dry-run:
@@ -12,7 +12,7 @@ on:
       tools:
         description: Comma-separated tool or group names from policy.yaml (empty for all)
         type: string
-        default: ''
+        default: ""
 
 permissions: {}
 
@@ -26,6 +26,7 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
+      id-token: write
       pull-requests: read
       issues: write
     uses: melodic-software/ci-workflows/.github/workflows/bump-pinned-versions.yml@v1
