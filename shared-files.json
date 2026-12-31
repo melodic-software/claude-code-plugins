@@ -1,7 +1,7 @@
 {
   "tool": {
     "repository": "https://github.com/melodic-software/standards",
-    "commit": "b80fb5da303b26b85c489d74dae6c8c274062163",
+    "commit": "ffbf9ed85a83bfa8b1d5bf7d4bb56f7b3e5ba276",
     "path": "components/shared-files/fetch-shared-files.mjs"
   },
   "homes": [

@@ -32,7 +32,12 @@ on:
         type: string
         default: ""
       issue_artifact_ref:
-        description: "Optional GitHub Issue Artifact reference (#issue, #issue/num, or #issue:name)."
+        description: "Optional GitHub Issue Artifact reference (#issue for the latest artifact, #issue/num, or #issue:name)."
+        required: false
+        type: string
+        default: ""
+      closes_issue:
+        description: "Optional number of the issue in this repository that the run completes; merging its PR closes it. Needs mode draft-pr or pr."
         required: false
         type: string
         default: ""
@@ -86,7 +91,7 @@ jobs:
       issue-artifact-ref: ${{ inputs.issue_artifact_ref || '' }}
       exclude-paths: ${{ inputs.exclude_paths || '' }}
       base-branch: ${{ inputs.base_branch || 'main' }}
-      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"context-repos":{2},"context-repo-ids":{3},"prefetch-urls":{4},"hold":{5}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(inputs.context_repos || ''), toJSON(inputs.context_repo_ids || ''), toJSON(inputs.prefetch_urls || ''), toJSON(inputs.hold || false)) }}
+      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"context-repos":{2},"context-repo-ids":{3},"prefetch-urls":{4},"hold":{5},"closes-issue":{6}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(inputs.context_repos || ''), toJSON(inputs.context_repo_ids || ''), toJSON(inputs.prefetch_urls || ''), toJSON(inputs.hold || false), toJSON(inputs.closes_issue || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
